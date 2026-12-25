@@ -1,0 +1,63 @@
+[  86s] == Wetterschacht
+[ 106s] shot shaft0_ohne_auftrag
+[ 107s] ohne Auftrag wählbar (soll nein): null
+[ 148s] shot milo_shaft
+[ 168s] q_shaft active/find/
+[ 184s]    chk.air_shaft q_shaft.found gesetzt
+[ 206s] shot shaft1_gefunden
+[ 208s] q_shaft active/rope/ · Abstieg ohne Seil wählbar (soll nein): false
+[ 238s] shot pelaios_rope
+[ 253s] Knotenseil 1 q_shaft active/anchor/
+[ 306s]    chk.shaft_rope q_shaft.roped gesetzt
+[ 329s] shot shaft2_seil
+[ 332s] Knotenseil danach 0 q_shaft active/tell/
+[ 354s]   Übergang portal.mine_shaft „Am Knotenseil in den Stollen hinabsteigen“ → eichenfurt.mine ok
+[ 365s] shot vorkammer_ankunft
+[ 383s] shot vorkammer_schacht
+[ 398s]    chk.shift_marks q_year.marks gesetzt
+[ 409s] shot kerben
+[ 410s] Felsbrocken bewegt: false
+[ 419s] Mauer wählbar von der Vorkammer: ["special:chk.mine_loose_stones",true]
+[ 443s]   Übergang portal.mine_shaft „Am Knotenseil hinaufklettern“ → eichenfurt.exterior ok
+[ 488s] shot milo_done
+[ 503s] q_shaft completed/tell/default Bernstein 1
+[ 503s] == Mundloch
+[ 551s] shot yaevis_lesson
+[ 592s]    chk.mouth_tracks_in q_tracks.in gesetzt
+[ 608s] shot spur_gleis
+[ 625s]    chk.mouth_tracks_out q_tracks.out gesetzt
+[ 641s]    chk.mouth_tracks_boots q_tracks.boots gesetzt
+[ 654s] shot spur_stiefel
+[ 655s] q_tracks active/tell/
+[ 702s] shot yaevis_told
+[ 715s] q_tracks active/aldric/
+[ 781s] shot aldric_night
+[ 797s] q_tracks active/back/
+[ 833s] q_tracks completed/back/default
+[ 833s] == Jahr dazwischen
+[ 861s] shot lionora_year
+[ 872s] q_year active/sources/
+[ 892s]   „Was fehlt noch“ angeboten: true · „Wir wissen jetzt“ (soll nein): false
+[ 910s] shot thorwall_runes
+[ 942s] shot ratsbuch
+[ 943s]   Ratsbuch gelesen, Flag true
+[ 997s] shot tibba_year
+[1010s] q_year active/answer/
+[1044s] shot lionora_answer
+[1057s] q_year completed/answer/default
+[1057s] == Wache
+[1073s]   ohne gesehenes Sternenherz: „Wir wissen jetzt“ (soll nein): false · „Was fehlt noch“: true
+[1088s] shot thorwall_fehlt
+[1169s] shot vigil1
+[1192s] shot vigil2
+[1214s] shot vigil3
+[1246s] shot vigil4
+[1269s] thorwall.vigil_ready true main.ready true q_main active/rest/
+[1325s] shot allanon_first
+[1392s]    main.star_heart main.heart_resting gesetzt
+[1402s] shot sternenherz_ruht
+[1405s] main.end.vigil true q_main active/report/
+[1449s] shot aldric_report
+[1467s] shot chronik
+[1468s] q_main completed/report/vigil
+[1468s] errors 0 

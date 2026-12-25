@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Natur & Atmosphäre – Dev</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 12px/1.35 system-ui, sans-serif; color: #eee; }
+      canvas { display: block; }
+      #panel { position: fixed; left: 8px; top: 8px; background: rgba(12, 14, 18, 0.72); padding: 8px 10px; border-radius: 6px; min-width: 250px; }
+      #panel label { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+      #panel input[type=range] { flex: 1; }
+      #stats { position: fixed; right: 8px; top: 8px; background: rgba(12, 14, 18, 0.72); padding: 6px 9px; border-radius: 6px; white-space: pre; font-family: ui-monospace, monospace; font-size: 11px; }
+      select, button { font: inherit; }
+    </style>
+  </head>
+  <body>
+    <div id="panel">
+      <b>Natur &amp; Atmosphäre</b>
+      <label>Zeit <input id="time" type="range" min="0" max="24" step="0.05" /> <span id="timeLbl"></span></label>
+      <label><input id="anim" type="checkbox" /> Zeit läuft (×60)</label>
+      <label>Ansicht
+        <select id="view">
+          <option>village</option><option>river</option><option>forest</option><option>clearing</option>
+          <option>ruin</option><option>farm</option><option>overview</option>
+        </select>
+      </label>
+      <label>Qualität <select id="quality"><option>low</option><option>medium</option><option selected>high</option></select></label>
+      <label>Wind <input id="wind" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
+      <label><input id="interior" type="checkbox" /> Innenraum-Modus</label>
+    </div>
+    <div id="stats"></div>
+    <script type="module" src="./nature.ts"></script>
+  </body>
+</html>

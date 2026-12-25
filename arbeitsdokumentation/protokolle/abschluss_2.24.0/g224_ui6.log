@@ -1,0 +1,79 @@
+[  87s] 1280x720 menue_spielstände: in Ordnung
+[  94s] shot 1280x720_menue_spielstände
+[ 103s] 1280x720 nach Schließen: playing | Fenster: ui-win--pause is-top
+[ 108s] 1280x720 menue_einstellungen: in Ordnung
+[ 116s] shot 1280x720_menue_einstellungen
+[ 126s] 1280x720 nach Schließen: playing | Fenster: ui-win--pause is-top
+[ 132s] 1280x720 menue_steuerung: in Ordnung
+[ 140s] shot 1280x720_menue_steuerung
+[ 148s] 1280x720 nach Schließen: playing | Fenster: ui-win--pause is-top
+[ 187s] 1280x720 Handel Dolch {"detail":"544/544","knopf":"sichtbar","listen":"497/462"}
+[ 189s] 1280x720 Handel Langschwert {"detail":"544/544","knopf":"sichtbar","listen":"497/462"}
+[ 191s] 1280x720 Handel Wappenschild {"detail":"544/544","knopf":"sichtbar","listen":"497/462"}
+[ 193s] 1280x720 Handel Eisenbarren {"detail":"544/544","knopf":"sichtbar","listen":"497/462"}
+[ 194s] 1280x720 handel: in Ordnung
+[ 201s] shot 1280x720_handel
+[ 214s] 1024x600 menue_spielstände: 3 Befunde
+[ 214s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 214s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 214s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 217s] shot 1024x600_menue_spielstände
+[ 221s] 1024x600 nach Schließen: playing | Fenster: ui-win--pause is-top
+[ 225s] 1024x600 menue_einstellungen: 3 Befunde
+[ 225s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 225s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 225s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 228s] shot 1024x600_menue_einstellungen
+[ 232s] 1024x600 nach Schließen: playing | Fenster: ui-win--pause is-top
+[ 235s] 1024x600 menue_steuerung: 3 Befunde
+[ 235s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 235s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 235s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 239s] shot 1024x600_menue_steuerung
+[ 243s] 1024x600 nach Schließen: playing | Fenster: ui-win--pause is-top
+[ 263s] 1024x600 Handel Dolch {"detail":"424/424","knopf":"sichtbar","listen":"377/342"}
+[ 265s] 1024x600 Handel Langschwert {"detail":"424/424","knopf":"sichtbar","listen":"377/342"}
+[ 268s] 1024x600 Handel Wappenschild {"detail":"424/424","knopf":"sichtbar","listen":"377/342"}
+[ 270s] 1024x600 Handel Eisenbarren {"detail":"424/424","knopf":"sichtbar","listen":"377/342"}
+[ 271s] 1024x600 handel: 3 Befunde
+[ 271s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 271s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 271s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 276s] shot 1024x600_handel
+[ 287s] 960x540 menue_spielstände: 5 Befunde
+[ 287s]     AUSSERHALB (315,534,427,551) span.tip-item__cat: „Ausrüstung · Oberkörper“
+[ 287s]     AUSSERHALB (263,561,537,599) div.tip-item__desc: „Ein dick gesteppter Waffenrock aus Leinen, warm un“
+[ 287s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 287s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 287s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 290s] shot 960x540_menue_spielstände
+[ 294s] 960x540 nach Schließen: playing | Fenster: ui-win--pause is-top
+[ 297s] 960x540 menue_einstellungen: 5 Befunde
+[ 297s]     AUSSERHALB (315,534,427,551) span.tip-item__cat: „Ausrüstung · Oberkörper“
+[ 297s]     AUSSERHALB (263,561,537,599) div.tip-item__desc: „Ein dick gesteppter Waffenrock aus Leinen, warm un“
+[ 297s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 297s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 297s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 300s] shot 960x540_menue_einstellungen
+[ 304s] 960x540 nach Schließen: playing | Fenster: ui-win--pause is-top
+[ 308s] 960x540 menue_steuerung: 5 Befunde
+[ 308s]     AUSSERHALB (315,534,427,551) span.tip-item__cat: „Ausrüstung · Oberkörper“
+[ 308s]     AUSSERHALB (263,561,537,599) div.tip-item__desc: „Ein dick gesteppter Waffenrock aus Leinen, warm un“
+[ 308s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 308s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 308s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 311s] shot 960x540_menue_steuerung
+[ 315s] 960x540 nach Schließen: playing | Fenster: ui-win--pause is-top
+[ 333s] 960x540 Handel Dolch {"detail":"374/374","knopf":"sichtbar","listen":"331/296"}
+[ 335s] 960x540 Handel Langschwert {"detail":"406/374","knopf":"unter dem Rand (529 > 511)","listen":"331/296"}
+[ 337s] 960x540 Handel Wappenschild {"detail":"388/374","knopf":"sichtbar","listen":"331/296"}
+[ 339s] 960x540 Handel Eisenbarren {"detail":"374/374","knopf":"sichtbar","listen":"331/296"}
+[ 340s] 960x540 handel: 5 Befunde
+[ 340s]     AUSSERHALB (315,534,427,551) span.tip-item__cat: „Ausrüstung · Oberkörper“
+[ 340s]     AUSSERHALB (263,561,537,599) div.tip-item__desc: „Ein dick gesteppter Waffenrock aus Leinen, warm un“
+[ 340s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 340s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 340s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 344s] shot 960x540_handel
+[ 346s] Modus am Ende: playing
+[ 346s] errors 0 

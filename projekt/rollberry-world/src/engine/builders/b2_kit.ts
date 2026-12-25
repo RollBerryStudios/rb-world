@@ -1,0 +1,524 @@
+import * as THREE from 'three';
+import type { SinkAddOptions, SinkDetail } from './sink';
+import type { MaterialLibrary } from './materials';
+import type { ColliderBox, ColliderCircle } from '../types';
+import { mulberry32, hashString } from '../../core/math';
+import * as TX from './b2_tex';
+
+/**
+ * Teil B2 – gemeinsame Bauhelfer: gecachte Grundgeometrien, ein Transform-„Kit“, das Teile
+ * relativ zu einem Rahmen in eine GeometrySink legt, lokale Zusatzmaterialien (pro MaterialLibrary
+ * gecacht), Collider-/Flächen-Helfer.
+ */
+
+export interface Sinkish {
+  add(geo: THREE.BufferGeometry, mat: THREE.Material, matrix?: THREE.Matrix4, opts?: SinkAddOptions): void;
+}
+
+export interface PartOpts {
+  color?: THREE.ColorRepresentation;
+  rx?: number;
+  ry?: number;
+  rz?: number;
+  uvScale?: number;
+  uv?: 'box' | 'keep';
+  cast?: boolean;
+  recv?: boolean;
+  /** Detailstufe dieses Teils (sonst die des Kits; winzige Teile werden automatisch 'fine') */
+  detail?: SinkDetail;
+  /** eigene Vertex-Farben der Geometrie behalten (statt `color`) */
+  keepColors?: boolean;
+}
+
+// ───────────────────────────── Geometrie-Cache ─────────────────────────────
+
+const geoCache = new Map<string, THREE.BufferGeometry>();
+function cached<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
+  let g = geoCache.get(key) as T | undefined;
+  if (!g) {
+    g = make();
+    geoCache.set(key, g);
+  }
+  return g;
+}
+
+export const GEO = {
+  box: () => cached('box', () => new THREE.BoxGeometry(1, 1, 1)),
+  /** Zylinder Radius 1 (unten), Höhe 1, zentriert; ratio = Radius oben */
+  cyl: (seg = 10, ratio = 1, open = false) =>
+    cached(`cyl${seg}|${ratio}|${open}`, () => new THREE.CylinderGeometry(ratio, 1, 1, seg, 1, open)),
+  sphere: (w = 10, h = 7) => cached(`sph${w}|${h}`, () => new THREE.SphereGeometry(1, w, h)),
+  hemi: (w = 10, h = 4) => cached(`hemi${w}|${h}`, () => new THREE.SphereGeometry(1, w, h, 0, Math.PI * 2, 0, Math.PI / 2)),
+  cone: (seg = 8) => cached(`cone${seg}`, () => new THREE.ConeGeometry(1, 1, seg)),
+  ico: (detail = 0) => cached(`ico${detail}`, () => new THREE.IcosahedronGeometry(1, detail)),
+  dodeca: () => cached('dodeca', () => new THREE.DodecahedronGeometry(1, 0)),
+  torus: (tube = 0.25, rs = 6, ts = 14, arc = Math.PI * 2) =>
+    cached(`tor${tube}|${rs}|${ts}|${arc}`, () => new THREE.TorusGeometry(1, tube, rs, ts, arc)),
+  lathe: (key: string, pts: [number, number][], seg = 12) =>
+    cached(`lathe:${key}|${seg}`, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg)),
+  plane: () => cached('plane', () => new THREE.PlaneGeometry(1, 1)),
+  circle: (seg = 16) => cached(`circle${seg}`, () => new THREE.CircleGeometry(1, seg)),
+  custom: <T extends THREE.BufferGeometry>(key: string, make: () => T) => cached(`custom:${key}`, make),
+};
+
+/**
+ * LOOK: Drehkörper aus Dauben (Fässer, Bottiche): je Daube eigener Holzton und eine dunkle Fuge, Farben als
+ * Vertex-Farben (Tönung `tint` eingebacken) – sichtbare Dauben ohne zusätzliche Textur oder Drawcall.
+ * Profil wie `GEO.lathe` ([Radius, Höhe] von unten nach oben); Deckel/Boden (Radius 0) einfarbig.
+ */
+export function staveLatheGeo(key: string, pts: [number, number][], tint: THREE.ColorRepresentation, staves = 16, seam = 0.07): THREE.BufferGeometry {
+  const tc = new THREE.Color(tint);
+  return cached(`stave:${key}|${tc.getHexString()}|${staves}|${seam}`, () => {
+    const rnd = mulberry32(hashString(key) + staves * 31);
+    const tones = Array.from({ length: staves }, () => 0.8 + rnd() * 0.3);
+    const segN: [number, number][] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [r0, y0] = pts[i], [r1, y1] = pts[i + 1];
+      let nr = y1 - y0, ny = -(r1 - r0);
+      const L = Math.hypot(nr, ny) || 1;
+      nr /= L; ny /= L;
+      segN.push([nr, ny]);
+    }
+    const isCap = (i: number) => Math.abs(pts[i + 1][1] - pts[i][1]) < 1e-5;
+    // geglättete Normalen je Profilpunkt (nur zwischen Mantelabschnitten)
+    const ptN = (i: number, seg: number): [number, number] => {
+      const a = segN[seg];
+      const other = i === seg ? seg - 1 : seg + 1;
+      if (other < 0 || other >= segN.length || isCap(other) || isCap(seg)) return a;
+      const b = segN[other];
+      const x = a[0] + b[0], y = a[1] + b[1];
+      const l = Math.hypot(x, y) || 1;
+      return [x / l, y / l];
+    };
+    const pos: number[] = [], nor: number[] = [], col: number[] = [];
+    const TAU = Math.PI * 2;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [r0, y0] = pts[i], [r1, y1] = pts[i + 1];
+      const cap = isCap(i);
+      const n0 = ptN(i, i), n1 = ptN(i + 1, i);
+      for (let k = 0; k < staves; k++) {
+        const parts: [number, number, number][] = cap ? [[k, k + 1, 0.78]] : [[k, k + seam, 0.4], [k + seam, k + 1, tones[k]]];
+        for (const [f0, f1, tone] of parts) {
+          const a0 = (f0 / staves) * TAU, a1 = (f1 / staves) * TAU;
+          const P = (r: number, y: number, a: number) => [r * Math.sin(a), y, r * Math.cos(a)];
+          const N = (n: [number, number], a: number) => [n[0] * Math.sin(a), n[1], n[0] * Math.cos(a)];
+          const A = P(r0, y0, a0), B = P(r0, y0, a1), C = P(r1, y1, a1), D = P(r1, y1, a0);
+          const nA = N(n0, a0), nB = N(n0, a1), nC = N(n1, a1), nD = N(n1, a0);
+          const tris: [number[], number[], number[], number[], number[], number[]][] = [];
+          if (r0 > 1e-5) tris.push([A, B, C, nA, nB, nC]);
+          if (r1 > 1e-5) tris.push([A, C, D, nA, nC, nD]);
+          for (const [p0, p1, p2, q0, q1, q2] of tris) {
+            pos.push(...p0, ...p1, ...p2);
+            nor.push(...q0, ...q1, ...q2);
+            for (let v = 0; v < 3; v++) col.push(tc.r * tone, tc.g * tone, tc.b * tone);
+          }
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  });
+}
+
+/** Unregelmäßiger Stein/Felsbrocken (deterministisch nach seed). */
+export function rockGeo(seed: number, detail = 1, rough = 0.28): THREE.BufferGeometry {
+  return cached(`rock${seed}|${detail}|${rough}`, () => {
+    const g = new THREE.IcosahedronGeometry(1, detail);
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    const rnd = mulberry32(seed * 7919 + 13);
+    // gleiche Positionen gleich verschieben (geschlossene Oberfläche)
+    const map = new Map<string, number>();
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
+      let f = map.get(key);
+      if (f === undefined) {
+        f = 1 + (rnd() - 0.5) * 2 * rough;
+        map.set(key, f);
+      }
+      v.multiplyScalar(f);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.deleteAttribute('normal');
+    const ni = g.index ? g.toNonIndexed() : g;
+    ni.computeVertexNormals();
+    return ni;
+  });
+}
+
+// ───────────────────────────── Kit ─────────────────────────────
+
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler(0, 0, 0, 'YXZ');
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _m = new THREE.Matrix4();
+const _up = new THREE.Vector3(0, 1, 0);
+
+export class Kit {
+  constructor(
+    public sink: Sinkish,
+    public m: THREE.Matrix4 = new THREE.Matrix4(),
+    /** Detailstufe aller Teile dieses Kits (PERF2; Standard 'core') */
+    public detail?: SinkDetail,
+    /** Bezugspunkt (Welt) für die Detailzelle – hält ein Objekt in EINER Zelle */
+    public anchor?: { x: number; z: number },
+  ) {}
+
+  /** Untergeordneter Rahmen (Position, Drehung um Y, gleichmäßige Skalierung, optional Neigung) */
+  at(x: number, y: number, z: number, ry = 0, s = 1, rx = 0, rz = 0): Kit {
+    _e.set(rx, ry, rz);
+    _q.setFromEuler(_e);
+    const local = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.clone(), new THREE.Vector3(s, s, s));
+    return new Kit(this.sink, this.m.clone().multiply(local), this.detail, this.anchor);
+  }
+
+  /** Rahmen mit nicht-uniformer Skalierung */
+  atS(x: number, y: number, z: number, ry: number, sx: number, sy: number, sz: number): Kit {
+    _e.set(0, ry, 0);
+    _q.setFromEuler(_e);
+    const local = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.clone(), new THREE.Vector3(sx, sy, sz));
+    return new Kit(this.sink, this.m.clone().multiply(local), this.detail, this.anchor);
+  }
+
+  withSink(sink: Sinkish): Kit {
+    return new Kit(sink, this.m.clone(), this.detail, this.anchor);
+  }
+
+  /** Gleicher Rahmen, andere Detailstufe */
+  withDetail(detail: SinkDetail | undefined): Kit {
+    return new Kit(this.sink, this.m, detail, this.anchor);
+  }
+
+  /** Bezugspunkt = Ursprung dieses Rahmens (Welt) */
+  anchored(): Kit {
+    const e = this.m.elements;
+    return new Kit(this.sink, this.m, this.detail, { x: e[12], z: e[14] });
+  }
+
+  point(x: number, y: number, z: number): THREE.Vector3 {
+    return new THREE.Vector3(x, y, z).applyMatrix4(this.m);
+  }
+
+  part(geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, o: PartOpts = {}): void {
+    _e.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0);
+    _q.setFromEuler(_e);
+    _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
+    const full = this.m.clone().multiply(_m);
+    this.sink.add(geo, mat, full, { color: o.color, uv: o.uv, uvScale: o.uvScale, castShadow: o.cast, receiveShadow: o.recv, detail: o.detail ?? this.detail, anchor: this.anchor, keepColors: o.keepColors });
+  }
+
+  /** Quader, zentriert */
+  box(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o?: PartOpts): void {
+    this.part(GEO.box(), mat, x, y, z, w, h, d, o);
+  }
+
+  /** Quader mit Unterkante bei y */
+  boxB(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o?: PartOpts): void {
+    this.part(GEO.box(), mat, x, y + h / 2, z, w, h, d, o);
+  }
+
+  /** Zylinder, zentriert; top = Radiusverhältnis oben/unten */
+  cyl(mat: THREE.Material, r: number, h: number, x: number, y: number, z: number, o: PartOpts & { seg?: number; top?: number; open?: boolean } = {}): void {
+    this.part(GEO.cyl(o.seg ?? 10, o.top ?? 1, o.open ?? false), mat, x, y, z, r, h, r, o);
+  }
+
+  /** Zylinder mit Unterkante bei y */
+  cylB(mat: THREE.Material, r: number, h: number, x: number, y: number, z: number, o: PartOpts & { seg?: number; top?: number; open?: boolean } = {}): void {
+    this.cyl(mat, r, h, x, y + h / 2, z, o);
+  }
+
+  sphere(mat: THREE.Material, rx: number, ry: number, rz: number, x: number, y: number, z: number, o: PartOpts & { w?: number; h?: number } = {}): void {
+    this.part(GEO.sphere(o.w ?? 10, o.h ?? 7), mat, x, y, z, rx, ry, rz, o);
+  }
+
+  cone(mat: THREE.Material, r: number, h: number, x: number, y: number, z: number, o: PartOpts & { seg?: number } = {}): void {
+    this.part(GEO.cone(o.seg ?? 8), mat, x, y, z, r, h, r, o);
+  }
+
+  geo(g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, sx = 1, sy = sx, sz = sx, o?: PartOpts): void {
+    this.part(g, mat, x, y, z, sx, sy, sz, o);
+  }
+
+  /** Stab/Balken von A nach B (Querschnitt w × d, bzw. Zylinder bei seg) */
+  rod(mat: THREE.Material, ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, o: PartOpts & { seg?: number; d?: number } = {}): void {
+    const dir = new THREE.Vector3(bx - ax, by - ay, bz - az);
+    const len = dir.length();
+    if (len < 1e-5) return;
+    dir.divideScalar(len);
+    const q = new THREE.Quaternion().setFromUnitVectors(_up, dir);
+    const geo = o.seg ? GEO.cyl(o.seg) : GEO.box();
+    const r = o.seg ? w : w;
+    _m.compose(_p.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), q, _s.set(r, len, o.d ?? r));
+    const full = this.m.clone().multiply(_m);
+    this.sink.add(geo, mat, full, { color: o.color, uv: o.uv, uvScale: o.uvScale, castShadow: o.cast, receiveShadow: o.recv, detail: o.detail ?? this.detail, anchor: this.anchor });
+  }
+}
+
+// ───────────────────────────── Farben & Zufall ─────────────────────────────
+
+export function shade(hex: THREE.ColorRepresentation, f: number): string {
+  const c = new THREE.Color(hex);
+  c.r = Math.min(1, c.r * f);
+  c.g = Math.min(1, c.g * f);
+  c.b = Math.min(1, c.b * f);
+  return `#${c.getHexString()}`;
+}
+
+export function mix(a: THREE.ColorRepresentation, b: THREE.ColorRepresentation, t: number): string {
+  const c = new THREE.Color(a).lerp(new THREE.Color(b), t);
+  return `#${c.getHexString()}`;
+}
+
+export function rngFor(key: string | number): () => number {
+  return mulberry32(typeof key === 'number' ? key : hashString(key));
+}
+
+export const pick = <T>(rnd: () => number, arr: readonly T[]): T => arr[Math.floor(rnd() * arr.length) % arr.length];
+
+// Holztöne (Vertex-Farben auf vertexColorWood; Textur ist hell → Töne eher hell wählen)
+export const WOOD = {
+  dark: '#6e5038',
+  mid: '#a87c54',
+  light: '#d0a878',
+  red: '#9a6040',
+  old: '#8a7a68',
+  oak: '#b88c5c',
+  black: '#4a3a2c',
+  pale: '#e0c8a0',
+};
+
+// ───────────────────────────── Lokale Zusatzmaterialien ─────────────────────────────
+
+export interface B2Mats {
+  /** glänzend, Vertex-Farben (Flaschen, Glasuren, Äpfel) */
+  gloss: THREE.MeshStandardMaterial;
+  /** Metall mit Vertex-Farben (Werkzeuge, Waffen, Töpfe) */
+  metal: THREE.MeshStandardMaterial;
+  /** Gold/Messing, auch ohne Environment-Map gut sichtbar */
+  gold: THREE.MeshStandardMaterial;
+  brass: THREE.MeshStandardMaterial;
+  /** unbeleuchtet, Vertex-Farben (leuchtende Kleinteile, Glut, Runen-Punkte) */
+  unlit: THREE.MeshBasicMaterial;
+  /** Holz doppelseitig (Bootsrumpf, Körbe) */
+  woodDS: THREE.MeshStandardMaterial;
+  /** Stoff mit Vertex-Farben, doppelseitig */
+  fabricVC: THREE.MeshStandardMaterial;
+  /** Naturstein mit Vertex-Farben */
+  stoneVC: THREE.MeshStandardMaterial;
+  /** Quaderstein mit Vertex-Farben (Statuen, Gräber) */
+  ashlarVC: THREE.MeshStandardMaterial;
+  /** Laub/Pflanzen (flach schattiert, doppelseitig) */
+  leaf: THREE.MeshStandardMaterial;
+  /** Stroh/Heu mit Vertex-Farbe */
+  strawVC: THREE.MeshStandardMaterial;
+  /** stehendes Wasser (Tröge, Fässer) */
+  waterStill: THREE.MeshStandardMaterial;
+  /** Wasseroberfläche Brunnen (animiert über Geometrie) */
+  water: THREE.MeshStandardMaterial;
+  /** Wasserstrahlen (Textur-Scrolling) */
+  jet: THREE.MeshStandardMaterial;
+  /** Papier mit Schrift (UV keep) */
+  paper: THREE.MeshStandardMaterial;
+  /** Holzschild mit Brandschrift (UV keep) */
+  signText: THREE.MeshStandardMaterial;
+  /** Landkarte (UV keep) */
+  map: THREE.MeshStandardMaterial;
+  /** gravierte Steininschrift (UV keep) */
+  engraved: THREE.MeshStandardMaterial;
+  /** Teppiche (UV keep) */
+  rug: (v: number) => THREE.MeshStandardMaterial;
+  /** Buntglasfenster (leuchtend, UV keep) */
+  stained: THREE.MeshStandardMaterial;
+  /** leuchtende Runen (additiv, UV keep) */
+  runes: THREE.MeshBasicMaterial;
+  /** Spinnweben (alphaTest, UV keep) */
+  cobweb: THREE.MeshLambertMaterial;
+  /** Lichtbahnen aus Fenstern (additiv, UV keep) */
+  shaft: THREE.MeshBasicMaterial;
+  /** helles „Draußen“ hinter Türen/Treppenausgängen */
+  outside: THREE.MeshBasicMaterial;
+  /** immer leuchtendes Laternenglas (Innenräume) */
+  lanternLit: THREE.MeshStandardMaterial;
+  /** Ruß/Schwärze (Feuerstellen) */
+  soot: THREE.MeshStandardMaterial;
+  /** rauer Fels (Gruft, Höhle) */
+  rock: THREE.MeshStandardMaterial;
+  /** Naturstein/verwitterter Stein mit Vertex-Farben (Findlinge, Menhire, Grabsteine) */
+  rockVC: THREE.MeshStandardMaterial;
+  /** Runenkreis am Boden (additiv, UV keep) */
+  runeCircle: THREE.MeshBasicMaterial;
+  /** Öffnung ins Dunkle (Treppenschacht) */
+  void: THREE.MeshBasicMaterial;
+  /** pulsierende Glut, je Farbe */
+  ember: (hex: string, intensity?: number) => THREE.MeshStandardMaterial;
+  /** alle Glutmaterialien (für Animation) */
+  embers: Map<string, { mat: THREE.MeshStandardMaterial; base: number }>;
+}
+
+const b2Cache = new WeakMap<MaterialLibrary, B2Mats>();
+
+export function b2mats(mats: MaterialLibrary): B2Mats {
+  let m = b2Cache.get(mats);
+  if (m) return m;
+  const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(p);
+  const grainMap = mats.wood.map ?? null;
+  const grainBump = mats.wood.bumpMap ?? null;
+  const fabricMap = mats.fabric('#ffffff').map ?? null;
+  const stoneMap = mats.stoneWall.map ?? null;
+  const stoneBump = mats.stoneWall.bumpMap ?? null;
+  const ashlarMap = mats.ashlar.map ?? null;
+  const strawMap = mats.roof('thatch').map ?? null;
+  const rugMats = new Map<number, THREE.MeshStandardMaterial>();
+  const embers = new Map<string, { mat: THREE.MeshStandardMaterial; base: number }>();
+  const writing = TX.writingTexture();
+  const sign = TX.signTexture();
+  const mapT = TX.mapTexture();
+  const stainedT = TX.stainedGlassTexture();
+  const runeT = TX.runeTexture();
+  const webT = TX.cobwebTexture();
+  const shaftT = TX.shaftTexture();
+  const jetT = TX.jetTexture();
+  m = {
+    gloss: std({ vertexColors: true, roughness: 0.22, metalness: 0.05 }),
+    metal: std({ vertexColors: true, roughness: 0.4, metalness: 0.55 }),
+    gold: std({ color: '#e8b848', roughness: 0.32, metalness: 0.45, emissive: new THREE.Color('#4a3008'), emissiveIntensity: 0.35 }),
+    brass: std({ map: mats.brass.map ?? null, color: '#d0a050', roughness: 0.38, metalness: 0.45, emissive: new THREE.Color('#2a1a04'), emissiveIntensity: 0.3 }),
+    unlit: new THREE.MeshBasicMaterial({ vertexColors: true }),
+    woodDS: std({ vertexColors: true, map: grainMap, bumpMap: grainBump, bumpScale: 0.4, roughness: 0.8, side: THREE.DoubleSide }),
+    fabricVC: std({ vertexColors: true, map: fabricMap, roughness: 0.95, side: THREE.DoubleSide }),
+    stoneVC: std({ vertexColors: true, map: stoneMap, bumpMap: stoneBump, bumpScale: 1.2, roughness: 0.93 }),
+    ashlarVC: std({ vertexColors: true, map: ashlarMap, roughness: 0.85 }),
+    leaf: std({ vertexColors: true, roughness: 0.88, flatShading: true, side: THREE.DoubleSide }),
+    strawVC: std({ vertexColors: true, map: strawMap, roughness: 0.95 }),
+    waterStill: std({ color: '#3d5a62', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.86 }),
+    water: std({ color: '#4f8090', roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.8, emissive: new THREE.Color('#0c2630'), emissiveIntensity: 1 }),
+    jet: std({ map: jetT, color: '#e0f2ff', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15, emissive: new THREE.Color('#3a5a6a'), emissiveIntensity: 0.6 }),
+    paper: std({ map: writing, roughness: 0.9 }),
+    signText: std({ map: sign, roughness: 0.85 }),
+    map: std({ map: mapT, roughness: 0.9 }),
+    engraved: std({ map: TX.engravedTexture(), roughness: 0.92 }),
+    rug(v: number) {
+      const key = ((v % 3) + 3) % 3;
+      let r = rugMats.get(key);
+      if (!r) {
+        r = std({ map: TX.rugTexture(key), roughness: 0.97 });
+        rugMats.set(key, r);
+      }
+      return r;
+    },
+    stained: std({ map: stainedT, emissive: new THREE.Color('#ffffff'), emissiveMap: stainedT, emissiveIntensity: 1.25, roughness: 0.4 }),
+    runes: new THREE.MeshBasicMaterial({ map: runeT, color: '#7ab8ff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    cobweb: new THREE.MeshLambertMaterial({ map: webT, transparent: true, opacity: 0.8, alphaTest: 0.05, depthWrite: false, side: THREE.DoubleSide }),
+    shaft: new THREE.MeshBasicMaterial({ map: shaftT, color: '#fff0d0', transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    outside: new THREE.MeshBasicMaterial({ color: '#e8eef0' }),
+    lanternLit: std({ color: '#ffe8b0', emissive: new THREE.Color('#ffb050'), emissiveIntensity: 1.6, roughness: 0.4 }),
+    soot: std({ color: '#1c1714', roughness: 1 }),
+    // Fels aus der Bibliothek (gleiche Texturen wie im Bau-Atlas; dort im Hintergrund erzeugt)
+    rock: std({ map: mats.rockPair.map, bumpMap: mats.rockPair.bump, bumpScale: 2.2, color: '#8a857c', roughness: 0.96 }),
+    rockVC: std({ vertexColors: true, map: mats.rockPair.map, bumpMap: mats.rockPair.bump, bumpScale: 1.8, roughness: 0.95 }),
+    runeCircle: new THREE.MeshBasicMaterial({ map: TX.runeCircleTexture(), color: '#6aa8ff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    void: new THREE.MeshBasicMaterial({ color: '#0a0806' }),
+    ember(hex: string, intensity = 2.2) {
+      const key = `${hex}|${intensity}`;
+      let e = embers.get(key);
+      if (!e) {
+        e = { mat: std({ color: hex, emissive: new THREE.Color(hex), emissiveIntensity: intensity, roughness: 1 }), base: intensity };
+        embers.set(key, e);
+      }
+      return e.mat;
+    },
+    embers,
+  };
+  b2Cache.set(mats, m);
+  return m;
+}
+
+// ───────────────────────────── Collider & Koordinaten ─────────────────────────────
+
+/** lokale (lx, lz) eines um rot gedrehten Objekts bei (px, pz) → Welt */
+export function rotXZ(px: number, pz: number, rot: number, lx: number, lz: number): [number, number] {
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  return [px + lx * c + lz * s, pz - lx * s + lz * c];
+}
+
+export function boxCol(x: number, z: number, hw: number, hd: number, rot: number, y0: number, y1: number, tag: string, id?: string, blocksView?: boolean): ColliderBox {
+  const c: ColliderBox = { kind: 'box', x, z, hw, hd, rot, y0, y1, tag };
+  if (id) c.id = id;
+  if (blocksView === false) c.blocksView = false;
+  return c;
+}
+
+export function circleCol(x: number, z: number, r: number, y0: number, y1: number, tag: string, id?: string, blocksView?: boolean): ColliderCircle {
+  const c: ColliderCircle = { kind: 'circle', x, z, r, y0, y1, tag };
+  if (id) c.id = id;
+  if (blocksView === false) c.blocksView = false;
+  return c;
+}
+
+/** Collider-Rechteck eines lokal versetzten Teils (Rahmen px,pz,rot) */
+export function localBoxCol(px: number, pz: number, rot: number, lx: number, lz: number, hw: number, hd: number, y0: number, y1: number, tag: string, id?: string): ColliderBox {
+  const [x, z] = rotXZ(px, pz, rot, lx, lz);
+  return boxCol(x, z, hw, hd, rot, y0, y1, tag, id);
+}
+
+// ───────────────────────────── Abstellflächen (Innenräume) ─────────────────────────────
+
+export interface Surface {
+  x: number;
+  z: number;
+  hw: number;
+  hd: number;
+  rot: number;
+  y: number;
+}
+
+const surfaceReg = new WeakMap<object, Surface[]>();
+
+export function registerSurface(ctx: object, s: Surface): void {
+  let arr = surfaceReg.get(ctx);
+  if (!arr) surfaceReg.set(ctx, (arr = []));
+  arr.push(s);
+}
+
+/** Oberkante einer registrierten Fläche unter (x,z), falls nahe an yHint (sonst yHint) */
+export function snapToSurface(ctx: object, x: number, z: number, yHint: number, tol = 0.14): number {
+  const arr = surfaceReg.get(ctx);
+  if (!arr) return yHint;
+  let best = yHint;
+  let bestD = tol;
+  for (const s of arr) {
+    const dx = x - s.x;
+    const dz = z - s.z;
+    const c = Math.cos(s.rot);
+    const sn = Math.sin(s.rot);
+    // Welt → lokal (Inverse von rotXZ)
+    const lx = dx * c - dz * sn;
+    const lz = dx * sn + dz * c;
+    if (Math.abs(lx) > s.hw + 0.02 || Math.abs(lz) > s.hd + 0.02) continue;
+    const d = Math.abs(s.y - yHint);
+    if (d <= bestD) {
+      bestD = d;
+      best = s.y;
+    }
+  }
+  return best;
+}
+
+// ───────────────────────────── Sonstiges ─────────────────────────────
+
+/** Lathe-Punkte aus kompakter Liste [r, y, r, y, ...] */
+export function lp(...v: number[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i + 1 < v.length; i += 2) out.push([v[i], v[i + 1]]);
+  return out;
+}
+
+export function hashUnit(s: string): number {
+  return (hashString(s) % 100000) / 100000;
+}

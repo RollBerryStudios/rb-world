@@ -1,0 +1,34 @@
+[   9s] ✔ Laden & Hauptmenü ohne Fehler
+[  30s] ✔ Charaktererstellung & Start: Mensch
+[  45s] ✔ Charaktererstellung & Start: Ork
+[  59s] ✔ Generator: rassenspezifische Option (Tiefling-Hörner) wird übernommen
+[  73s] ✔ Neues Spiel (Mensch) für den Hauptdurchlauf
+[  90s] ✔ Bewegung, Laufen und Kollision mit Gebäude
+[  93s] ✔ Springen
+[  97s] ✔ Fluss nur über die Brücke passierbar; Brückendeck begehbar
+[ 103s] ✔ Tür öffnen: Taverne betreten und verlassen
+[ 107s] ✔ Schild lesen & Kontexthinweis
+[ 113s] ✔ Dialog per Tastatur und Questbeginn (Met für den Goldenen Krug)
+[ 117s] ✔ Handel: Kauf, Verkauf und Fehlerfälle
+[ 123s] ✔ Dienstleistung Übernachten (Zeit, Gold, Erholung)
+[ 160s] ✔ Quest 1 vollständig: Ida → Thorgrim → Ida → Berthold
+[ 181s] ✔ Quest 2 vollständig: Mondkraut sammeln (echte Interaktion) und abgeben
+[ 217s] ✔ Quest 3 vollständig: Ruine, Inschrift, Runenrätsel, Gruft, Entscheidung, Bericht
+[ 229s] ✔ Quest 4 vollständig: Brief für die Brückenwache
+[ 234s] ✔ Heilung beim Tempel (nach Segen kostenlos)
+[ 240s] ✔ Inventar: Panel, Benutzen, Ausrüsten, Ablegen und Aufheben
+[ 245s] ✔ Dialog: Talent-Optionen mit Etikett, fehlendes Talent gesperrt mit Grund
+[ 248s] ✔ Schleichen (X) und Fähigkeitenleiste
+[ 275s] ✔ Quest Wölfe: bemerkt werden, Rudel am Bau mit Kampfschrei vertreiben, Bericht
+[ 279s] ✔ Stufenaufstieg über das Fenster (Taste L)
+[ 291s] ✔ Silberstollen: Tor mit Kraft aufbrechen, Felsbrocken, Unterhandlung mit Krummzahn
+[ 306s] ✔ Treppen, Stufen und Podeste in allen Bereichen begehbar (hinauf und hinunter)
+[ 312s] ✔ Treppe ins Obergeschoss: Hinaufgehen wechselt den Raum, Hinabgehen zurück (echte Steuerung)
+[ 314s] ✔ Panels Tagebuch, Karte, Charakter öffnen/schließen
+[ 315s] ✔ Speichern in Slot 1
+[ 330s] ✔ Seite neu laden und Slot 1 über das Menü laden: Zustand identisch
+[ 334s] ✔ Export/Import und beschädigter Spielstand
+[ 338s] ✔ Tag-Nacht: Nachts leuchten Fenster und Laternen
+[ 338s] ✔ Keine Konsolenfehler und kein Netzwerkzugriff nach außen
+
+32/32 Prüfungen bestanden.

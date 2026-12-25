@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RollBerry World – Kreaturen- und Fähigkeiten-Arena</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #1c2026;
+        font-family: 'Alegreya', Georgia, serif;
+      }
+      #c {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+      #ui {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      #vignette {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 52%, rgba(150, 18, 8, 0.75) 100%);
+        opacity: 0;
+        transition: opacity 0.25s;
+      }
+      .panel {
+        position: absolute;
+        background: linear-gradient(180deg, rgba(40, 28, 18, 0.86), rgba(18, 12, 8, 0.9));
+        border: 1px solid rgba(200, 162, 74, 0.5);
+        border-radius: 10px;
+        color: #f2e6cc;
+        padding: 8px 12px;
+        font-size: 13px;
+        line-height: 1.35;
+        pointer-events: auto;
+      }
+      #hero {
+        left: 14px;
+        top: 12px;
+        min-width: 230px;
+      }
+      #hero h1 {
+        font: 600 15px 'Cinzel', Georgia, serif;
+        margin: 0 0 4px;
+        color: #f0d38a;
+        letter-spacing: 0.04em;
+      }
+      .arena-hp {
+        height: 9px;
+        border-radius: 5px;
+        background: rgba(0, 0, 0, 0.45);
+        overflow: hidden;
+        margin: 3px 0 6px;
+      }
+      .arena-hp > .arena-hp__fill {
+        display: block;
+        height: 100%;
+        background: linear-gradient(90deg, #a8281a, #e0583a);
+        width: 100%;
+        transition: width 0.2s;
+      }
+      #effects span {
+        display: inline-block;
+        margin: 2px 4px 0 0;
+        padding: 1px 7px;
+        border-radius: 9px;
+        background: rgba(255, 220, 140, 0.16);
+        border: 1px solid rgba(255, 220, 140, 0.35);
+        font-size: 12px;
+      }
+      #noticed {
+        position: absolute;
+        left: 50%;
+        top: 14%;
+        transform: translateX(-50%);
+        color: #ffd7b8;
+        font: 600 18px 'Cinzel', Georgia, serif;
+        text-shadow: 0 2px 6px #000, 0 0 12px rgba(200, 40, 20, 0.8);
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+      #log {
+        right: 14px;
+        top: 12px;
+        width: 330px;
+        max-height: 40vh;
+        overflow: hidden;
+        font-size: 12.5px;
+      }
+      #log div {
+        margin-bottom: 3px;
+      }
+      #log .warning {
+        color: #ffb59a;
+      }
+      #log .success {
+        color: #b8f0a0;
+      }
+      #list {
+        right: 14px;
+        bottom: 96px;
+        width: 330px;
+        font: 11px ui-monospace, monospace;
+        white-space: pre;
+        max-height: 34vh;
+        overflow: hidden;
+      }
+      #help {
+        left: 14px;
+        bottom: 14px;
+        font-size: 12px;
+        color: #d8c8a8;
+        max-width: 360px;
+      }
+      #parley {
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 440px;
+        display: none;
+      }
+      #parley h2 {
+        font: 600 16px 'Cinzel', Georgia, serif;
+        color: #f0d38a;
+        margin: 2px 0 6px;
+      }
+      #parley button,
+      #tools button {
+        display: block;
+        width: 100%;
+        margin: 5px 0;
+        padding: 6px 10px;
+        text-align: left;
+        background: rgba(255, 230, 170, 0.08);
+        color: #f2e6cc;
+        border: 1px solid rgba(200, 162, 74, 0.45);
+        border-radius: 7px;
+        font: 14px 'Alegreya', Georgia, serif;
+        cursor: pointer;
+      }
+      #tools {
+        left: 14px;
+        top: 150px;
+        width: 180px;
+      }
+      #tools button {
+        font-size: 12.5px;
+        padding: 4px 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="vignette"></div>
+    <div id="ui">
+      <div id="hero" class="panel"></div>
+      <div id="noticed">Du wurdest bemerkt!</div>
+      <div id="log" class="panel"></div>
+      <div id="list" class="panel"></div>
+      <div id="tools" class="panel"></div>
+      <div id="help" class="panel">
+        <b>WASD</b> gehen · <b>Umschalt</b> rennen · <b>X</b> schleichen · <b>1–8</b> Fähigkeiten/Gegenstände · <b>E</b> sprechen · Maus ziehen: Kamera ·
+        <b>Parameter</b>: ?class=wizard&amp;race=dragonborn&amp;level=5&amp;night=1&amp;manual=1
+      </div>
+      <div id="parley" class="panel"></div>
+    </div>
+    <script type="module" src="./creatures.ts"></script>
+  </body>
+</html>

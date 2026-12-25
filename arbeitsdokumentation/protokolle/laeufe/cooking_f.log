@@ -1,0 +1,5 @@
+[  80s] Angebot true Was kochst du heute Gutes? | Kochst du mir etwas aus meinem Fang? | Erzähl mir ein wenig von dir. | Was gibt es Neues im Dorf? | Ich hab gehört, dem Krug geht der Met aus? | Ich muss weiter. Bis bald, Rosa!
+[  87s] shot cook_menu
+[  88s] Rezepte -Bratfisch vom Blech (2 Rotauge, 1 Gold) | +Forelle Müllerin (Bachforelle, 2 Gold) | -Krebssuppe (Flusskrebs, 2 Gold) | -Aal in Salbei (Aal, 2 Gold) | +Hechtklößchen (Hecht, 3 Gold) | -Silberschuppen-Sud (Silberschuppe, 3 Gold) | +Lass uns über etwas anderes reden. | +Ich muss weiter. Bis bald, Rosa!
+[  94s] Rucksack [[{"id":"fish_trout","qty":1},{"id":"meal_pike","qty":1}],17]
+[  94s] errors 0 

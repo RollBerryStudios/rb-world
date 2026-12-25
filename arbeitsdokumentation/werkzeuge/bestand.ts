@@ -1,0 +1,25 @@
+// Bestand des Spiels (Version 2.24.0) – Zahlen für Übergabe und LIESMICH, direkt aus den Daten gezählt
+import { BARKS } from '../proj/rollberry-world/src/data/barks';
+import { DIALOGS } from '../proj/rollberry-world/src/data/dialogs';
+import { FISH, FISHING_SPOTS, RECIPES } from '../proj/rollberry-world/src/data/fishing';
+import { ABILITIES, ITEM_ABILITIES } from '../proj/rollberry-world/src/data/hero/abilities';
+import { BACKGROUNDS } from '../proj/rollberry-world/src/data/hero/backgrounds';
+import { CLASSES } from '../proj/rollberry-world/src/data/hero/classes';
+import { CREATURES } from '../proj/rollberry-world/src/data/hero/creatures';
+import { TALENTS } from '../proj/rollberry-world/src/data/hero/talents';
+import { ITEMS } from '../proj/rollberry-world/src/data/items';
+import { MERCHANTS } from '../proj/rollberry-world/src/data/merchants';
+import { NPCS } from '../proj/rollberry-world/src/data/npcs';
+import { QUESTS } from '../proj/rollberry-world/src/data/quests';
+import { RACES } from '../proj/rollberry-world/src/data/races';
+import { EICHENFURT } from '../proj/rollberry-world/src/data/world/eichenfurt';
+const r: any = EICHENFURT;
+console.log('Figuren (NPCS)', NPCS.length, '| mit Gespräch', new Set(DIALOGS.filter((d) => !d.id.startsWith('test_')).map((d) => d.npc)).size, '| Gespräche', DIALOGS.filter((d) => !d.id.startsWith('test_')).length);
+console.log('Gesprächsknoten', DIALOGS.reduce((n, d) => n + Object.keys(d.nodes).length, 0));
+console.log('Aufträge', QUESTS.length, '::', QUESTS.map((q: any) => q.id).join(' '));
+console.log('Gegenstände', ITEMS.length, '| Händler', MERCHANTS.length, '::', MERCHANTS.map((m: any) => m.id).join(' '));
+console.log('Kreaturenarten', CREATURES.length, '| Fähigkeiten', ABILITIES.length, '+', ITEM_ABILITIES.length, 'aus Gegenständen');
+console.log('Völker', RACES.length, '| Klassen', CLASSES.length, '| Hintergründe', BACKGROUNDS.length, '| Talente', TALENTS.length);
+console.log('Fische', FISH.length, '| Angelplätze', FISHING_SPOTS.length, '| Rezepte', RECIPES.length, '| Zurufe', BARKS.length);
+console.log('Regionsfelder', Object.keys(r).join(' '));
+for (const k of ['areas', 'interiors', 'navNodes', 'props', 'buildings', 'pois', 'readables', 'containers']) if (Array.isArray(r[k])) console.log(' ', k, r[k].length, k === 'areas' || k === 'interiors' ? '::' + r[k].map((a: any) => a.id ?? a.name).join(' ') : '');

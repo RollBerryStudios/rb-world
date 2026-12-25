@@ -1,0 +1,15 @@
+[  73s] 960x540 HUD-Name: {"name":"Maximiliane von Hohenste","breite":"122/122","zeilen":2,"klasse":"Kämpfer","feld":"250x151"}
+[  88s] shot 960x540_hud_name
+[ 170s] 960x540 Fackel {"over":8,"cut":-2}
+[ 180s] 960x540: 32 Einträge durchgeklickt, Detailfeld zu knapp bei 1
+[ 187s] shot 960x540_handel_langschwert
+[ 189s] 960x540 Brotlaib (nimmt der Schmied nicht): {"refused":true,"over":0,"grund":"Ambossbarts Schmiede kauft so etwas nicht an.","knopfImBild":true,"knopfGesperrt":true}
+[ 195s] shot 960x540_handel_abgelehnt
+[ 201s] 1024x600 HUD-Name: {"name":"Maximiliane von Hohenste","breite":"162/162","zeilen":1,"klasse":"Kämpfer","feld":"290x139"}
+[ 207s] shot 1024x600_hud_name
+[ 273s] 1024x600 Fackel {"over":4,"cut":-12}
+[ 280s] 1024x600: 32 Einträge durchgeklickt, Detailfeld zu knapp bei 1
+[ 284s] shot 1024x600_handel_langschwert
+[ 285s] 1024x600 Brotlaib (nimmt der Schmied nicht): {"refused":true,"over":0,"grund":"Ambossbarts Schmiede kauft so etwas nicht an.","knopfImBild":true,"knopfGesperrt":true}
+[ 292s] shot 1024x600_handel_abgelehnt
+[ 296s] errors 0 

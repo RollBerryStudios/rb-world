@@ -1,0 +1,10 @@
+[  98s] Hering 0.24 {"target":4.8,"dist":4.8,"ceil":null,"bounds":false,"y":0.94}
+[ 111s] Hering 1.74 {"target":4.8,"dist":4.8,"ceil":null,"bounds":false,"y":0.94}
+[ 123s] Hering 4.51 {"target":4.8,"dist":4.8,"ceil":null,"bounds":false,"y":1.06}
+[ 132s] Lager 60,40 {"target":4.8,"dist":4.8,"ceil":null,"bounds":false,"y":0.96}
+[ 144s] Brücke {"target":4.8,"dist":4.8,"ceil":null,"bounds":false,"y":1.03}
+[ 155s] Schlinge {"target":4.8,"dist":4.8,"ceil":null,"bounds":false,"y":-0.04}
+[ 161s] mit 600 EP {"target":4.8,"dist":4.8,"ceil":null,"bounds":false,"y":-0.04}
+[ 172s] Lager, Aufstieg bereit {"target":4.8,"dist":4.8,"ceil":null,"bounds":false,"y":0.96}
+[ 181s] shot levelready
+[ 181s] errors 0 

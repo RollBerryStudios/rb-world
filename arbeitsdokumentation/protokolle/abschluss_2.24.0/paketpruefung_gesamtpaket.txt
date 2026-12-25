@@ -1,0 +1,31 @@
+Paketprüfung des Gesamtpakets 2.24.0 – 13. November 2026
+Projektordner aus dem Paket in einen leeren Ordner kopiert (ohne node_modules), dann:
+
+== node v22.23.4, npm 10.9.9
+== npm ci
+15 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+== npm run typecheck
+> rollberry-world@2.24.0 typecheck
+> tsc --noEmit
+
+Rückgabewert: 0
+== npm test
+ Test Files  61 passed (61)
+      Tests  1162 passed (1162)
+== npm run build
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+Eigenständige Datei erstellt: <ARBEITSORDNER>/pruef/rollberry-world/dist/rollberry-world-standalone.html (3.56 MB)
+== fertig
+
+== Vergleich des neu gebauten dist/ mit dem mitgelieferten dist/ (diff -rq): keine Unterschiede
+== Vergleich der neu gebauten Einzeldatei mit spiel/rollberry-world-standalone_2.24.0.html (cmp): identisch
+== Einzeldatei aus dem Paket per file:// geöffnet (werkzeuge/standalone.mjs):
+{"version":"2.24.0","stats":{"quality":"high","pixelRatio":0.75,"adaptiveScale":1,"msaa":0,"ao":true,"post":true,"bloom":true,"demand":"menu","drawn":16,"skipped":0,"autoSteps":0},"aoFrames":16,"ao":true}
+errors 0
+
+== Vergleich mit der Einzellieferung rollberry-world_2.24.0.zip: src, tests, dist, e2e, dev, scripts, package.json,
+   package-lock.json, index.html, tsconfig.json, vite.config.ts, vitest.config.ts identisch; abweichend nur
+   CHANGELOG.md, README.md, docs/ABNAHME.md, docs/FAHRPLAN.md, docs/PRUEFBERICHT.md, docs/UEBERGABE.md

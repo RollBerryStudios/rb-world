@@ -1,0 +1,65 @@
+[  48s] 1024x600 creator_start: in Ordnung
+[  51s] shot 1024x600_creator_start
+[  51s]     Mensch [104/104] – Weltgewandt · +1 Kraft [15 px hoch]
+[  51s]     Hochelf [97/97] – Elfensinne · +1 Magie [15 px hoch]
+[  51s]     Waldelf [116/116] – Waldgänger · +1 Geschick [15 px hoch]
+[  51s]     Zwerg [62/62] – Zäh · +1 Kraft [15 px hoch]
+[  51s]     Halbling [108/108] – Glückspilz · +1 Geschick [15 px hoch]
+[  51s]     Gnom [80/80] – Tüftler · +1 Magie [15 px hoch]
+[  51s]     Halbelf [116/116] – Zwei Welten · +1 Geschick [15 px hoch]
+[  51s]     Ork [123/123] – Furchteinflößend · +1 Kraft [15 px hoch]
+[  51s]     Tiefling [89/89] – Feuerfest · +1 Magie [15 px hoch]
+[  51s]     Drachengeborener [115/115] – Drachenodem · +1 Kraft [15 px hoch]
+[  55s] 1280x720 creator_start: in Ordnung
+[  59s] shot 1280x720_creator_start
+[  61s] 960x540 creator_start: 3 Befunde
+[  61s]     AUSSERHALB (330,527,588,544) li.: „Talent: Steinkunde“
+[  61s]     AUSSERHALB (330,544,588,562) li.: „+4 Leben“
+[  61s]     AUSSERHALB (314,567,577,604) i.: „Aus Fels gehauen: +4 Leben, und Spinnengift kann d“
+[  64s] shot 960x540_creator_start
+[  72s] 960x540 creator_klasse: in Ordnung
+[  74s] shot 960x540_creator_klasse
+[  81s] 960x540 creator_hintergrund: in Ordnung
+[  83s] shot 960x540_creator_hintergrund
+[  90s] 960x540 creator_talent: in Ordnung
+[  93s] shot 960x540_creator_talent
+[ 101s] 960x540 creator_aussehen: in Ordnung
+[ 104s] shot 960x540_creator_aussehen
+[ 109s] 960x540 creator_volk: in Ordnung
+[ 111s] shot 960x540_creator_volk
+[ 244s] 1280x720 handel: in Ordnung
+[ 260s] shot 1280x720_handel
+[ 263s]     Im Rucksack: 2 · Ambossbarts Schmiede kauft so etwas nicht an. [265/265, 33 px]
+[ 263s]     Im Rucksack: 1 · Ambossbarts Schmiede kauft so etwas nicht an. [265/265, 33 px]
+[ 263s]     Im Rucksack: 1 [265/265, 16 px]
+[ 263s]     Im Rucksack: 2 · Ambossbarts Schmiede kauft so etwas nicht an. [283/283, 33 px]
+[ 263s]     Im Rucksack: 1 [265/265, 16 px]
+[ 263s]     Im Rucksack: 1 [265/265, 16 px]
+[ 268s] 1280x720 hud: in Ordnung
+[ 280s] shot 1280x720_hud
+[ 333s] 1024x600 handel: in Ordnung
+[ 346s] shot 1024x600_handel
+[ 348s]     Im Rucksack: 2 · Ambossbarts Schmiede kauft so etwas nicht an. [189/189, 33 px]
+[ 348s]     Im Rucksack: 1 · Ambossbarts Schmiede kauft so etwas nicht an. [189/189, 33 px]
+[ 348s]     Im Rucksack: 1 [189/189, 16 px]
+[ 348s]     Im Rucksack: 2 · Ambossbarts Schmiede kauft so etwas nicht an. [207/207, 33 px]
+[ 348s]     Im Rucksack: 1 [189/189, 16 px]
+[ 348s]     Im Rucksack: 1 [189/189, 16 px]
+[ 352s] 1024x600 hud: in Ordnung
+[ 361s] shot 1024x600_hud
+[ 405s] 960x540 handel: 4 Befunde
+[ 405s]     AUSSERHALB (77,526,305,546) span.: „Angebot von Thorgrim“
+[ 405s]     AUSSERHALB (520,526,663,546) span.: „Dein Rucksack“
+[ 405s]     AUSSERHALB (516,569,678,588) span.: „Rucksack: 12 / 26 Plätze belegt“
+[ 405s]     AUSSERHALB (573,568,584,587) b.: „12“
+[ 418s] shot 960x540_handel
+[ 419s]     Im Rucksack: 2 · Ambossbarts Schmiede kauft so etwas nicht an. [307/307, 33 px]
+[ 419s]     Im Rucksack: 1 · Ambossbarts Schmiede kauft so etwas nicht an. [307/307, 33 px]
+[ 419s]     Im Rucksack: 1 [307/307, 16 px]
+[ 419s]     Im Rucksack: 2 · Ambossbarts Schmiede kauft so etwas nicht an. [325/325, 16 px]
+[ 419s]     Im Rucksack: 1 [307/307, 16 px]
+[ 419s]     Im Rucksack: 1 [307/307, 16 px]
+[ 422s] 960x540 hud: in Ordnung
+[ 430s] shot 960x540_hud
+[ 431s] Modus am Ende: playing
+[ 431s] errors 0 

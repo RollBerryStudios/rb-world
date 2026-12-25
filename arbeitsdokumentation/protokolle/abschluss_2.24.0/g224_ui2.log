@@ -1,0 +1,127 @@
+[  55s] 1280x720 klassenkarten: in Ordnung
+[  57s] shot 1280x720_klassenkarten
+[  62s] 1024x600 klassenkarten: in Ordnung
+[  64s] shot 1024x600_klassenkarten
+[ 106s] Version 2.24.0
+[ 113s] 1280x720 HUD-Name: hud-id__class is-two is-long | Maximiliane von HohensteWaldläufer | 162/162 162/162
+[ 115s] 1280x720 hud_langer_name: in Ordnung
+[ 126s] shot 1280x720_hud_langer_name
+[ 134s] 1024x600 HUD-Name: hud-id__class is-two is-long | Maximiliane von HohensteWaldläufer | 162/162 162/162
+[ 135s] 1024x600 hud_langer_name: in Ordnung
+[ 144s] shot 1024x600_hud_langer_name
+[ 273s] keine Einblendung erschienen
+[ 280s] 1280x720 Einblendung: {"text":"Endlich Eichenfurt! Die Straße führt geradewegs zum Marktplatz. Dort soll der Goldene Krug stehen – wer im Tal Arbeit oder Neuigkeiten sucht, fängt beim Wirt an. Der Stern auf dem Kompass weist mir den Weg.","sh":61,"ch":61,"visible":false,"bottom":210}
+[ 291s] shot 1280x720_einblendung
+[ 298s] 1024x600 Einblendung: {"text":"Endlich Eichenfurt! Die Straße führt geradewegs zum Marktplatz. Dort soll der Goldene Krug stehen – wer im Tal Arbeit oder Neuigkeiten sucht, fängt beim Wirt an. Der Stern auf dem Kompass weist mir den Weg.","sh":81,"ch":81,"visible":false,"bottom":230}
+[ 306s] shot 1024x600_einblendung
+[ 336s] Klick fehlgeschlagen Spielstände locator.click: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for getByText(
+[ 338s] 1280x720 menue_spielstände: in Ordnung
+[ 349s] shot 1280x720_menue_spielstände
+[ 365s] Klick fehlgeschlagen Einstellungen locator.click: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for getByText(
+[ 367s] 1280x720 menue_einstellungen: in Ordnung
+[ 379s] shot 1280x720_menue_einstellungen
+[ 395s] Klick fehlgeschlagen Steuerung locator.click: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for getByText(
+[ 398s] 1280x720 menue_steuerung: in Ordnung
+[ 409s] shot 1280x720_menue_steuerung
+[ 431s] Klick fehlgeschlagen Spielstände locator.click: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for getByText(
+[ 433s] 1024x600 menue_spielstände: in Ordnung
+[ 442s] shot 1024x600_menue_spielstände
+[ 455s] Klick fehlgeschlagen Einstellungen locator.click: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for getByText(
+[ 457s] 1024x600 menue_einstellungen: in Ordnung
+[ 466s] shot 1024x600_menue_einstellungen
+[ 478s] Klick fehlgeschlagen Steuerung locator.click: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for getByText(
+[ 480s] 1024x600 menue_steuerung: in Ordnung
+[ 488s] shot 1024x600_menue_steuerung
+[ 548s] 1280x720 ida Antworten 7 | Textlänge 135
+[ 548s] 1280x720 gespraech_ida: 6 Befunde
+[ 548s]     AUSSERHALB (708,710,807,728) span.: „1–9 Antwort“
+[ 548s]     AUSSERHALB (825,710,918,728) span.: „Leertaste weiter“
+[ 548s]     AUSSERHALB (825,710,881,728) kbd.ui-key: „Leertaste“
+[ 548s]     AUSSERHALB (936,710,997,728) span.: „V Verlauf“
+[ 548s]     AUSSERHALB (1015,710,1143,728) span.: „Esc Gespräch beenden“
+[ 548s]     AUSSERHALB (1015,710,1045,728) kbd.ui-key: „Esc“
+[ 557s] shot 1280x720_gespraech_ida
+[ 623s] 1280x720 elinor Antworten 4 | Textlänge 146
+[ 623s] 1280x720 gespraech_elinor: 6 Befunde
+[ 623s]     AUSSERHALB (708,710,807,728) span.: „1–9 Antwort“
+[ 623s]     AUSSERHALB (825,710,918,728) span.: „Leertaste weiter“
+[ 623s]     AUSSERHALB (825,710,881,728) kbd.ui-key: „Leertaste“
+[ 623s]     AUSSERHALB (936,710,997,728) span.: „V Verlauf“
+[ 623s]     AUSSERHALB (1015,710,1143,728) span.: „Esc Gespräch beenden“
+[ 623s]     AUSSERHALB (1015,710,1045,728) kbd.ui-key: „Esc“
+[ 626s] shot 1280x720_gespraech_elinor
+[ 659s] 1280x720 thorgrim Antworten 7 | Textlänge 133
+[ 661s] 1280x720 gespraech_thorgrim: in Ordnung
+[ 671s] shot 1280x720_gespraech_thorgrim
+[ 698s] 1280x720 aldric Antworten 5 | Textlänge 180
+[ 698s] 1280x720 gespraech_aldric: 6 Befunde
+[ 698s]     AUSSERHALB (708,710,807,728) span.: „1–9 Antwort“
+[ 698s]     AUSSERHALB (825,710,918,728) span.: „Leertaste weiter“
+[ 698s]     AUSSERHALB (825,710,881,728) kbd.ui-key: „Leertaste“
+[ 698s]     AUSSERHALB (936,710,997,728) span.: „V Verlauf“
+[ 698s]     AUSSERHALB (1015,710,1143,728) span.: „Esc Gespräch beenden“
+[ 698s]     AUSSERHALB (1015,710,1045,728) kbd.ui-key: „Esc“
+[ 705s] shot 1280x720_gespraech_aldric
+[ 740s] 1280x720 handel: 3 Befunde
+[ 740s]     BREITE 309>265 span.trd__rsub: „Im Rucksack: 5 · Ambossbarts Schmiede kauft so etw“
+[ 740s]     BREITE 308>265 span.trd__rsub: „Im Rucksack: 1 · Ambossbarts Schmiede kauft so etw“
+[ 740s]     BREITE 309>283 span.trd__rsub: „Im Rucksack: 2 · Ambossbarts Schmiede kauft so etw“
+[ 745s] shot 1280x720_handel
+[ 780s] 1024x600 ida Antworten 7 | Textlänge 74
+[ 780s] 1024x600 gespraech_ida: 9 Befunde
+[ 780s]     AUSSERHALB (546,593,645,611) span.: „1–9 Antwort“
+[ 780s]     AUSSERHALB (663,593,756,611) span.: „Leertaste weiter“
+[ 780s]     AUSSERHALB (663,593,719,611) kbd.ui-key: „Leertaste“
+[ 780s]     AUSSERHALB (774,593,835,611) span.: „V Verlauf“
+[ 780s]     AUSSERHALB (853,593,981,611) span.: „Esc Gespräch beenden“
+[ 780s]     AUSSERHALB (853,593,883,611) kbd.ui-key: „Esc“
+[ 780s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 780s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 780s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 786s] shot 1024x600_gespraech_ida
+[ 831s] 1024x600 elinor Antworten 4 | Textlänge 80
+[ 832s] 1024x600 gespraech_elinor: 3 Befunde
+[ 832s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 832s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 832s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 841s] shot 1024x600_gespraech_elinor
+[ 863s] 1024x600 thorgrim Antworten 7 | Textlänge 24
+[ 863s] 1024x600 gespraech_thorgrim: 9 Befunde
+[ 863s]     AUSSERHALB (546,593,645,611) span.: „1–9 Antwort“
+[ 863s]     AUSSERHALB (663,593,756,611) span.: „Leertaste weiter“
+[ 863s]     AUSSERHALB (663,593,719,611) kbd.ui-key: „Leertaste“
+[ 863s]     AUSSERHALB (774,593,835,611) span.: „V Verlauf“
+[ 863s]     AUSSERHALB (853,593,981,611) span.: „Esc Gespräch beenden“
+[ 863s]     AUSSERHALB (853,593,883,611) kbd.ui-key: „Esc“
+[ 863s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 863s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 863s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 866s] shot 1024x600_gespraech_thorgrim
+[ 889s] 1024x600 aldric Antworten 5 | Textlänge 81
+[ 890s] 1024x600 gespraech_aldric: 3 Befunde
+[ 890s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 890s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 890s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 899s] shot 1024x600_gespraech_aldric
+[ 921s] 1024x600 handel: 6 Befunde
+[ 921s]     BREITE 309>189 span.trd__rsub: „Im Rucksack: 5 · Ambossbarts Schmiede kauft so etw“
+[ 921s]     BREITE 308>189 span.trd__rsub: „Im Rucksack: 1 · Ambossbarts Schmiede kauft so etw“
+[ 921s]     BREITE 309>207 span.trd__rsub: „Im Rucksack: 2 · Ambossbarts Schmiede kauft so etw“
+[ 921s]     AUSSERHALB (263,605,537,623) li.: „+1 Schutz“
+[ 921s]     AUSSERHALB (263,638,290,656) span.muted: „Wert“
+[ 921s]     AUSSERHALB (315,638,327,656) span.ui-gold__num: „35“
+[ 925s] shot 1024x600_handel
+[ 927s] Modus am Ende: playing
+[ 927s] errors 0 

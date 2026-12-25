@@ -1,0 +1,94 @@
+[  93s] shot start
+[  95s] Start: Allanon ["-71.0","1.7","idle"]
+[ 121s] ALLANON :: Gut, dass du kommst – fass mal mit an. (Er hebt das eine Ende eines he
+[ 144s] shot allanon_first
+[ 153s]   → sieben am Fluss :: Sieben, die zusammen über den Pass gekommen sind. Thorwall führt das Wort; du fi
+[ 163s]   → etwas anderes :: Sprich ruhig weiter, ich arbeite nebenher.
+[ 172s]   → bei etwas helfen :: Ja – mit etwas, das ich schlecht kann. Almas Schafe in Lindenbruch stehen nachts
+[ 177s]   → vom Wegrand :: Der Pfad zweigt nördlich von der Weststraße ab, ein Stück hinter dem Wegweiser n
+[ 194s] q_company active/meet/ q_allanon active/watch/
+[ 261s]    chk.wolf_watch q_allanon.watched gesetzt
+[ 265s] q_allanon active/talk/
+[ 289s] ALLANON :: (Er wischt sich die Hände an der Hose ab.) Alrik. Ich bin gleich so we
+[ 294s]   → Wolfspfad :: (Er setzt sich und sagt eine Weile nichts.) Sie lahmt. Und sie hat sich zwischen
+[ 305s] q_allanon completed/talk/default Sud 3
+[ 333s] THORWALL :: Thorwall, Kleriker. Wir lagern zu siebt östlich der Brücke und bleiben
+[ 336s]   → Fuge an der Brücke :: Westliches Widerlager, flussaufwärts an der Nordseite, die dritte Fuge von unten
+[ 359s]   → Abgemacht :: Gut. Nicht mit Gewalt – wenn Zwerge etwas verschließen, soll es wieder aufgehen,
+[ 374s] q_thorwall active/joint/
+[ 402s]   ohne Tipp geöffnet (soll nein): false
+[ 424s] MILO :: (Sein Blick geht an dir vorbei: zum Pfad, dann zum Ufer.) … Zwei Wege 
+[ 428s]   → Fuge an der Brücke öffnet :: Hab ich längst gesehen. Thorwall will, dass man sie „öffnet“ – typisch. Die geht
+[ 445s]    chk.bridge_joint q_thorwall.opened gesetzt
+[ 453s] q_thorwall active/show/ Keil 1
+[ 470s] THORWALL :: Sieh dir die Zange an, mit der Thorgrim arbeitet. Die Niete ist zwergi
+[ 473s]   → lag dieser Keil :: (Er hält den Keil ins Licht und dreht ihn langsam.) Wo genau lag er – quer, oder
+[ 491s] shot thorwall_wedge
+[ 503s] q_thorwall completed/show/default Fürsprache true Keil 0
+[ 531s] MILO :: Zu hell, zu viele Stimmen. Komm einen Schritt mit hier herüber. … Bess
+[ 545s]   → Geschäfte helfen :: Eins steckt gerade fest, da kommst du recht. Brakk, der Hausierer, braucht einen
+[ 548s]   → Ich frage beide :: Hilde steht vormittags auf dem Markt, sonst am Webstuhl in Lindenbruch. Brakk si
+[ 597s] HILDE :: Oh, Besuch! Fass ruhig an, das ist Lindenbrucher Tuch – zweimal gewalk
+[ 610s]   → Tragriemens :: Für den Kiepenkerl? Den webe ich ihm, dreifach gezwirnt, den reißt kein Ochse. A
+[ 642s] BRAKK :: Moment, Moment – erst die Kiepe ab. … So. Vierzig Pfund Kleinkram und 
+[ 649s]   → Tragriemen :: Erst das Salz? Ha. Ich trage seit elf Jahren Ware durchs Tal, und die Regel ist 
+[ 658s] q_milo active/second/
+[ 687s] MILO :: Zu hell, zu viele Stimmen. Komm einen Schritt mit hier herüber. … Bess
+[ 696s]   → erst das Salz :: (Er lacht leise.) Natürlich. Jeder will zuerst haben und dann geben. Das war ihr
+[ 696s]   Salz auslegen ohne Salz (soll nein): false
+[ 701s]   → auf den Zaun :: Der gefällt mir besser. Keiner schuldet, keiner wartet, und Alma hat endlich etw
+[ 707s] q_milo completed/second/fence Brezeln 3
+[ 733s] PELAIOS :: (Er schießt ein Seil auf, ohne aufzusehen.) Du stehst mir im Licht. – 
+[ 737s]   → Hilfe mit den Leinen :: Ja. Dann genau, damit wir uns nachher nicht streiten. Zu tun: drei Heringe nachs
+[ 746s]   → Zwölf Gold :: (Er nickt und arbeitet weiter.) Schräg einschlagen, gegen den Zug. Wenn die Lein
+[ 824s]    chk.camp_peg1 q_pelaios.peg1 gesetzt
+[ 894s]    chk.camp_peg2 q_pelaios.peg2 gesetzt
+[ 963s]    chk.camp_peg3 q_pelaios.peg3 gesetzt
+[ 982s] shot pegs
+[1017s] BRAKK :: Na, Alrik? Brauchst du etwas, oder willst du etwas wissen?
+[1025s]   → Kiepe hast :: (Ende)
+[1029s]   Seil gekauft {"ok":true,"message":"Gekauft: Seil für 4 Gold."}
+[1041s] q_pelaios active/report/ Seil 1
+[1075s] PELAIOS :: (Er zieht einen Knoten nach und sieht kurz auf.) Alrik. Was ist zu tun
+[1087s]   → Heringe sitzen :: (Er prüft jeden der drei Heringe mit dem Fuß, dann lässt er das Seil Elle für El
+[1099s] q_pelaios completed/report/default Gold 106 → 118 Rauchkugel 1
+[1118s] TIBBA :: Warte. Du kommst gerade vom … (Ihr Blick bleibt einen Atemzug lang irg
+[1120s]   → Ich gehe selbst :: Selbst. Gut. Dann sieh genau hin, ich frage dich danach aus: Wo stehst du? Was h
+[1160s] q_tibba nach Besuch active/tell/
+[1192s] TIBBA :: Ah, Alrik. Hast du etwas gesehen, seit wir uns gesprochen haben? Selbs
+[1195s]   → stand am Aufgang :: Am Aufgang – links oder rechts vom Pfad? … Und das Flüstern: kam es aus den Maue
+[1200s] q_tibba active/mark/ Kreide 1
+[1298s]    chk.tibba_mark q_tibba.marked gesetzt
+[1331s] TIBBA :: Ah, Alrik. Hast du etwas gesehen, seit wir uns gesprochen haben? Selbs
+[1334s]   → von selbst verblasst :: An einer Stelle. Nur an einer? (Sie spricht schneller.) Oben links, wo sich die 
+[1347s] shot tibba_answer
+[1364s] q_tibba completed/answer/default Funkenpulver 2 Kreide 0
+[1400s] shot camp_with_fox
+[1425s] YAEVIS :: Du bist über die Wiese gekommen, nicht über den Pfad. Die Halme hinter
+[1427s]   → suchtest du etwas :: Fyra war heute Morgen nicht am Ufer. (Ihre Stimme wird sehr genau.) Wo war sie z
+[1431s]   → Ich nehme das Ufer :: Achte auf den Schlamm zwischen den Binsen. Sie setzt die Hinterpfote in den Abdr
+[1433s] q_yaevis active/track/ missing true
+[1459s] shot camp_without_fox
+[1486s]    chk.fyra_track1 q_yaevis.track1 gesetzt
+[1518s]    chk.fyra_track2 q_yaevis.track2 gesetzt
+[1525s] q_yaevis active/snare/
+[1558s] shot snare_before
+[1579s]   Wege ["[Naturkunde]","[Erst hinsetzen]"]
+[1697s]    chk.fyra_snare q_yaevis.freed NICHT gesetzt
+[1699s]    Text: Sprich mit Berthold im Goldenen Krug am Marktplatz (hingehen und ansprechen)
+[1733s] shot snare_after
+[1775s] YAEVIS :: Der Häher hat dich schon vor einer Weile gemeldet. Du gehst gleichmäßi
+[1783s]   → Fyra ist frei :: (Sie atmet aus. Es ist das erste Mal, dass du sie ausatmen hörst.) Ich weiß. Sie
+[1807s] shot yaevis_home
+[1836s] q_yaevis completed/return/default Eschenfuchs 1
+[1907s] shot camp_fox_back
+[1977s] LIONORA :: Guten Tag. Lionora, von den Gefährten am Fluss. Verzeih, wenn ich glei
+[1994s]   → der es gesehen hat :: Dann fang bei dem an, was geschrieben steht – aber lies es selbst, nicht, was ma
+[2119s] LIONORA :: Einen Augenblick, bitte. Dieses eine Wort passt nicht zu den anderen i
+[2199s] LIONORA :: Einen Augenblick, bitte. Dieses eine Wort passt nicht zu den anderen i
+[2202s]   → Chronik und die Steintafel :: (Sie legt zwei Kiesel vor sich hin, einen für jeden Text.) Die Chronik: „was aus
+[2208s] shot lionora_two
+[2219s] q_lionora completed/answer/default
+[2242s] 15:40 Thorwall ["33.6","2.3"] Milo ["35.0","1.5"]
+[2274s] shot bridge_scene
+[2274s] errors 0 

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Eichenfurt – Requisiten &amp; Innenräume (Teil B2)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+      }
+      canvas {
+        display: block;
+      }
+      #info {
+        position: fixed;
+        left: 8px;
+        top: 8px;
+        color: #f0e8d8;
+        font: 12px/1.4 monospace;
+        background: rgba(0, 0, 0, 0.55);
+        padding: 6px 9px;
+        border-radius: 4px;
+        pointer-events: none;
+        white-space: pre;
+      }
+      #nav {
+        position: fixed;
+        right: 8px;
+        top: 8px;
+        font: 12px monospace;
+        background: rgba(0, 0, 0, 0.55);
+        padding: 6px 9px;
+        border-radius: 4px;
+      }
+      #nav a {
+        color: #ffd890;
+        margin-right: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="info">lädt …</div>
+    <div id="nav">
+      <a href="?view=market">Markt</a><a href="?view=farm">Hof</a><a href="?view=cemetery">Friedhof</a><a href="?view=clearing">Lichtung</a><a href="?view=fisher">Fischer</a><a href="?view=market&amp;night=1">Nacht</a><br />
+      <a href="?interior=tavern">Taverne</a><a href="?interior=store">Laden</a><a href="?interior=smithy">Schmiede</a><a href="?interior=herbalist">Kräuter</a><a href="?interior=temple">Tempel</a><a href="?interior=townhall">Rathaus</a><a href="?interior=house_mahlstein">Mahlstein</a><a href="?interior=crypt">Gruft</a><a href="?items=1">Items</a>
+    </div>
+    <script type="module" src="./props.ts"></script>
+  </body>
+</html>

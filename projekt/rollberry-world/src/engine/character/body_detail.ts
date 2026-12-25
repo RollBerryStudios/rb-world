@@ -1,0 +1,133 @@
+import * as THREE from 'three';
+import { G_MATTE, G_METAL, MeshBuilder, SURF, mix, scaleRGB, type RGB, type SkinW } from './meshBuilder';
+import type { BodyBuildCtx } from './body';
+import { sectionAt, sectionPoint, type Section } from './body_section';
+import type { VisualPart } from './outfit';
+
+/**
+ * Hilfen für Körper und Kleidung je Detailstufe (mb.detail: 0 Fern, 1 Mittel, 2 Fein) und kleine Bauteile
+ * (Nähte, Paspeln, Säume, Nieten, Knöpfe, Schnallen). Alle Teile tragen ihren Oberflächenkanal (SURF).
+ */
+
+/** Wert je Stufe */
+export function tierOf<T>(mb: MeshBuilder, far: T, mid: T, fine: T): T {
+  return mb.detail === 0 ? far : mb.detail === 1 ? mid : fine;
+}
+
+/**
+ * Radiusausgleich für grobe Querschnitte: ein n-Eck mit diesem Faktor hat dieselbe Fläche wie der Kreis
+ * (Silhouette über die Stufen gleich).
+ */
+export function polyK(n: number): number {
+  const a = (2 * Math.PI) / n;
+  return Math.sqrt(a / Math.sin(a));
+}
+
+/** Teil mit Oberflächenkanal bauen (danach wird der vorige Kanal wiederhergestellt) */
+export function withSurf(mb: MeshBuilder, surf: number, fn: () => void): void {
+  const prev = mb.surface;
+  mb.surface = surf;
+  fn();
+  mb.surface = prev;
+}
+
+/** Oberflächenkanal eines Kleidungsstücks (nach Art und Kennung) */
+export function garmentSurf(p: VisualPart | null | undefined): number {
+  if (!p) return SURF.cloth;
+  switch (p.kind) {
+    case 'leather_armor':
+    case 'studded_leather':
+    case 'jerkin':
+    case 'boots':
+    case 'shoes':
+    case 'iron_boots':
+      return SURF.leather;
+    case 'chainmail':
+    case 'chain_mail_heavy':
+      return SURF.metal;
+    case 'scale_mail':
+      return SURF.scales;
+    case 'trousers':
+      return p.id.includes('leather') ? SURF.leather : SURF.cloth;
+    default:
+      return SURF.cloth;
+  }
+}
+
+/** Haut bzw. Schuppenhaut */
+export function skinSurf(c: BodyBuildCtx): number {
+  return c.bs.scaled ? SURF.scales : SURF.skin;
+}
+
+const _sec: Section = { y: 0, rx: 0, zf: 0, zb: 0, n: 2, bust: 0 };
+
+/**
+ * Linie auf der Rumpfoberfläche (Naht, Paspel, Saum, Riemen): Punkte als [Höhe, Winkel] (Winkel 0 = vorn, π/2 = links),
+ * Abstand über der Kleidung `lift`; Querschnitt [quer, Höhe über der Fläche].
+ */
+export function torsoLine(
+  mb: MeshBuilder,
+  c: BodyBuildCtx,
+  pts: [number, number][],
+  lift: number,
+  r: [number, number],
+  col: RGB,
+  skin: SkinW | ((p: THREE.Vector3) => SkinW),
+  o: { group?: number; seg?: number; capStart?: boolean; capEnd?: boolean; cols?: RGB[] } = {},
+): void {
+  const { st, g } = c;
+  const path = pts.map(([y, a]) => {
+    const p = sectionPoint(sectionAt(st, y, _sec), a, g.off + lift, new THREE.Vector3());
+    p.z -= 0.004 * c.bs.s;
+    return p;
+  });
+  const skins = typeof skin === 'function' ? path.map(skin) : undefined;
+  mb.sweep(path, [r], o.seg ?? 3, {
+    group: o.group ?? G_MATTE,
+    color: col,
+    cols: o.cols,
+    skin: typeof skin === 'function' ? undefined : skin,
+    skins,
+    up: undefined,
+    capStart: o.capStart,
+    capEnd: o.capEnd,
+  });
+}
+
+/**
+ * Materialgruppe für kleine Metallteile, die es nur in Fein gibt (Ösen, Stiefelschnallen): Metall nur, wenn die
+ * Figur ohnehin schon Metall trägt – sonst bekäme Fein einen Drawcall mehr als Mittel. Ohne Metall bleiben sie im
+ * matten Material (Oberflächenkanal weiter SURF.metal).
+ */
+export function accentGroup(mb: MeshBuilder): number {
+  return mb.idx[G_METAL].length > 0 ? G_METAL : G_MATTE;
+}
+
+/** Niete / Knopf: flache Halbkugel auf der Fläche (Mittelpunkt P, Normale n) */
+export function stud(mb: MeshBuilder, P: THREE.Vector3, n: THREE.Vector3, r: number, h: number, col: RGB, skin: SkinW, group = G_METAL): void {
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+  mb.ellipsoid(P, r, h, r, 2, mb.detail === 2 ? 6 : 5, { group, color: col, skin }, q);
+}
+
+/**
+ * Gürtelschnalle: rechteckiger Rahmen mit Dorn (Fein) bzw. Platte (Mittel). P = Mitte, n = Normale (nach außen),
+ * h = Gürtelhöhe.
+ */
+export function buckle(mb: MeshBuilder, P: THREE.Vector3, n: THREE.Vector3, h: number, col: RGB, skin: SkinW, s: number, group = G_METAL): void {
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+  withSurf(mb, SURF.metal, () => {
+    if (mb.detail < 2) {
+      mb.box(P, h * 1.15, h * 1.05, 0.006 * s, { group, color: col, skin, q });
+      return;
+    }
+    const w = h * 1.25, hh = h * 1.12, t = 0.0045 * s, d = 0.006 * s;
+    const off = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(q).add(P);
+    // Rahmen
+    mb.box(off(0, (hh - t) / 2, 0), w, t, d, { group, color: col, skin, q });
+    mb.box(off(0, -(hh - t) / 2, 0), w, t, d, { group, color: col, skin, q });
+    mb.box(off((w - t) / 2, 0, 0), t, hh, d, { group, color: col, skin, q });
+    mb.box(off(-(w - t) / 2, 0, 0), t, hh, d, { group, color: scaleRGB(col, 0.9), skin, q });
+    // Dorn
+    mb.box(off(-w * 0.12, 0, d * 0.35), w * 0.62, t * 0.6, t * 0.6, { group, color: mix(col, [1, 1, 1], 0.2), skin, q });
+  });
+}

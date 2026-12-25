@@ -1,0 +1,71 @@
+[  98s] THORWALL :: Thorwall, Kleriker. Wir lagern zu siebt östlich der Brücke und bleiben, bis die Klamm wieder offen ist. Ich su
+[ 111s] shot thorwall
+[ 118s]   → Vorsteher Aldric :: Aldric, Rathaus. Gut – das ist eine Antwort, mit der ich arbeiten kann. Ich gehe zu ihm, sage, 
+[ 127s]   → etwas anderes :: Weiter. Was noch?
+[ 134s]   → Was erwartest du :: Geradeheraus: Sieben Fremde, ein Lager am Fluss, und im Dorf wechselt man die Straßenseite. Das
+[ 141s]   → Abgemacht :: Dann genau: Yaevis ist morgens am Ufer, tagsüber im Dämmerwald. Tibba fragt vormittags die Leut
+[ 148s]   → etwas anderes :: Weiter. Was noch?
+[ 157s]   → Zwergenkleriker :: Zwei Dinge. Erstens der Weg nach Hohenstein; der ist zu, bis die Klamm frei ist. Zweitens die B
+[ 163s] Auftrag ["active","meet",null]
+[ 185s] TIBBA :: Warte. Du kommst gerade vom … (Ihr Blick bleibt einen Atemzug lang irgendwo hinter dir hängen.) … Du kommst ge
+[ 188s]   → Was willst du von den Leuten :: Alles über die Alte Warte im Dämmerwald. Der halbe Markt weiß, dass es dort flüstert – gesehen 
+[ 192s]   → etwas anderes :: Noch etwas? Ich höre zu. Beide Ohren, versprochen.
+[ 202s]   → einen Augenblick still :: Das fällt dir auf. Den meisten nicht. … Frag mich nachher noch mal, warum ich eben so still war
+[ 204s]   Vertrauensfrage sichtbar (soll nein): false
+[ 235s] PELAIOS :: (Er schießt ein Seil auf, ohne aufzusehen.) Du stehst mir im Licht. – Danke. … Pelaios. Wenn du etwas von mir 
+[ 241s]   → Was tust du da :: Zeltleinen. Der Knoten hier hat sich über Nacht gesetzt. Wenn es stürmt, zahlt das der, der dar
+[ 243s]   → etwas anderes :: (Er arbeitet weiter.) Weiter.
+[ 254s]   → traut man dir nicht :: Der Krämer legt die Hand auf die Kasse, wenn ich hereinkomme. Soll er. Ich habe nichts richtigz
+[ 265s]   → für einen Dieb gehalten :: Solange er auf die Kasse schaut, schaut er nicht auf die Waage. Seit er mich für einen Dieb häl
+[ 268s]   Junge-Option (soll nein): false
+[ 307s] PELAIOS :: (Er zieht einen Knoten nach und sieht kurz auf.) Alrik. Was ist zu tun?
+[ 319s]   → Junge aus dem Dorf :: (Er legt das Seil hin.) Ein Junge. Seit wann? … Und im Dorf reden die Erwachsenen darüber, wer 
+[ 333s] shot pelaios_boy
+[ 361s] MILO :: (Sein Blick geht an dir vorbei: zum Pfad, dann zum Ufer.) … Zwei Wege raus. Gut. – Entschuldige, alte Gewohnhe
+[ 362s]   → den ganzen Tag :: Ich bringe Leute zusammen. Der Müller braucht geflickte Säcke, die Weberin in Lindenbruch hat T
+[ 366s]   → feststeckt :: Dann sage ich: Das war dein erster Vorschlag. Was ist der zweite? Es gibt immer einen zweiten. 
+[ 370s]   → etwas anderes :: (Er schiebt eine Münze mit einem Finger über sein Knie und fängt sie wieder.) Und sonst?
+[ 381s]   → in der Hand :: … Hm? (Er hat eine blaue Glasperle zwischen den Fingern und sieht sie einen Augenblick zu lange
+[ 381s]   Glasperle 0 → 1
+[ 395s] shot milo_bead
+[ 403s]   → etwas anderes :: (Er schiebt eine Münze mit einem Finger über sein Knie und fängt sie wieder.) Und sonst?
+[ 403s]   Perle erneut angeboten (soll nein): false
+[ 405s]   → alles im Blick :: Mittags auf dem Markt sehe ich nichts. Alles blendet, alle reden, und irgendwer will, dass ich 
+[ 449s] LIONORA :: Guten Tag. Lionora, von den Gefährten am Fluss. Verzeih, wenn ich gleich frage – es fragt sonst niemand: Alle 
+[ 455s]   → wichtige Frage :: Weil sich mit der Antwort der nächste Schritt ändert. Hat es jemand gesehen, suche ich diese Pe
+[ 460s]   → etwas anderes :: Gern. Was möchtest du noch wissen?
+[ 466s]   → beibringen :: Gern. Fangen wir klein an. (Sie legt einen Flusskiesel zwischen euch auf den Boden.) Halte die 
+[ 468s]   → kälter :: (Sie lächelt zum ersten Mal.) Ja. Und jetzt die Frage, die du mir stellen solltest: Warum? – Ne
+[ 477s]   → etwas anderes :: Gern. Was möchtest du noch wissen?
+[ 482s]   → Lernst du selbst :: Jeden Tag. Yaevis zeigt mir den Bogen. Gestern habe ich sie dreimal gebeten: Zeig mir den Griff
+[ 515s] ALLANON :: Gut, dass du kommst – fass mal mit an. (Er hebt das eine Ende eines heruntergebrochenen Astes, du das andere; 
+[ 522s]   → packst an :: Wenn etwas zu tun ist und keiner meldet sich, ist es wohl meine Aufgabe. Ich sage das ruhig lau
+[ 531s]   → etwas anderes :: Sprich ruhig weiter, ich arbeite nebenher.
+[ 543s]   → lernst du :: Alles, was es im Wald nicht gibt. Der Müller hat mir erklärt, wie das Rad die Kraft an den Stei
+[ 574s] YAEVIS :: Du bist über die Wiese gekommen, nicht über den Pfad. Die Halme hinter dir stehen noch nicht wieder. … Yaevis.
+[ 592s]   → andere übersehen :: Dort, am Wegrand. Die Spur führt weiter – aber hier hat jemand angehalten und zurückgeschaut. B
+[ 610s]   → etwas anderes :: Frag. Wenn ich es gesehen habe, sage ich es dir.
+[ 618s]   → Fuchs im Lager :: Fyra. Sie gehört zu mir und ich zu ihr – anders herum stimmt es eher. Wenn du im Lager bei Fyra
+[ 625s]   → etwas anderes :: Frag. Wenn ich es gesehen habe, sage ich es dir.
+[ 633s]   → Bogen hältst :: Nicht mit Worten. Gib die Hand her. – Drei Finger, hier. Der Daumen bleibt weg von der Sehne. Z
+[ 635s]   → ersten Bogen :: Eschenholz, im Winter geschlagen, ein Jahr unter dem Dach getrocknet. Man schält es mit dem Mes
+[ 645s]   → zugesehen :: … (Sie setzt an und hört wieder auf. Ihre Hand liegt noch auf dem Fuchszeichen.) Das erzähle ic
+[ 659s] shot yaevis_sylthari
+[ 672s] Auftrag ["active","fire",null]
+[ 696s] THORWALL :: Sieh dir die Zange an, mit der Thorgrim arbeitet. Die Niete ist zwergisch, der Griff nicht. Ich will wissen, w
+[ 709s]   → Ich kenne jetzt alle sieben :: Gut. Dann halte ich Wort – aber nicht hier. Komm ab dem späten Nachmittag ins Lager. Zugesagt i
+[ 761s] LIONORA :: Der Mond steht gleich über dem Dämmerwald. An seinem Rand kannst du sehen, wie … (Sie lässt den Satz offen und
+[ 782s] shot lionora_moon
+[ 833s] THORWALL :: Thorwall. Worum geht es, Alrik?
+[ 839s]   → Ich kenne jetzt alle sieben :: Setz dich – dorthin, das ist der achte Platz. (Milo rückt, bis du den Pfad im Blick hast. Pelai
+[ 857s] shot welcome
+[ 877s] Ende ["completed","fire","default"] Münze 1
+[ 906s] TIBBA :: Ah, Alrik. Hast du etwas gesehen, seit wir uns gesprochen haben? Selbst, meine ich.
+[ 909s]   → einen Augenblick still :: Das ist dir aufgefallen. Und du sitzt inzwischen an unserem Feuer. … Gut. Frag.
+[ 917s]   → Warum warst du so still :: Unter dem Kragen trage ich ein Zeichen. Es gehört nicht mir. Durch das Zeichen erlebt jemand mi
+[ 934s] shot tibba_queen
+[ 943s]   → etwas anderes :: Noch etwas? Ich höre zu. Beide Ohren, versprochen.
+[ 943s]   Pausen-Option nach dem Anvertrauen (soll nein): false
+[ 984s] ALLANON :: (Er legt ein Scheit nach und macht dir Platz.) Alrik. Setz dich, das Feuer hält. Erzähl mir, was du heute gema
+[ 993s]   → besänftigt :: Besänftigt. … Dann hat das Rudel eine andere Sprache gesprochen, als ich ihm zugetraut habe. Ic
+[1000s] errors 0 

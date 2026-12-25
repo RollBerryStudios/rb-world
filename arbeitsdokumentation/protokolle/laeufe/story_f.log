@@ -1,0 +1,10 @@
+[  93s] shot heart_before
+[ 100s] sel {"id":"special:main.star_heart","label":"Das Sternenherz zur Ruhe bringen","inRange":true,"visible":true,"blocked":null}
+[ 102s] used true
+[ 138s] stage [ 'report', true, true ]
+[ 145s] shot heart_after
+[ 164s] report option true
+[ 172s] shot report_dialog
+[ 190s] shot chronicle
+[ 191s] quest [ 'completed', 'dawn', 230 ]
+[ 191s] errors 0 

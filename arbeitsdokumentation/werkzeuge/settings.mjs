@@ -1,0 +1,24 @@
+import { createRequire } from 'node:module';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const { chromium } = require('playwright');
+const [URL, OUT] = process.argv.slice(2);
+const errors = [];
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })).newPage();
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('pageerror', (e) => errors.push(e.message));
+await page.goto(URL, { waitUntil: 'load' });
+await page.waitForFunction(() => window.__game && window.__game.debug.mode() === 'menu', undefined, { timeout: 400000 });
+await page.locator('button', { hasText: 'Einstellungen' }).first().click();
+await page.waitForTimeout(1500);
+const row = page.locator('text=Umgebungsverdeckung').first();
+await row.scrollIntoViewIfNeeded();
+await page.waitForTimeout(800);
+await page.screenshot({ path: OUT });
+// Umschalten wirkt und wird gespeichert
+const before = await page.evaluate(() => JSON.parse(localStorage.getItem('eichenfurt.settings') || '{}').ambientOcclusion);
+await row.click();
+await page.waitForTimeout(800);
+const after = await page.evaluate(() => ({ stored: JSON.parse(localStorage.getItem('eichenfurt.settings') || '{}').ambientOcclusion, live: window.__game.getSettings ? window.__game.getSettings().ambientOcclusion : undefined }));
+console.log(JSON.stringify({ before, after, errors: errors.length }));
+await browser.close();

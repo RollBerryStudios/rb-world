@@ -1,0 +1,12 @@
+import { start } from './lib.mjs';
+const [URL, OUT] = process.argv.slice(2);
+const t = await start(URL, OUT, { cls: 'Kämpfer' });
+await t.newGame();
+await t.time(11 * 60);
+await t.tp('eichenfurt.exterior', 115.5, 55.5, Math.atan2(120 - 115.5, 60 - 55.5)); await t.frames(40);
+await t.shot('kiln2', { x: 240, y: 120, width: 800, height: 450 });
+await t.tp('eichenfurt.koehler_hut', -0.6, 0.4, Math.PI * 0.75); await t.frames(40);
+await t.shot('hut2', { x: 240, y: 120, width: 800, height: 450 });
+await t.page.keyboard.press('m'); await t.page.waitForTimeout(1500);
+await t.shot('map2');
+await t.done();

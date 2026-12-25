@@ -1,0 +1,24 @@
+[ 201s] abends auf dem Weg zum Krug: thorgrim @unterwegs (geht) → first: Hm? Thorgrim Ambossbart, Schmied. Ich mache Klingen, Beschläge und Ärger, wenn man mich beim Härten stört. Was willst du?
+[ 205s] shot unterwegs_thorgrim
+[ 335s] morgens auf der Landstraße: hilde @unterwegs (geht) → intro: Hilde Garnweber, Weberin aus Lindenbruch. Vormittags stehe ich am Tuchstand auf dem Markt von Eichenfurt, sonst sitze ich am Webstuhl im Weiler an der Weststraße. Mein Tu
+[ 340s] shot unterwegs_hilde
+[ 541s] auf dem Weg zum Markt: rosa @unterwegs (geht) → intro: Na, wen haben wir denn da? Ein neues Gesicht – und so ein schmales! Ich bin Rosa Hügelfuß, Köchin im Goldenen Krug. Wer bei mir isst, bleibt nicht lange schmal, versproch
+[ 547s] shot unterwegs_rosa
+[ 760s] Markt ab 12:36 Uhr, knapp drei Minuten: kleinster Abstand zweier stehender Figuren 7.32 m – aldric@market.w / tibba@market.nw
+[ 760s]   Haltepunkte: aldric: market.w | brakk: smithy.front | rhogar: temple.lane | till: market.ne | tibba: market.nw | pelaios: market.se | milo: smithy.yard | hilde: weaver.wheel | tilda: fields.v1
+[ 761s]   Aldric jetzt {"area":"eichenfurt.exterior","x":-9.5,"z":0,"node":"market.w","target":"market.w","walking":false,"activity":"wander","present":true,"place":"market.w"}
+[ 768s] shot markt_mittag
+[1049s] auf der Marktrunde im Gehen: aldric @market.w (geht) → first: Ah, ein neues Gesicht! Willkommen in Eichenfurt. Ich bin Aldric, Dorfvorsteher – Nachfahre des alten Hadmar, Verwalter von Steuern, Streitigkeiten und viel zu vielen Rats
+[1053s] shot unterwegs_aldric
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.evaluate: Target page, context or browser has been closed
+    at g (<ARBEITSORDNER>/tools/lib.mjs:18:31)
+    at Object.time (<ARBEITSORDNER>/tools/lib.mjs:25:39)
+    at <ARBEITSORDNER>/tools/g224_walk.mjs:64:9 {
+  log: []
+}
+
+Node.js v22.23.4

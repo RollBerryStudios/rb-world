@@ -1,0 +1,78 @@
+[  93s] shot start
+[  95s] Start: Allanon ["-71.0","1.7","idle"]
+[ 109s]    KAMERA vor Gespräch thorwall {"t":4.8,"d":4.8,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 125s] THORWALL :: Thorwall, Kleriker. Wir lagern zu siebt östlich der Brücke und bleiben
+[ 130s]   → Fuge an der Brücke :: Westliches Widerlager, flussaufwärts an der Nordseite, die dritte Fuge von unten
+[ 136s]   → Abgemacht :: Gut. Nicht mit Gewalt – wenn Zwerge etwas verschließen, soll es wieder aufgehen,
+[ 143s] q_thorwall active/joint/
+[ 164s]    KAMERA nach chk.bridge_joint {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 165s]   ohne Tipp geöffnet (soll nein): false
+[ 167s]    KAMERA vor Gespräch milo {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 193s] MILO :: (Sein Blick geht an dir vorbei: zum Pfad, dann zum Ufer.) … Zwei Wege 
+[ 202s]   → Fuge an der Brücke öffnet :: Hab ich längst gesehen. Thorwall will, dass man sie „öffnet“ – typisch. Die geht
+[ 232s]    chk.bridge_joint q_thorwall.opened gesetzt
+[ 237s]    KAMERA nach chk.bridge_joint {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 241s] q_thorwall active/show/ Keil 1
+[ 243s]    KAMERA vor Gespräch thorwall {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 259s] THORWALL :: Sieh dir die Zange an, mit der Thorgrim arbeitet. Die Niete ist zwergi
+[ 262s]   → lag dieser Keil :: (Er hält den Keil ins Licht und dreht ihn langsam.) Wo genau lag er – quer, oder
+[ 280s] shot thorwall_wedge
+[ 286s] q_thorwall completed/show/default Fürsprache true Keil 0
+[ 286s]    KAMERA vor Gespräch milo {"t":4.2,"d":4.2,"m":4.2,"ceil":3.6,"b":true,"area":"smithy"}
+[ 311s] MILO :: Zu hell, zu viele Stimmen. Komm einen Schritt mit hier herüber. … Bess
+[ 322s]   → Geschäfte helfen :: Eins steckt gerade fest, da kommst du recht. Brakk, der Hausierer, braucht einen
+[ 331s]   → Ich frage beide :: Hilde steht vormittags auf dem Markt, sonst am Webstuhl in Lindenbruch. Brakk si
+[ 343s]    KAMERA vor Gespräch hilde {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 370s] HILDE :: Oh, Besuch! Fass ruhig an, das ist Lindenbrucher Tuch – zweimal gewalk
+[ 383s]   → Tragriemens :: Für den Kiepenkerl? Den webe ich ihm, dreifach gezwirnt, den reißt kein Ochse. A
+[ 392s]    KAMERA vor Gespräch brakk {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 420s] BRAKK :: Moment, Moment – erst die Kiepe ab. … So. Vierzig Pfund Kleinkram und 
+[ 432s]   → Tragriemen :: Erst das Salz? Ha. Ich trage seit elf Jahren Ware durchs Tal, und die Regel ist 
+[ 435s] q_milo active/second/
+[ 437s]    KAMERA vor Gespräch milo {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 460s] MILO :: Zu hell, zu viele Stimmen. Komm einen Schritt mit hier herüber. … Bess
+[ 466s]   → erst das Salz :: (Er lacht leise.) Natürlich. Jeder will zuerst haben und dann geben. Das war ihr
+[ 466s]   Salz auslegen ohne Salz (soll nein): false
+[ 473s]   → auf den Zaun :: Der gefällt mir besser. Keiner schuldet, keiner wartet, und Alma hat endlich etw
+[ 491s] q_milo completed/second/fence Brezeln 3
+[ 493s]    KAMERA vor Gespräch pelaios {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 517s] PELAIOS :: (Er schießt ein Seil auf, ohne aufzusehen.) Du stehst mir im Licht. – 
+[ 533s]   → Hilfe mit den Leinen :: Ja. Dann genau, damit wir uns nachher nicht streiten. Zu tun: drei Heringe nachs
+[ 540s]   → Zwölf Gold :: (Er nickt und arbeitet weiter.) Schräg einschlagen, gegen den Zug. Wenn die Lein
+[ 622s]    chk.camp_peg1 q_pelaios.peg1 gesetzt
+[ 629s]    KAMERA nach chk.camp_peg1 {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 689s]    chk.camp_peg2 q_pelaios.peg2 gesetzt
+[ 696s]    KAMERA nach chk.camp_peg2 {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 756s]    chk.camp_peg3 q_pelaios.peg3 gesetzt
+[ 762s]    KAMERA nach chk.camp_peg3 {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 776s] shot pegs
+[ 778s]    KAMERA vor Gespräch brakk {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 807s] BRAKK :: Na, Alrik? Brauchst du etwas, oder willst du etwas wissen?
+[ 817s]   → Kiepe hast :: (Ende)
+[ 820s]   Seil gekauft {"ok":true,"message":"Gekauft: Seil für 4 Gold."}
+[ 840s] q_pelaios active/report/ Seil 1
+[ 846s]    KAMERA vor Gespräch pelaios {"t":4.2,"d":4.2,"m":10,"ceil":null,"b":false,"area":"exterior"}
+[ 876s] PELAIOS :: (Er zieht einen Knoten nach und sieht kurz auf.) Alrik. Was ist zu tun
+[ 890s]   → Heringe sitzen :: (Er prüft jeden der drei Heringe mit dem Fuß, dann lässt er das Seil Elle für El
+[ 898s] q_pelaios completed/report/default Gold 106 → 118 Rauchkugel 1
+[ 922s] 15:40 Thorwall ["33.6","2.3"] Milo ["35.0","1.5"]
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.screenshot: Target page, context or browser has been closed
+Call log:
+[2m  - taking page screenshot[22m
+[2m  - waiting for fonts to load...[22m
+[2m  - fonts loaded[22m
+
+    at Object.shot (<ARBEITSORDNER>/tools/lib.mjs:23:48)
+    at <ARBEITSORDNER>/tools/lines.mjs:115:89 {
+  log: [
+    '  - taking page screenshot',
+    '  - waiting for fonts to load...',
+    '  - fonts loaded'
+  ]
+}
+
+Node.js v22.23.4

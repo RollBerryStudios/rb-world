@@ -1,0 +1,27 @@
+[ 110s] vorher Kreis ["special:chk.circle_tend",true] Wagen null
+[ 131s] shot wagon_before
+[ 155s] Option ganz allein am Wald ja
+[ 165s] Option Was steht dort auf dem Hügel ja
+[ 173s] Option Ich sehe mir die Steine an ja
+[ 261s] Option Kannst du das lesen ja
+[ 270s] Option Ein Vertrag mit dem Wald ja
+[ 282s] Option Ich bringe es Ruprecht ja
+[ 316s] Option Die Steine tragen einen Vertrag ja
+[ 338s] q_circle ["completed","read","oath"]
+[ 370s] Option damit der Vertrag wieder gilt ja
+[ 382s] Option Ich bringe dir Feuer, Wort und Schrift ja
+[ 418s] Option saubere Abschrift ja
+[ 452s] Option Meiler raucht nicht ja
+[ 456s] Option Ich hole dir den Zunderschwamm ja
+[ 495s] Option Der Wald verlangt Glut ja
+[ 525s] Option Hadmar hat einen Vertrag ja
+[ 578s] Option Erneuern wir den Vertrag ja
+[ 586s] Option wie Hadmar ihn schloss ja
+[ 606s] q_oath ["completed","renew","renewed"] Gold 140
+[ 665s] nachher Kreis ["special:chk.circle_tend",true] Wagen ["special:obj.salt_wagon",true]
+[ 703s] shot wagon_after
+[ 724s] Kauf [false,false,false] Benutzen [false,false,false] Gold/Leben/Ausdauer [[140,37,100],[140,25,22],[140,25,30]]
+[ 740s] Kerbholz ["read:read.kiln_tally",true]
+[ 771s] 21 Uhr [["marek","toll.floor","tollhouse"],["gundula","toll.desk","tollhouse"],["ruprecht","koehler.hearth","koehler_hut"]]
+[ 799s] 23 Uhr [["marek","toll.floor","idle"],["gundula","toll.bed","sleep"],["ruprecht","koehler.bed","sleep"]]
+[ 799s] errors 0 

@@ -1,0 +1,3 @@
+[ 105s] Inventar ["Brotlaib","Heiltrank","Brotlaib"] Leben 27 → 29 ["bread:2","potion_heal_small:1","torch:1"] → ["bread:1","potion_heal_small:1","torch:1"]
+[ 143s] Handel ["BrotlaibVorrat: 84","KäselaibVorrat: 46","BrotlaibIm Rucksack: 11","KäselaibVorrat: 46"] Gold 70 → 64
+[ 150s] errors 0 

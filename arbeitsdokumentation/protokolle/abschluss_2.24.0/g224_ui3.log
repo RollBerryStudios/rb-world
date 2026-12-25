@@ -1,0 +1,25 @@
+[ 165s] Berthold angesprochen: true Willkommen im Goldenen Krug, Fremder! Berthold Krugmann – Wirt, Zapfer und Hüter der beste
+[ 169s]   Antworten: Wie laufen die Geschäfte im Krug? | Was geben Küche und Keller heute her? | Ich brauche ein Zimmer für die Nacht. | Was gibt es Neues im Dorf? | Erzähl mir vom Goldenen Krug. | Wer ist hier im Dorf wichtig? | Bis später, Berthold.
+[ 173s] 1280x720 gespraech_berthold: in Ordnung
+[ 199s] shot 1280x720_gespraech_berthold
+[ 228s] 1280x720 Einblendung: {"text":"Berthold hat mich begrüßt, als wäre ich schon immer hier gewesen. Wer im Dorf Hilfe braucht, erfahre ich am besten bei ihm – und am Aushang des Dorfrats am Markt. Meine Aufträge stehen hier im Tagebuch (J), Ziele zeigen Kompass und Karte (M).","sh":81,"ch":81,"visible":false}
+[ 244s] shot 1280x720_einblendung_abgeschlossen
+[ 254s] 1024x600 Einblendung: {"text":"Berthold hat mich begrüßt, als wäre ich schon immer hier gewesen. Wer im Dorf Hilfe braucht, erfahre ich am besten bei ihm – und am Aushang des Dorfrats am Markt. Meine Aufträge stehen hier im Tagebuch (J), Ziele zeigen Kompass und Karte (M).","sh":101,"ch":101,"visible":false}
+[ 263s] shot 1024x600_einblendung_abgeschlossen
+[ 321s] 1280x720 menue_spielstände: in Ordnung
+[ 333s] shot 1280x720_menue_spielstände
+[ 387s] Klick fehlgeschlagen Einstellungen locator.click: Timeout 40000ms exceeded.
+Call log:
+[2m  - w
+[ 434s] Klick fehlgeschlagen Steuerung locator.click: Timeout 40000ms exceeded.
+Call log:
+[2m  - w
+[ 448s] 1024x600 Menüpunkt fehlt: Spielstände
+[ 496s] Klick fehlgeschlagen Einstellungen locator.click: Timeout 40000ms exceeded.
+Call log:
+[2m  - w
+[ 538s] Klick fehlgeschlagen Steuerung locator.click: Timeout 40000ms exceeded.
+Call log:
+[2m  - w
+[ 540s] Modus am Ende: playing
+[ 540s] errors 0 

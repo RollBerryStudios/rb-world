@@ -1,0 +1,21 @@
+[ 100s] shot icons
+[ 114s] Kreis vor Vertrag null
+[ 147s] Option damit der Vertrag wieder gilt ja
+[ 155s] Option Ich bringe dir Feuer, Wort und Schrift ja
+[ 199s] Option nächsten Wagen ins Tal ja
+[ 206s] Option Ich frage im Dorf nach ja
+[ 211s] Option geladen hast NEIN: Reden wir über etwas anderes. | Gute Fahrt, Marek.
+[ 213s] Preis vorher undefined
+[ 240s] Option was die Schmiede an Salz braucht ja
+[ 288s] Option was die Kräuterstube an Salz braucht ja
+[ 322s] Option was der Tempel an Salz braucht ja
+[ 340s] Stufe ["active","report"]
+[ 354s] Option Bestellungen aus dem Dorf ja
+[ 364s] Option anderes ja
+[ 371s] Option geladen hast ja
+[ 380s] Preis nachher "Gekauft: Brocken Steinsalz für 6 Gold."
+[ 390s] Ende ["completed","default"]
+[ 405s] Kreis nach Vertrag ["special:chk.circle_tend",true]
+[ 658s] Tag nicht gewechselt
+[ 679s] Folgetag [1,true] null
+[ 679s] errors 0 

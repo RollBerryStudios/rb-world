@@ -1,0 +1,10 @@
+import { start } from './lib.mjs';
+const [URL, OUT] = process.argv.slice(2);
+const t = await start(URL, OUT, { cls: 'Kämpfer' });
+await t.newGame();
+await t.time(11 * 60);
+await t.g(() => { window.__game.debug.state().world.flags['ilvara.oath_done'] = true; });
+await t.tp('eichenfurt.exterior', 128.5, 41.5, Math.atan2(133.2 - 128.5, 38.6 - 41.5)); await t.frames(80);
+await t.shot('w1', { x: 240, y: 120, width: 800, height: 420 });
+t.log('pos', JSON.stringify(await t.g(() => { const p = window.__game.debug.player(); return p ? [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10] : null; })));
+await t.done();

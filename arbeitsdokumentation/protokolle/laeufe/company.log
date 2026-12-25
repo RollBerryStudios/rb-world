@@ -1,0 +1,20 @@
+[ 103s] Option Ihr seid zu siebt ja
+[ 111s] Option Abgemacht ja
+[ 127s] nach Annahme ["active","meet",null]
+[ 161s] tibba ["active","meet",null]
+[ 195s] pelaios ["active","meet",null]
+[ 225s] milo ["active","meet",null]
+[ 238s] shot journal
+[ 288s] lionora ["active","meet",null]
+[ 323s] allanon ["active","meet",null]
+[ 354s] yaevis ["active","fire",null]
+[ 370s] Option Ich kenne jetzt alle sieben ja
+[ 377s] mittags Das machen wir nicht zwischen Tür und Angel. Komm ins Lager, wenn es dunkel wird
+[ 382s] mittags ["active","fire",null] Münze 0
+[ 423s] Option Ich kenne jetzt alle sieben ja
+[ 452s] shot welcome
+[ 455s] abends Setz dich. Nein, dorthin – das ist der achte Platz. Den halten wir frei, seit wi
+[ 471s] Ende ["completed","fire","default"] Münze 1
+[ 473s] anlegen {"ok":true,"message":"Münze der Gefährten ausgerüstet."}
+[ 520s] shot fire_circle
+[ 520s] errors 0 

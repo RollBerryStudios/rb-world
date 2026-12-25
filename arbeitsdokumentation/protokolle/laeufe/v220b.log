@@ -1,0 +1,18 @@
+[ 155s] shot camp_fyra_gone
+[ 156s] q_yaevis active/snare/
+[ 166s] sel {"id":"special:chk.fyra_snare","label":"Fyra befreien","inRange":true,"visible":true,"blocked":null}
+[ 169s] Naturkunde-Knopf 1
+[ 235s] befreit true q_yaevis active/return/
+[ 252s] shot snare_empty
+[ 293s] q_yaevis completed/return/default
+[ 315s] shot camp_fyra_back
+[ 344s] Weg 0 Thorwall 60.4,51.2 Milo 64.3,38.0 Tag 1 · 15:14
+[ 356s] Weg 1 Thorwall 60.5,50.8 Milo 64.4,37.5 Tag 1 · 15:15
+[ 367s] Weg 2 Thorwall 60.7,49.9 Milo 64.5,36.5 Tag 1 · 15:16
+[ 380s] Weg 3 Thorwall 60.9,49.0 Milo 64.6,35.6 Tag 1 · 15:16
+[ 392s] Weg 4 Thorwall 61.1,48.0 Milo 64.7,34.7 Tag 1 · 15:17
+[ 404s] Weg 5 Thorwall 61.3,47.1 Milo 64.9,33.7 Tag 1 · 15:18
+[ 416s] Weg 6 Thorwall 61.5,46.2 Milo 65.0,32.8 Tag 1 · 15:18
+[ 428s] Weg 7 Thorwall 61.7,45.3 Milo 65.1,31.8 Tag 1 · 15:19
+[ 440s] Weg 8 Thorwall 61.9,44.3 Milo 65.2,30.9 Tag 1 · 15:20
+[ 440s] errors 0 

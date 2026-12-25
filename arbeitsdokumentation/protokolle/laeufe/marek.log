@@ -1,0 +1,15 @@
+[  86s] Marek vorher false
+[ 126s] Option damit der Vertrag wieder gilt ja
+[ 131s] Option Ich bringe dir Feuer, Wort und Schrift ja
+[ 152s] Marek nachher [true,"eichenfurt.exterior",136,38]
+[ 190s] shot marek
+[ 193s] Option was du geladen hast ja
+[ 216s] shot trade
+[ 218s] Handel offen true
+[ 220s] Kauf [["smoked_sausage",true,"Gekauft: Hohensteiner Rauchwurst für 11 Gold."],["rock_salt",true,"Gekauft: Brocken Steinsalz für 7 Gold."],["salt_pretzel",true,"Gekauft: Salzbrezel für 5 Gold."]]
+[ 222s] Verkauf Brot [true,"Verkauft: Brotlaib für 1 Gold."]
+[ 238s] Benutzen [["smoked_sausage",true,"Du verbrauchst: Hohensteiner Rauchwurst. (+6 Leben)"],["rock_salt",true,"Du verbrauchst: Brocken Steinsalz. (+30 Ausdauer)"],["salt_pretzel",true,"Du verbrauchst: Salzbrezel. (+3 Leben, +15 Ausdauer)"]] [[48,25,22],[48,34,71]]
+[ 249s] sel {"id":"special:chk.circle_tend","label":"Das Moos von den Steinen bürsten","inRange":true,"visible":true,"blocked":null}
+[ 310s] nicht gepflegt
+[ 320s] gepflegt false
+[ 320s] errors 0 

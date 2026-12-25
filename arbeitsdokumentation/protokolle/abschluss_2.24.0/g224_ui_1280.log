@@ -1,0 +1,55 @@
+[  31s] 1280x720 creator_start: in Ordnung
+[  33s] shot 1280x720_creator_start
+[  38s] 1280x720 creator_klasse: 10 Befunde
+[  38s]     HÖHE 49>33 span.hero-class__play: „Mitten hinein: viel Leben, guter Schutz, und wer d“
+[  38s]     HÖHE 65>33 span.hero-class__play: „Mit Köpfchen und Zauberei: Licht im Dunkeln, Funke“
+[  38s]     BREITE 241>141 span.hero-class__talents: „Schlösser knacken · Fallenkunde · Schleichen · Täu“
+[  38s]     HÖHE 49>33 span.hero-class__play: „Ungesehen ans Ziel: schleichen, ablenken, Schlösse“
+[  38s]     BREITE 173>141 span.hero-class__talents: „Glaube · Heilkunde · Menschenkenntnis“
+[  38s]     HÖHE 49>33 span.hero-class__play: „Licht gegen Finsternis: heilen, Untote bannen und “
+[  38s]     BREITE 222>141 span.hero-class__talents: „Fährtenlesen · Tierkunde · Naturkunde · Schleichen“
+[  38s]     HÖHE 49>33 span.hero-class__play: „Der Wildnis verbunden: Spuren folgen, Tiere besänf“
+[  38s]     BREITE 230>141 span.hero-class__talents: „Überreden · Auftreten · Täuschen · Menschenkenntni“
+[  38s]     HÖHE 49>33 span.hero-class__play: „Mit Worten und Musik: überreden, verzaubern, ablen“
+[  40s] shot 1280x720_creator_klasse
+[  45s] 1280x720 creator_hintergrund: in Ordnung
+[  47s] shot 1280x720_creator_hintergrund
+[  52s] 1280x720 creator_talent: in Ordnung
+[  54s] shot 1280x720_creator_talent
+[  59s] 1280x720 creator_aussehen: in Ordnung
+[  61s] shot 1280x720_creator_aussehen
+[  66s] 1280x720 creator_volk: in Ordnung
+[  68s] shot 1280x720_creator_volk
+[ 124s] 1280x720 hud: in Ordnung
+[ 133s] shot 1280x720_hud
+[ 136s] 1280x720 inventar: in Ordnung
+[ 144s] shot 1280x720_inventar
+[ 153s] 1280x720 held: 1 Befunde
+[ 153s]     HÖHE 81>61 div.hud-toast__text: „Berthold hat mich begrüßt, als wäre ich schon imme“
+[ 161s] shot 1280x720_held
+[ 180s] 1280x720 tagebuch: 1 Befunde
+[ 180s]     HÖHE 81>61 div.hud-toast__text: „Berthold hat mich begrüßt, als wäre ich schon imme“
+[ 188s] shot 1280x720_tagebuch
+[ 206s] 1280x720 karte: 1 Befunde
+[ 206s]     HÖHE 81>61 div.hud-toast__text: „Berthold hat mich begrüßt, als wäre ich schon imme“
+[ 213s] shot 1280x720_karte
+[ 220s] 1280x720 pause: 1 Befunde
+[ 220s]     HÖHE 81>61 div.hud-toast__text: „Berthold hat mich begrüßt, als wäre ich schon imme“
+[ 230s] shot 1280x720_pause
+[ 249s] Modus nach Menü: playing
+[ 345s] nicht ansprechbar berthold
+[ 443s] nicht ansprechbar oswin
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.evaluate: Target page, context or browser has been closed
+    at g (<ARBEITSORDNER>/tools/lib.mjs:18:31)
+    at frames (<ARBEITSORDNER>/tools/lib.mjs:20:21)
+    at tp (<ARBEITSORDNER>/tools/lib.mjs:24:141)
+    at async Object.talk (<ARBEITSORDNER>/tools/lib.mjs:55:7)
+    at async file://<ARBEITSORDNER>/tools/g224_ui.mjs:78:7 {
+  log: []
+}
+
+Node.js v22.23.4

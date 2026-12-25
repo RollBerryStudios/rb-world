@@ -1,0 +1,17 @@
+[  41s] shot capture
+[  43s] nach F {"forward":"KeyW","back":"KeyS","left":"KeyA","right":"KeyD","run":"ShiftLeft","jump":"Space","interact":"KeyF","sneak":"KeyX","heal":"KeyQ","inventory":"KeyI","hero":"KeyC","journal":"KeyJ","map":"KeyM","levelup":"KeyL"}
+[  66s] Fenster noch offen 1 heal KeyQ
+[  77s] nach Tausch KeyQ ShiftLeft
+[  81s] shot keys_section
+[  91s] gespeichert {"forward":"KeyW","back":"KeyS","left":"KeyA","right":"KeyD","run":"KeyQ","jump":"Space","interact":"KeyF","sneak":"KeyX
+[ 147s] Aldric erreichbar true
+[ 152s] Hinweis F
+Ansprechen
+Mensch · Dorfvorsteher
+[ 153s] HUD-Tasten I Inventar C Held J Tagebuch M Karte X Schleichen Esc Menü F1 Hilfe
+[ 162s] shot hud
+[ 170s] Dialog nach E false
+[ 174s] Dialog nach F true
+[ 184s] bewegt 0.58
+[ 194s] shot help
+[ 194s] errors 0 

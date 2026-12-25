@@ -1,0 +1,13 @@
+[ 123s] Option damit der Vertrag wieder gilt ja
+[ 131s] Option Ich bringe dir Feuer, Wort und Schrift ja
+[ 186s] vor Salz: Nachricht-Option false
+[ 186s] Option nächsten Wagen ins Tal ja
+[ 191s] Option Ich frage im Dorf nach ja
+[ 218s] Option Nachricht aus Hohenstein ja
+[ 231s] q_reply ["active","deliver",null] Brief true
+[ 252s] Option Brief aus dem Archiv für dich ja
+[ 275s] shot reply
+[ 285s] nach Gundula ["active","tell",null]
+[ 306s] Option kennt einen zweiten Kreis ja
+[ 327s] Ende ["completed","tell","default"] Brief false
+[ 327s] errors 0 

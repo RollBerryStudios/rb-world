@@ -1,0 +1,103 @@
+# Arbeitsprotokoll – Aufwertung von RollBerry World
+
+Zeitraum: 10. bis 13. November 2026. Ausgangsfassung 2.1.0, Endstand 2.24.0.
+
+Dieses Protokoll hält fest, welche Aufträge es gab, was daraus in welcher Version wurde und welche Befunde die
+Arbeitsweise verändert haben. Es ersetzt keines der Projektdokumente: Was sich je Version geändert hat, steht im
+`CHANGELOG.md`; was geprüft wurde und was nicht, in `docs/PRUEFBERICHT.md`; das Ziel jeder Runde in
+`docs/FAHRPLAN.md` (alle unter `projekt/rollberry-world/`).
+
+## Ausgangslage
+
+Übergeben wurden `rollberry-world_1.zip` (Projekt, Version 2.1.0) und `rollberry-world-standalone_1.html` (das Spiel
+als Einzeldatei). Der Auftrag lautete, das Projekt zu analysieren und zu einem qualitativ hochwertigen Produkt
+aufzubereiten.
+
+Die Analyse umfasste Quelltext, Aufbau und erzeugte Inhalte, einen Lauf im Browser mit Messung und eine Liste von
+Befunden mit Empfehlungen. Daraus entstanden die Festlegungen und der Fahrplan.
+
+## Festlegungen des Auftraggebers
+
+| Frage | Entscheidung |
+|---|---|
+| Inhalte | Bleiben vollständig im Browser erzeugt. Keine externen Dateien; die Einzeldatei bleibt. |
+| Spielprinzip | Ohne Kampf, ohne Würfel. |
+| Plattform | Browser am Desktop. „Hoch“ zielt auf 60 Bilder/s mit einer Mittelklasse-Grafikkarte. |
+| Reihenfolge | Wie empfohlen; eigenständig durcharbeiten, ohne weitere Rückfragen. |
+| Die sieben Gefährten | Name, Volk, Klasse und Geschlecht sind vorgegeben (Dateinamen der Porträts), das Aussehen folgt den Bildern, Stimme und Verhalten dem Spielleitfaden. Sie sind Hauptfokus, Hauptauftraggeber und Anlaufstellen. |
+
+## Arbeitsregeln, die sich aus den Aufträgen ergaben
+
+- Es liegt immer eine ausgelieferte, abnahmefähige Fassung vor; daran wird weiter verbessert und erweitert.
+- Offene Aufgaben werden erledigt, bevor Neues beginnt – nichts bleibt liegen.
+- Jede Runde hat ein Ziel; es steht mit dem Ergebnis im Fahrplan.
+- Figuren haben besonderes Gewicht; die Oberfläche muss an Qualität gewinnen.
+- Jede Version wird als neue Datei neben die Originale gelegt. Frühere Stände werden nie überschrieben.
+- Jeder Schritt wird geprüft. Was nicht geprüft werden konnte, wird ausdrücklich genannt.
+
+## Verlauf
+
+Die Zuordnung der Aufträge zu den Versionen folgt den Zielen im Fahrplan und den Titeln im Changelog. Innerhalb
+einer Phase lief die Arbeit eigenständig weiter; nicht zu jeder Version gehört ein eigener Auftrag.
+
+| Phase | Auftrag | Versionen | Ergebnis |
+|---|---|---|---|
+| 1 Analyse | Projekt analysieren; Ziel ist ein hochwertiges Produkt | – | Befunde, Festlegungen, Fahrplan |
+| 2 Bild und Geschichte | In empfohlener Reihenfolge, eigenständig | 2.2.0, 2.3.0 | Umgebungsverdeckung, Schärfentiefe, dichte Wiese; Hauptgeschichte mit vier Ausgängen und Epilog; Angeln und Kochen |
+| 3 Figuren und Oberfläche | „Gerade die Figuren sind sehr wichtig“; „Interface muss auch deutlich an Qualität gewinnen“ | 2.4.0 bis 2.9.0 | Proportionen, Umhang, Augen, Blickkontakt, Kopfform, Haare; Tastenbelegung; Übersichtskarte, gezeichnete Karte, Heldenvorschau, Porträt im HUD |
+| 4 Inhalt | „Jetzt Inhaltserweiterung: neue Gebiete, Häuser, Quests“; weitere Erweiterungen von Story, Abwechslung, Figuren und Worldbuilding | 2.10.0 bis 2.13.0 | Köhlerei, Steinkreis, Altes Zollhaus; Ruprecht, Gundula, Ilvara, Marek; vier Aufträge, darunter der Bogen „Was Hadmar versprach“; tägliche Nebentätigkeit |
+| 5 Offenes und Abnahme | Offene und zurückgestellte Punkte abarbeiten; nichts liegen lassen; arbeiten, bis eine abnahmefähige Version vorliegt | 2.14.0 bis 2.17.0 | Nachprüfung der neuen Inhalte; Gegenstandsbilder; Controller; zwei weitere Aufträge; Inventar und Handel ohne Maus; erstes Abnahmeblatt |
+| 6 Lebendigere Welt | „Inhalte erweitern: neue Gebiete, Häuser, NPCs, immersiveres Erlebnis, lebendigere Welt“ | 2.18.0 | Weiler Lindenbruch mit zwei begehbaren Häusern; Hilde, Alma und der Hausierer Brakk, der durchs ganze Tal zieht |
+| 7 Die sieben Gefährten | Sieben Porträts und ein Spielleitfaden: „Diese Charaktere müssen im Spiel vorkommen“ | 2.19.0 | Lager am Silberlauf, sieben Tagesläufe und Gespräche, Auftrag „Sieben am Feuer“ |
+| | Die Figuren viel mehr in die Story einbinden; Hauptfokus und Hauptquestgeber | 2.20.0 | Sieben Questlinien, Allanon als erste Begegnung, Rat zu allen übrigen Aufträgen |
+| | „Was nicht geprüft wurde, prüfen. Sonst wie empfohlen fortfahren.“ | 2.21.0, 2.22.0 | Vollständige Nachprüfung zu 2.20; „Rat am Feuer“; drei Folgeaufträge, zweiter Zugang zum Stollen, fünfter Ausgang |
+| 8 Qualitätsprüfung | Beanstandung: Gespräche verwirrend, Handlungen im ersten Satz vorausgesetzt, Allanons Name erst im Gespräch | 2.23.0 | Ursachen behoben, zehn Gesprächsregeln als Tests |
+| | „Nochmal strenge globale Nachprüfung und Nachbesserung“ | 2.24.0 | Tagespläne, Begrüßungen, Antworten, Zurufe, Anreden, Texte und Fenster aller Bereiche geprüft und nachgebessert; fünf weitere Regeln, ein simulierter Tag |
+| 9 Gesamtpaket | Gesamtpaket mit Changelogs und Arbeitsdokumentation | 2.24.0 | Dieses Paket; Dokumente auf den heutigen Stand gebracht |
+
+Eine Zeile je Version steht in `../changelog/VERSIONSUEBERSICHT.md`.
+
+## Befunde, die die Arbeitsweise geändert haben
+
+**Ungeprüftes wird nachgeholt (2.14, 2.21).** Nach den Inhaltsrunden waren zweite Enden, Lesetexte und einzelne
+Tagesabläufe nur durch Tests belegt, nicht im Browser gespielt. Jeder Abschnitt des Prüfberichts nennt, was nicht
+geprüft wurde; zweimal war das Nachholen ein eigenes Ziel der folgenden Runde.
+
+**Regeln statt Einzelkorrekturen (2.23).** Die Beanstandung der Gespräche traf zu. Statt nur die genannten Stellen
+zu ändern, wurden die Ursachen als Regeln gefasst und als Tests über alle Gespräche festgeschrieben. Für jeden neuen
+Inhalt gilt: erst die Regel, dann der Text.
+
+**Ein Zeitsprung beweist keine Ankunft (2.23, 2.24).** Die Prüfseite kann die Uhr stellen; dabei setzt das Spiel
+alle Figuren an ihren Platz. So blieb verborgen, dass Pelaios das Feuer erst um 22:29 Uhr erreichte und um 22:15 Uhr
+schon wieder gehen sollte. Seither werden Wegzeiten gegen das Wegenetz gerechnet, und ein Test lässt alle Bewohner
+zwei Spieltage mit der echten Bewegungslogik laufen.
+
+**Eine Ursache für viele Befunde (2.24).** Eine Spielminute dauert eine Sekunde, Figuren gehen 1,35 m/s – die Uhr
+läuft sechzigmal so schnell wie die Beine. Tagespläne, Begrüßungen nach Uhrzeit und Zeitangaben in Texten waren
+geschrieben, als kostete ein Ortswechsel keine Zeit. Deshalb hängen Begrüßungen, Zurufe und ortsgebundene Handlungen
+jetzt am Ort der Figur, nicht an der Stunde.
+
+**Tests müssen anschlagen (2.24).** Neue Regeln wurden stichprobenweise mit dem alten Stand gegengeprüft: Mit
+Wendels altem Mittagsplan und Rosas altem Platz schlägt der simulierte Tag an, mit Aldrics „Setz dich“ und Allanons
+„setzt sich“ die Regel R15. Für die übrigen Regeln gibt es diese Gegenprobe nicht.
+
+**Drei Fenstergrößen (2.24).** Die Suche nach abgeschnittenem Text lief zuerst bei zwei Größen. Erst bei 960×540
+zeigte sich, dass der Handel dort nicht benutzbar war. Geprüft wird seither bei 1280×720, 1024×600 und 960×540.
+
+## Lieferungen
+
+| Was | Umfang |
+|---|---|
+| Projektarchive `rollberry-world_<Version>.zip` | 23, für 2.2.0 bis 2.24.0 |
+| Einzeldateien `rollberry-world-standalone_<Version>.html` | 23, für 2.2.0 bis 2.24.0 |
+| Abnahmeblätter `ABNAHME_<Version>.md` | 8, ab 2.17.0 (Kopien unter `abnahmeblaetter/`) |
+| Gefährten-Leitfäden `GEFAEHRTEN_<Version>.md` | 6, ab 2.19.0 (Kopien unter `abnahmeblaetter/`) |
+| Gesamtpaket | dieses Paket |
+
+Alle Lieferungen liegen als eigene Dateien neben den beiden Originalen; keine frühere Datei wurde überschrieben.
+
+## Stand bei Abschluss
+
+TypeScript ohne Fehler; 1162 von 1162 Unit-Tests in 61 Suites; Browser-Test 32 von 32 auf „Niedrig“ und 31 von 31 mit
+Start auf „Hoch“; die Einzeldatei startet ohne Netz als 2.24.0. Was offen ist und was nur auf einem echten Rechner
+geprüft werden kann, steht in `projekt/rollberry-world/docs/ABNAHME.md`.

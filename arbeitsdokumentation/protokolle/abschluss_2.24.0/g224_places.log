@@ -1,0 +1,57 @@
+[ 100s]  12.5 Uhr thorgrim @tavern.seat1 [drink] → first: Hm. Ein neues Gesicht am Tisch. Thorgrim Ambossbart, Schmied. Wenn’s um Eisen geht, mach’s kurz. Wenn’s um Bier geht, setz dich.
+[ 128s]     9 Uhr thorgrim @smithy.anvil [work_hammer] → start: Hm. Du. Was brauchst du?
+[ 161s]   9.4 Uhr rosa @market.stall1_front [idle] → intro: Na, wen haben wir denn da? Ein neues Gesicht – und so ein schmales! Ich bin Rosa Hügelfuß, Köchin im Goldenen Krug. Wer bei mir isst, bleibt nicht lan
+[ 204s]    11 Uhr rosa @tavern.hearth [work_stir] → start: Da bist du ja wieder, Alrik! Hunger? Du siehst hungrig aus. Ehrlich gesagt siehst du immer hungrig aus.
+[ 244s]   9.4 Uhr tilda @market.stall1 [idle] → intro: Ha! Ein neues Gesicht! Tilda Mahlstein – Bäuerin, Marktfrau und Ehefrau des schweigsamsten Müllers diesseits der Berge. Und du musst Alrik sein – ein 
+[ 296s]    10 Uhr hilde @market.stall2 [idle] → intro: Lindenbrucher Tuch! Fass ruhig an – zweimal gewalkt, hält dreißig Winter. Hilde Garnweber. Vormittags stehe ich hier am Tuchstand, sonst sitze ich am 
+[ 331s]    16 Uhr hilde @weaver.wheel [idle] → start: Da bist du ja wieder. Tritt ein, aber nicht auf die Kettfäden.
+[ 419s]     9 Uhr brakk @hamlet.bench [sit] → intro: Ein neues Gesicht! Die merke ich mir, davon lebe ich. Brakk. Vierzig Pfund Kleinkram in der Kiepe und ein Rücken, der es mir jeden Abend vorrechnet. I
+[ 465s]    15 Uhr brakk @road.fork [idle] → start: Am Wegkreuz kommt jeder vorbei, der irgendwohin will. Ein gutes Geschäft – wenn die Brücke in der Klamm erst wieder steht.
+[ 505s] 12.75 Uhr wendel @mill.rest [sit] → intro: Mhm. … Wendel. Müller.
+[ 552s]    10 Uhr wendel @mill.work [sweep] → start: Wasser steht gut heute. Rad läuft. … Was willst du, Alrik?
+[ 617s]  20.5 Uhr wendel @tavern.seat2 [drink] → start: Setz dich. Oder nicht. … Thorgrim schweigt heute besonders laut.
+[ 674s]  20.5 Uhr jasper @tavern.seat3 [drink] → intro: Neu im Krug, was? Setz dich ruhig – Thorgrim beißt nicht, und Wendel merkt es gar nicht. Jasper Weidenrute, Fischer, und der einzige Mann im Tal, der 
+[ 703s]  12.5 Uhr jasper @fisher.door [idle] → start: Mittagspause, Alrik. Selbst ein Fischer muss mal etwas essen, das er nicht selbst gefangen hat. Was führt dich her?
+[ 743s]     8 Uhr jasper @fisher.pier [fish] → start: Ah, Alrik! Komm ruhig näher, aber leise. Am Wasser redet man mit gedämpfter Stimme – oder man isst abends Brot statt Forelle.
+[ 779s]  20.5 Uhr oswin @tavern.seat4 [drink] → first: Ein neues Gesicht! Oswin Kesselflick, Gemischtwaren aller Art. Der Laden hat zwar Feierabend, aber für ein gutes Geschäft bin ich nie zu müde.
+[ 815s]    10 Uhr oswin @store.counter [idle] → start: Alrik! Mein Lieblingskunde – zumindest heute. Was darf’s sein?
+[ 854s]    16 Uhr mirella @herb_garden [work_hoe] → first: Vorsicht – nicht in die Beete treten! Ich bin Mirella Tauglanz, Kräuterkundige. Was hier wächst, steht morgen in meiner Stube in den Töpfen. Suchst du
+[ 878s]    10 Uhr mirella @herbal.cauldron [work_stir] → start: Willkommen zurück. Brauchst du Tränke, Rat oder nur etwas, das gut riecht?
+[ 916s]  16.3 Uhr elinor @cemetery [pray] → first: Sei gegrüßt. Du triffst mich bei den Toten von Eichenfurt – sie bekommen jeden Nachmittag Besuch. Ich bin Schwester Elinor Silberhain, Priesterin des 
+[ 949s]    10 Uhr elinor @temple.altar [idle] → start: Sei gegrüßt, Alrik. Was führt dich ins Haus des Morgenlichts?
+[ 984s]  19.5 Uhr aldric @tavern.seat7 [drink] → first: Ah, ein neues Gesicht! Willkommen in Eichenfurt. Ich bin Aldric, Dorfvorsteher – Nachfahre des alten Hadmar, Verwalter von Steuern, Streitigkeiten und
+[1018s]    10 Uhr pip @stable.paddock [idle] → intro: Hallo! Du bist neu hier, oder? Natürlich bist du neu – ich kenne jeden in Eichenfurt, sogar die Pferde. Ich bin Pip: Stallbursche, Botengänger und ang
+[1050s]  20.5 Uhr pip @tavern.seat6 [drink] → start: Psst, Alrik! Sag Rosa nicht, dass ich noch hier sitze. Das hier ist übrigens Bier. Fast. Es hat Schaum.
+[1088s]  18.4 Uhr brakka @smithy.yard [idle] → intro: Hm. Dich kenn ich nicht. Ich bin Brakka, Lehrling bei Thorgrim, dem Schmied. Wenn du was kaufen willst, red mit ihm. Wenn du reden willst … na gut. Re
+[1131s]  20.5 Uhr brakka @tavern.seat5 [drink] → start: Setz dich, wenn du willst, Alrik. Pip erklärt mir gerade, warum das in seinem Krug Bier ist. Es ist keins.
+[1161s]    10 Uhr brakka @smithy.forge [work_hammer] → start: Moment – das Eisen wird kalt. … So. Was gibt’s, Alrik?
+[1193s]  12.5 Uhr vex @bridge.e [read] → first: Oh. Ein neues Gesicht, und eines, das nicht sofort wegschaut. Wie erfrischend. Ich bin Vex, Sammlerin vergessenen Wissens. Und du bist Alrik, nicht wa
+[1224s]  15.5 Uhr vex @temple.pew2 [read] → start: Psst. Wir sind in einem Tempel. Die Priesterin hört alles – besonders das, was sie nicht hören soll. Was gibt’s?
+[1254s]    18 Uhr vex @tavern.seat9 [read] → start: Alrik. Setz dich. Ich beiße nur, wenn man mich beim Lesen unterbricht. Oh – zu spät.
+[1284s]    10 Uhr alma @hamlet.meadow_s [wander] → intro: (Sie hebt eine Hand, ohne die Herde aus den Augen zu lassen.) Komm ruhig näher – nur langsam. Wenn einer rennt, rennen sie auch, und dann laufe ich bi
+[1348s]    20 Uhr alma @shepherd.hearth [idle] → start: Die Schafe schlafen. Ich auch gleich. Was gibt es?
+[1376s]    10 Uhr tibba @market.nw [idle] → intro: Guten Tag! Ich wollte dich gerade … (Ihr Blick bleibt einen Atemzug lang an etwas hängen, das nicht da ist; dann fängt sie den Satz neu an.) Entschuld
+[1423s]    13 Uhr pelaios @market.se [idle] → intro: (Er schießt ein Seil auf und sieht erst auf, als die letzte Bucht liegt.) Pelaios. Einer von den sieben, die am Fluss lagern – der mit den Hörnern, fa
+[1470s]    11 Uhr milo @market.stall2_front [wander] → intro: (Sein Blick geht kurz an dir vorbei – zum Weg, dann zum Ufer – und erst dann zu dir.) Entschuldige, alte Gewohnheit: Ich schaue immer zuerst, wo es wi
+[1520s]    12 Uhr allanon @hamlet.linden [idle] → intro: (Er sieht von seiner Arbeit auf und kommt einen Schritt auf dich zu.) Guten Tag! Ich bin Allanon, Druide. Ich gehöre zu den sieben, die drüben am Flus
+[1578s]    16 Uhr thorwall @bridge.joint_t [idle] → intro: Thorwall, Kleriker. Wir lagern zu siebt östlich der Brücke am Fluss und bleiben, bis die Klamm nach Hohenstein wieder offen ist. Ich suche den, der in
+[1623s] shot markt_stand1_rosa_tilda
+[1665s] shot markt_stand2_hilde_milo
+[1668s] 10:00 hilde {"area":"eichenfurt.exterior","x":10.2,"z":7.4,"node":"market.stall2","target":"market.stall2","walking":false,"activity":"idle","present":true,"place":"market.stall2"} milo {"area":"eichenfurt.exterior","x":25,"z":16.5,"node":"smithy.yard","target":"smithy.yard","walking":false,"activity":"wander","present":true,"place":"smithy.yard"}
+[1704s] shot brakk_lindenbank
+[1740s] shot wendel_muehlklotz
+[1756s] 19:00 till {"area":"eichenfurt.exterior","x":6,"z":11.5,"node":"market.bench","target":"market.bench","walking":false,"activity":"sit","present":true,"place":"market.bench"}
+[1782s] shot till_marktbank
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Timeout 60000ms exceeded.
+    at Object.talk (<ARBEITSORDNER>/tools/lib.mjs:61:20)
+    at async greet (<ARBEITSORDNER>/tools/g224_places.mjs:20:9)
+    at async file://<ARBEITSORDNER>/tools/g224_places.mjs:49:1 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.4

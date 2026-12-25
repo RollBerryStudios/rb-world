@@ -1,0 +1,16 @@
+[  85s] Yaevis 22:00 ohne Auftrag: camp.b4 camp.b4 59.8 47.5 false exterior
+[  99s] Allanon 9:30 ohne Abmachung: road.branch road.branch -71 1.7 false exterior
+[ 118s] Yaevis 22:00 nach „Wer vor uns da war“: mine.watch mine.watch -39.4 -84.2 false exterior
+[ 143s] shot yaevis_wache
+[ 182s] shot yaevis_wache_gespraech
+[ 205s] Yaevis 1:00: camp.b4 camp.b4 59.8 47.5 false exterior
+[ 218s] Yaevis 20:00 (Feuer): camp.f4 camp.f4 65.3 42.3 false exterior
+[ 233s] Allanon 10:00 nach der Abmachung: mine.wait mine.wait -44.7 -90.7 false exterior
+[ 260s] shot allanon_mundloch
+[ 317s] shot allanon_mundloch_gespraech
+[ 342s] Allanon 19:00 (Feuer): camp.f5 camp.f5 62.7 42.3 false exterior
+[ 358s] Allanon 10:00 nach der Wache: road.branch road.branch -71 1.7 false exterior
+[ 546s] Yaevis 21:24 → camp.f4 camp.f4 65.3 42.3 false exterior | 21:36 → camp.f4 mine.watch 65.5 34.1 true exterior
+[ 586s] shot stiefel_nah
+[ 612s] shot fuesse_nah
+[ 612s] errors 0 

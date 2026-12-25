@@ -1,0 +1,28 @@
+{
+  "name": "rollberry-world",
+  "private": true,
+  "version": "2.24.0",
+  "description": "RollBerry World – ein 3D-Fantasy-Rollenspiel für den Browser mit Völkern, Klassen und einer lebendigen Welt (Three.js + TypeScript)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/make-standalone.mjs",
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "node e2e/run-e2e.mjs",
+    "build:web": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@fontsource/alegreya": "^5.3.0",
+    "@fontsource/cinzel": "^5.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.6",
+    "vitest": "^5.1.0"
+  }
+}

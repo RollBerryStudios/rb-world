@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Eichenfurt – Figuren-Testbühne</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #20242a;
+        font-family: system-ui, sans-serif;
+      }
+      #c {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+      #labels {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .lbl {
+        position: absolute;
+        transform: translate(-50%, -100%);
+        color: #f4ead6;
+        font-size: 11px;
+        line-height: 1.15;
+        text-align: center;
+        text-shadow: 0 1px 2px #000, 0 0 4px #000;
+        white-space: nowrap;
+      }
+      .lbl small {
+        color: #c8b88a;
+        font-size: 10px;
+      }
+      #info {
+        position: absolute;
+        left: 8px;
+        bottom: 6px;
+        color: #cfc6b0;
+        font-size: 11px;
+        text-shadow: 0 1px 2px #000;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="labels"></div>
+    <div id="info"></div>
+    <script type="module" src="./characters.ts"></script>
+  </body>
+</html>

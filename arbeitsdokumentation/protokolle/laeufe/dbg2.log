@@ -1,0 +1,14 @@
+[ 214s] shot snare_before
+[ 234s] sel {"id":"special:chk.fyra_snare","label":"Fyra befreien","inRange":true,"visible":true,"blocked":null}
+[ 239s] nach E {"btn":["","1","[Naturkunde]","[Erst hinsetzen]","Abbrechen"],"notes":"","layers":"Fyra befreien[Naturkunde][Erst hinsetzen]Abbrechen"}
+[ 241s] Knopf da 1
+[ 280s] 0 {"btn":["","1"],"notes":"Du setzt dich hin und wartest …","layers":""} freed false checks {}
+[ 289s] 1 {"btn":["","1"],"notes":"","layers":""} freed false checks {}
+[ 298s] 2 {"btn":["","1"],"notes":"","layers":""} freed false checks {}
+[ 308s] 3 {"btn":["","1"],"notes":"","layers":""} freed false checks {}
+[ 318s] 4 {"btn":["","1"],"notes":"","layers":""} freed false checks {}
+[ 326s] 5 {"btn":["","1"],"notes":"","layers":""} freed false checks {}
+[ 336s] 6 {"btn":["","1"],"notes":"","layers":""} freed false checks {}
+[ 348s] 7 {"btn":["","1"],"notes":"","layers":""} freed false checks {}
+[ 387s] shot snare_after
+[ 387s] errors 0 

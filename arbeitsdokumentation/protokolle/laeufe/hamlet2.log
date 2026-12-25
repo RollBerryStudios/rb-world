@@ -1,0 +1,18 @@
+[ 178s] shot hilde
+[ 180s] Option Webstuhl steht still ja
+[ 186s] Option Ich suche die Glocke ja
+[ 206s] nach Annahme ["active","bell",null]
+[ 225s] shot weaver_in
+[ 234s] sel {"id":"pickup:pk.sheep_bell","label":"Glocke des Leithammels aufnehmen","inRange":true,"visible":true,"blocked":null}
+[ 242s] shot bell
+[ 249s] Glocke true 1 ["active","alma",null]
+[ 286s] shot alma
+[ 287s] Option Glocke deines Leithammels gefunden ja
+[ 319s] nach Alma ["active","weave",null] Vlies 3 Glocke 0
+[ 339s] Option Hier ist Wolle ja
+[ 356s] shot done
+[ 370s] Ende ["completed","weave","default"] Vlies 0 Umhang 1
+[ 400s] shot cloak
+[ 414s] shot inventory
+[ 450s] shot hut_in
+[ 450s] errors 0 

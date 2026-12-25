@@ -1,0 +1,50 @@
+[  74s] Held [null,null]
+[  76s]   KAMERA Start {"fov":62,"ziel":4.8,"abstand":4.8,"bereich":"exterior"}
+[  98s] ALLANON :: Gut, dass du kommst – fass mal mit an. (Er hebt das eine End
+[ 101s]   → sieben am Fluss :: Sieben, die zusammen über den Pass gekommen sind. Thorwall führt das W
+[ 139s]   → Fuge an der Brücke :: Westliches Widerlager, flussaufwärts an der Nordseite, die dritte Fuge
+[ 149s]   → Abgemacht :: Gut. Nicht mit Gewalt – wenn Zwerge etwas verschließen, soll es wieder
+[ 174s]    chk.bridge_joint q_thorwall.opened gesetzt
+[ 179s] q_thorwall active/show/ Milos Tipp false Keil 1
+[ 203s]   → lag dieser Keil :: (Er hält den Keil ins Licht und dreht ihn langsam.) Wo genau lag er – 
+[ 204s] q_thorwall completed/show/default
+[ 219s]   Handel thorgrim :: Preise:Thorwalls FürspracheUnter Kameraden
+[ 226s] shot trade_thorgrim
+[ 232s]   KAMERA nach Schmied {"fov":62,"ziel":4.2,"abstand":4.2,"bereich":"tavern"}
+[ 265s]   → Geschäfte helfen :: Eins steckt gerade fest, da kommst du recht. Brakk, der Hausierer, bra
+[ 276s]   → Ich frage beide :: Hilde steht vormittags auf dem Markt, sonst am Webstuhl in Lindenbruch
+[ 316s]   → Tragriemens :: Für den Kiepenkerl? Den webe ich ihm, dreifach gezwirnt, den reißt kei
+[ 347s]   → Tragriemen :: Erst das Salz? Ha. Ich trage seit elf Jahren Ware durchs Tal, und die 
+[ 361s]   Steinsalz gekauft {"ok":true,"message":"Gekauft: Brocken Steinsalz für 8 Gold."}
+[ 411s]   → erst das Salz :: (Er lacht leise.) Natürlich. Jeder will zuerst haben und dann geben. D
+[ 416s]   → lege das Salz aus :: Dann trägst du das Risiko, und dafür wirst du bezahlt. So ist es richt
+[ 432s] q_milo completed/second/advance Gold 87 → 122 Salz 0
+[ 458s]   Handel brakk :: Preise:Milos Handel
+[ 470s] shot trade_brakk
+[ 504s]   → der es gesehen hat :: Dann fang bei dem an, was geschrieben steht – aber lies es selbst, nic
+[ 519s] Aldric eichenfurt.townhall 0.0 -3.5
+[ 529s]   gelesen read.chronicle Flag main.chronicle_read true
+[ 549s]   gelesen read.ruin_tablet Flag ruin.tablet_read true
+[ 560s] q_lionora active/answer/
+[ 598s]   → Chronik und die Steintafel :: (Sie legt zwei Kiesel vor sich hin, einen für jeden Text.) Die Chronik
+[ 609s] q_lionora completed/answer/default
+[ 610s]   KAMERA nach Lionora {"fov":62,"ziel":4.2,"abstand":2.26,"bereich":"temple"}
+[ 652s] RAT thorwall über den Silberstollen :: Was in der Chronik steht, und das genügt mir: Im Jahr 98 lie
+[ 695s] RAT thorwall gefangen gehalten :: Dann zuerst das Wichtige: Wer hält ihn fest, und was will de
+[ 757s] RAT milo wegen seines Mets :: Dreimal durchs Tal für ein Fass Met? Das ist der erste Vorsc
+[ 803s] RAT pelaios Brief zur Brückenwache :: Die Wache steht am Westende der Brücke, auf der Südseite. Gi
+[ 823s] RAT pelaios Junge aus dem Dorf :: (Er legt das Seil hin.) Ein Junge. Seit wann? … Und im Dorf 
+[ 835s]   Rauchkugeln 0 → 2
+[ 855s]   erneut angeboten (soll nein): false
+[ 901s] RAT tibba über die Alte Warte zusammengetragen :: Nur das, was jemand selbst gesehen hat – und das ist wenig. 
+[ 914s] RAT tibba Toten keine Ruhe :: (Ihr Blick bleibt einen Atemzug lang hängen.) … Entschuldige
+[ 953s] RAT yaevis Goblinspuren gesehen :: Kleine nackte Füße, den Waldweg hinauf und dann nach Osten, 
+[ 971s] RAT yaevis Wölfe ihren Bau :: Im Hügelland nordwestlich der Weststraße. Der Pfad zweigt ku
+[1013s] RAT lionora Steine mit einer Inschrift :: Schreib sie nicht ab. Wer abschreibt, liest, was er erwartet
+[1019s] RAT lionora zweiter Stern :: Dann stell zuerst die Frage, die den nächsten Schritt veränd
+[1071s] RAT allanon Mondkraut :: Nicht in der Mitte der Lichtung – am Rand, dort, wo abends z
+[1096s] RAT allanon heulen nachts Wölfe :: (Er hält mitten in der Bewegung inne und sieht an dir vorbei
+[1123s] Ratschläge 13 von 13
+[1125s]   KAMERA Ende (nach vielen Gesprächen) {"fov":62,"ziel":4.8,"abstand":4.8,"bereich":"exterior"}
+[1144s] shot end_camp
+[1144s] errors 0 

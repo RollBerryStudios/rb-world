@@ -1,0 +1,37 @@
+[ 103s] shot junction
+[ 128s] shot yard
+[ 151s] shot weaver
+[ 178s] shot hut
+[ 205s] shot pasture
+[ 226s] shot bellspot
+[ 237s] 07 hilde weaver_house -2.6,-0.6 idle present=true
+[ 238s] 07 alma exterior -104.0,46.0 idle present=true
+[ 248s] 1030 hilde exterior -9.5,0.0 idle present=true
+[ 250s] 1030 alma exterior -104.0,46.0 idle present=true
+[ 260s] 1220 hilde exterior -9.5,0.0 idle present=true
+[ 262s] 1220 alma exterior -107.0,24.0 idle present=true
+[ 273s] 14 hilde weaver_house -2.6,-0.6 idle present=true
+[ 274s] 14 alma exterior -104.0,46.0 idle present=true
+[ 285s] 20 hilde weaver_house 1.3,1.2 sit present=true
+[ 286s] 20 alma shepherd_hut 1.7,-1.0 idle present=true
+[ 296s] 23 hilde weaver_house 3.3,2.4 sleep present=true
+[ 298s] 23 alma shepherd_hut -2.0,-1.5 sleep present=true
+[ 328s] shot evening
+[ 369s] shot hilde
+[ 370s] Option Webstuhl steht still ja
+[ 377s] Option Ich suche die Glocke ja
+[ 394s] nach Annahme ["active","bell",null]
+[ 412s] shot weaver_in
+[ 422s] sel {"id":"pickup:pk.sheep_bell","label":"Glocke des Leithammels aufnehmen","inRange":true,"visible":true,"blocked":null}
+[ 429s] shot bell
+[ 437s] Glocke true 1 ["active","alma",null]
+[ 471s] shot alma
+[ 473s] Option Glocke deines Leithammels gefunden ja
+[ 496s] nach Alma ["active","weave",null] Vlies 3 Glocke 0
+[ 514s] Option Hier ist Wolle ja
+[ 529s] shot done
+[ 541s] Ende ["active","weave",null] Vlies 3 Umhang 0
+[ 572s] shot cloak
+[ 592s] shot inventory
+[ 650s] shot hut_in
+[ 650s] errors 0 

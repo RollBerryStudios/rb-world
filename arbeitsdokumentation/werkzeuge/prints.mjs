@@ -1,0 +1,14 @@
+import { start } from './lib.mjs';
+const [URL, OUT] = process.argv.slice(2);
+const t = await start(URL, OUT, { cls: 'Waldläufer' });
+await t.newGame();
+const A = 'eichenfurt.exterior';
+await t.g(() => { const s = window.__game.debug.state(); s.quests.q_tracks = { status: 'active', stage: 'read', journal: [] }; window.__game.world.syncState(s); });
+await t.time(12 * 60); await t.frames(20);
+const stats = (id) => t.g((i) => { const o = window.__game.world.active.built.handles[i]; if (!o) return null; let tris = 0, meshes = 0; o.traverse((m) => { if (m.isMesh) { meshes++; const g = m.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } }); return { visible: o.visible, meshes, tris, y: +o.position.y.toFixed(2) }; }, id);
+for (const id of ['chk.mouth_tracks_in', 'chk.mouth_tracks_out', 'chk.mouth_tracks_boots']) t.log(id, JSON.stringify(await stats(id)));
+const top = async (x, z, yaw, name) => { await t.tp(A, x, z, yaw); await t.g(() => { const c = window.__game.cam; c.targetDistance = 2.6; c.distance = 2.6; c.pitch = 1.25; if ('targetPitch' in c) c.targetPitch = 1.25; }); await t.frames(40); await t.shot(name); };
+await top(-39.6, -83.2, Math.PI + 0.43, 'boots_top');
+await top(-43.2, -89.6, Math.PI + 0.6, 'bare_top');
+await top(-36.3, -90.2, Math.PI + 1.09, 'load_top');
+await t.done();

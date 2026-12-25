@@ -1,0 +1,11 @@
+[  76s] pier player y 0.03 sel {"id":"special:fish.pier","label":"Angel auswerfen","inRange":true,"visible":true,"blocked":null}
+[  83s] shot spot_pier
+[ 121s] pier gefangen fish_trout 1
+[ 135s] bridge player y 0.77 sel {"id":"special:fish.bridge","label":"Angel auswerfen","inRange":true,"visible":true,"blocked":null}
+[ 142s] shot spot_bridge
+[ 177s] bridge gefangen fish_crayfish 1
+[ 190s] reeds player y 0.40 sel {"id":"special:fish.reeds","label":"Angel auswerfen","inRange":true,"visible":true,"blocked":null}
+[ 196s] shot spot_reeds
+[ 226s] reeds gefangen fish_pike 1
+[ 235s] shot after_catch
+[ 235s] errors 0 

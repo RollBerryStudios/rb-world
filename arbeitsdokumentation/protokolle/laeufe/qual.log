@@ -1,0 +1,57 @@
+[  91s] Aufforderung vor dem ersten Gespräch: "EMit Allanon sprechenDruide · Mensch" | Auswahl: ["npc:allanon","Mit Allanon sprechen",null]
+[ 101s] shot allanon_prompt
+[ 135s] Allanon Schild: Allanon | Druide · Mensch | 1
+[ 138s]   Text: (Er zieht einen heruntergebrochenen Ast das letzte Stück von der Straße und richtet sich auf.) So – jetzt kommt hier wieder ein Karren durch. Guten Tag! Ich bin Allanon, Druide. Ich gehöre zu den sieb
+[ 140s]   Antworten: Wer sind „die sieben am Fluss“? | Kann ich dir bei etwas helfen? | Du packst überall mit an? | Was führt einen Druiden in dieses Tal? | Ich muss weiter. Bis bald, Allanon.
+[ 154s] shot allanon_intro
+[ 212s] milo Schild: Milo | Schurke · Halbling | 1
+[ 212s]   Text: (Sein Blick geht kurz an dir vorbei – zum Weg, dann zum Ufer – und erst dann zu dir.) Entschuldige, alte Gewohnheit: Ich schaue immer zuerst, wo es wieder hinau
+[ 212s]   Antworten: 5 Wer sind „die sieben am Fluss“? | Kann ich bei einem deiner Geschäfte helfen? | Was treibst du den ganzen Tag im Dorf? | Warum schaust du immer zuerst nach dem Ausgang? | Ich muss weiter. Bis später, Milo.
+[ 225s] shot milo_intro
+[ 279s] tibba Schild: Tibba | Hexenmeisterin · Gnom | 1
+[ 279s]   Text: Guten Tag! Ich wollte dich gerade … (Ihr Blick bleibt einen Atemzug lang an etwas hängen, das nicht da ist; dann fängt sie den Satz neu an.) Entschuldige. Noch 
+[ 279s]   Antworten: 4 Wer sind „die sieben am Fluss“? | Was willst du von den Leuten hier wissen? | Du hältst manchmal mitten im Satz inne. | Ich sage Bescheid, wenn ich etwas selbst sehe, Tibba.
+[ 289s] shot tibba_intro
+[ 340s] pelaios Schild: Pelaios | Schurke · Tiefling | 1
+[ 340s]   Text: (Er schießt ein Seil auf und sieht erst auf, als die letzte Bucht liegt.) Pelaios. Einer von den sieben, die am Fluss lagern – der mit den Hörnern, falls man es
+[ 340s]   Antworten: 5 Wer sind „die sieben am Fluss“? | Hast du Arbeit für mich? | Was machst du da mit dem Seil? | Wie kommst du mit den Leuten im Dorf zurecht? | Ich lasse dich arbeiten, Pelaios.
+[ 355s] shot pelaios_intro
+[ 401s] thorwall Schild: Thorwall | Kleriker · Zwerg | 0
+[ 401s]   Text: Thorwall, Kleriker. Wir lagern zu siebt östlich der Brücke am Fluss und bleiben, bis die Klamm nach Hohenstein wieder offen ist. Ich suche den, der in diesem Ta
+[ 401s]   Antworten: 4 Wer hier zuständig ist, weiß ich selbst noch nicht. | Wie kann ich euch helfen? | Was sucht ein Zwergenkleriker in diesem Tal? | Gut. Ich weiß, wo ich dich finde, Thorwall.
+[ 413s] shot thorwall_intro
+[ 455s] lionora Schild: Lionora | Magierin · Hochelf | 0
+[ 455s]   Text: Guten Tag. Lionora, von den Gefährten am Fluss. Verzeih, wenn ich gleich frage – es fragt sonst niemand: Alle hier können mir sagen, wo der Stern gefallen ist. 
+[ 455s]   Antworten: 5 Wer sind „die sieben am Fluss“? | Du fragst, wer gesehen hat, dass es ein Stern war. Warum? | Kannst du mir etwas beibringen? | Lernst du selbst noch etwas? | Danke, Lionora. Bis bald.
+[ 465s] shot lionora_intro
+[ 513s] yaevis Schild: Yaevis | Waldläuferin · Waldelf | 1
+[ 513s]   Text: (Sie sieht dir schon entgegen und wartet, bis der Abstand zum Reden reicht.) Guten Tag. Der Häher dort oben hat dich lange vor mir gemeldet – nur achtet im Dorf
+[ 513s]   Antworten: 6 Wer sind „die sieben am Fluss“? | Ist bei euch im Lager alles in Ordnung? | Was hast du zuletzt aus einer Spur gelesen? | Stimmt es, dass eine Füchsin mit euch zieht? | Zeigst du mir, wie du den Bogen hältst? | Ich muss weiter. Bis bald, Yaevis.
+[ 526s] shot yaevis_intro
+[ 560s] Thorwall 8:10 (Tempel): (Er beendet ein leises Gebet und steht auf.) Das Morgenlicht hat hier das Hausrecht, ich bin nur Gast. Worum g
+[ 599s] Allanon 12:00 (Linde): (Er bindet einen losen Ast der Linde mit Bast hoch und sieht herüber.) Alrik! Der wäre beim nächsten Sturm auf
+[ 648s] Mittags (Schmiede): undefined | Gut. Dann halte ich Wort – aber am Feuer und vor allen sieben. Abends zwischen halb acht und halb zehn sitzen wir vollzä | q_company active/fire/
+[ 658s] 21:50 Thorwall "camp.b1" | milo:camp.f6:7m:drink pelaios:camp.f7:5m:idle tibba:camp.f2:2m:idle allanon:camp.f5:8m:idle yaevis:camp.b4:7m:sleep lionora:camp.f3:5m:idle
+[ 771s] nicht ansprechbar thorwall
+[ 788s] 20:00 milo:camp.f6:5m:drink pelaios:camp.f7:3m:idle tibba:camp.f2:3m:idle allanon:camp.f5:6m:idle yaevis:camp.f4:6m:idle lionora:camp.f3:5m:idle
+[ 809s] shot feuer_2000
+[ 847s] 20:00 (alle da): undefined | q_company completed/fire/default
+[ 861s] shot welcome
+[ 921s] Rat 1: undefined | Schild: Thorwall | Kleriker · Zwerg | 1 | Dann der Reihe nach. (Er wartet, bis alle sitzen.) Lionora sagt: Zwei 
+[ 941s] shot rat1
+[ 959s] Rat 2: undefined | Schild: Milo | Schurke · Halbling | 1 | (Er rückt, bis er den Pfad sieht.) Ein Stollen, den einer zumacht, hat
+[ 974s] shot rat2
+[ 995s] Rat 3: undefined | Schild: Pelaios | Schurke · Tiefling | 1 | (Er schießt ein Seil auf, während er spricht.) Valdrun hat den Bergleu
+[1013s] shot rat3
+[1027s] Rat 4: undefined | Schild: Tibba | Hexenmeisterin · Gnom | 2 | (Ihr Blick bleibt hängen.) … Noch einmal von vorn. Hat einer von euch 
+[1041s] shot rat4
+[1062s] Rat 5: undefined | Schild: Allanon | Druide · Mensch | 1 | (Er legt Holz nach und bleibt stehen.) Ich gehe zuerst hinein. Nicht, 
+[1080s] shot rat5
+[1101s] Rat 6: undefined | Schild: Yaevis | Waldläuferin · Waldelf | 1 | (Sie zeichnet mit einem Halm in die Asche.) Am Mundloch führen Abdrück
+[1118s] shot rat6
+[1139s] Rat 7: undefined | Schild: Lionora | Magierin · Hochelf | 2 | (Sie legt drei Kiesel in die Mitte.) Ihr habt alle gefragt, was wir tu
+[1156s] shot rat7
+[1174s] Rat 8: undefined | Schild: Thorwall | Kleriker · Zwerg | 1 | Dann halte ich fest, was abgemacht ist. Zuständig ist der Vorsteher: D
+[1195s] shot rat8
+[1225s] q_council completed/council/default
+[1225s] errors 0 

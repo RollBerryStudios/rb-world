@@ -1,0 +1,51 @@
+import sys
+sys.path.insert(0, sys.argv[1])
+from edit import F
+D = 'src/data/dialogs/'
+# ───────── Pip ─────────
+f = F(D + 'pip.ts')
+f.rep("          text: 'Die Äpfel da im Eimer – sind die für die Pferde?',", "          text: 'Bekommen die drei auch Äpfel? Ich könnte selbst einen vertragen.',")
+f.rep("      text: 'Eigentlich schon. Aber hier, nimm einen – Hafer ist sowieso schon kugelrund,", "      text: 'Eigentlich sind die für die Pferde. Aber hier, nimm einen – Hafer ist sowieso schon kugelrund,")
+f.rep("          text: 'Hier, ein Apfel für Hafer. Und jetzt raus mit der Sprache.',", "          text: 'Hier, ein Apfel für deine Pferde. Und jetzt raus mit der Sprache.',")
+f.rep("{ text: 'Hast du Ida in letzter Zeit gesehen?', conditions: [MEAD_OPEN], goto: 'roads_ida' },", "{ text: 'Hast du Ida in letzter Zeit gesehen?', conditions: [MEAD_OPEN, { any: [{ quest: 'q_mead', status: 'active' }, { flag: 'met.ida' }] }], goto: 'roads_ida' },")
+f.save()
+# ───────── Rhogar ─────────
+f = F(D + 'rhogar.ts')
+f.rep("  { text: 'Was ist mit dem Westpass?', goto: 'westpass' },\n  { text: 'Erzähl mir von deiner Zeit im Heer.', goto: 'army' },",
+      "  { text: 'Sind die Wege aus dem Tal frei?', goto: 'westpass' },\n  { text: 'Warst du schon immer Brückenwache?', goto: 'army' },")
+f.rep("text: 'Steinschlag am Grauen Joch, sagen sie. Ich sage: ein halber Berg.", "text: 'Nach Westen nicht. Steinschlag am Grauen Joch, sagen sie. Ich sage: ein halber Berg.")
+f.rep("text: 'Gesperrt. Ratsangelegenheit. … Du hast gedient, also unter uns:", "text: 'Der Westpass ist gesperrt. Ratsangelegenheit. … Du hast gedient, also unter uns:")
+f.rep("text: 'Gesperrt. Mehr darf ich nicht sagen. Ratsangelegenheit. Frag den Vorsteher.',", "text: 'Der Westpass ist gesperrt. Mehr darf ich nicht sagen. Ratsangelegenheit. Frag den Vorsteher.',")
+f.rep("      text: 'Zwanzig Jahre. Drei Feldzüge. Ein Graf, der sich meinen Namen nie gemerkt hat.", "      text: 'Nein. Zwanzig Jahre im Heer. Drei Feldzüge. Ein Graf, der sich meinen Namen nie gemerkt hat.")
+f.save()
+# ───────── Jasper ─────────
+f = F(D + 'jasper.ts')
+f.rep("  { text: 'Findet man im Fluss wirklich Perlen?', goto: 'pearls' },", "  { text: 'Was holt man aus dem Silberlauf außer Fischen?', goto: 'pearls' },")
+f.rep("      text: 'Muscheln mögen’s ruhig und sandig. Zwei Stellen verrat ich dir,", "      text: 'Perlen, wenn man weiß, wo. Muscheln mögen’s ruhig und sandig. Zwei Stellen verrat ich dir,")
+# Dass Jasper Idas Vater kannte, erzählt Ida selbst (Knoten farm)
+f.rep("  { text: 'Du kanntest Idas Vater?', conditions: [{ flag: 'met.ida' }], goto: 'ida' },", "  { text: 'Du kanntest Idas Vater?', conditions: [{ visited: 'dlg.ida.farm' }], goto: 'ida' },")
+f.rep("  { text: 'Verkaufst du mir ein paar Räucherforellen?', goto: 'fish' },", "  { text: 'Verkaufst du auch etwas von deinem Fang?', goto: 'fish' },")
+f.rep("      text: 'Die besten im Tal, über Erlenholz geräuchert. Berthold kauft", "      text: 'Räucherforellen – die besten im Tal, über Erlenholz geräuchert. Berthold kauft")
+f.rep("{ text: 'Hat die Gelehrte dich auch ausgefragt?', conditions: [{ notFlag: 'vex.departed' }], goto: 'vex' },", "{ text: 'Hat die Gelehrte dich auch ausgefragt?', conditions: [{ notFlag: 'vex.departed' }, { flag: 'met.vex' }], goto: 'vex' },")
+f.save()
+# ───────── Vex: die Silbermünzen kennt nur, wer davon gehört hat ─────────
+f = F(D + 'vex.ts')
+f.rep("        { text: 'Und die alten Silbermünzen?', goto: 'coins' },", "        { text: 'Und die alten Silbermünzen?', conditions: [KNOWS_COINS], goto: 'coins' },", 2)
+f.rep("/** an ihrem Tisch im Goldenen Krug */", "/** von Vex’ alten Silbermünzen weiß, wem Berthold oder Rosa davon erzählt hat */\nconst KNOWS_COINS: Condition = { any: [{ flag: 'rumor.vex_coins' }, { visited: 'dlg.rosa.vex' }] };\n/** an ihrem Tisch im Goldenen Krug */")
+f.save()
+# ───────── Texte über Aufenthaltsorte ─────────
+f = F('src/data/quests.ts')
+f.rep("text: 'Milo, der Schurke – vormittags Markt und Schmiede, nachmittags im Lager' },", "text: 'Milo, der Schurke – vormittags Markt und Schmiede, nachmittags Lager und Brücke' },")
+f.save()
+f = F(D + 'thorwall.ts')
+f.rep("Milo ist vormittags zwischen Markt und Schmiede unterwegs, nachmittags im Lager.", "Milo ist vormittags zwischen Markt und Schmiede unterwegs, nachmittags im Lager oder mit mir an der Brücke.")
+f.save()
+f = F('src/data/npcs.ts')
+f.rep("'Sitzt nachmittags auf dem Friedhof und liest Namen'", "'Liest nachmittags auf dem Friedhof die Namen auf den Steinen'")
+f.save()
+f = F('tests/content_hero.test.ts')
+f.rep("say(s, 'pip', 'Was machst du den ganzen Tag', 'Äpfel da im Eimer');", "say(s, 'pip', 'Was machst du den ganzen Tag', 'Bekommen die drei auch Äpfel');")
+f.rep("pick(s, roads, 'ein Apfel für Hafer');", "pick(s, roads, 'ein Apfel für deine Pferde');")
+f.rep("'rhogar', 'Zeit im Heer'", "'rhogar', 'schon immer Brückenwache'", 2)
+f.save()
+print('ok')

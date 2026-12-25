@@ -1,0 +1,15 @@
+[ 105s] shot loom
+[ 121s] shot room
+[ 129s] sel {"id":"npc:hilde","label":"Ansprechen","inRange":true,"visible":true,"blocked":null}
+[ 146s] shot talk
+[ 157s] equip {"ok":true,"message":"Lindenbrucher Wollumhang ausgerüstet."}
+[ 184s] shot cloak
+file://<ARBEITSORDNER>/tools/hamlet3.mjs:20
+const pos = async (id) => { const n = await t.g((i) => window.__game.debug.npc(i), id); const tm = await t.g(() => window.__game.debug.state().time); return `${n.area.split('.').pop()} ${n.x.toFixed(1)},${n.z.toFixed(1)} ${n.activity ?? ''} t=${JSON.stringify(tm).slice(0, 60)}`; };
+                                                                                                                                                                                                                                                                       ^
+
+TypeError: Cannot read properties of undefined (reading 'slice')
+    at pos (file://<ARBEITSORDNER>/tools/hamlet3.mjs:20:264)
+    at async file://<ARBEITSORDNER>/tools/hamlet3.mjs:22:82
+
+Node.js v22.23.4

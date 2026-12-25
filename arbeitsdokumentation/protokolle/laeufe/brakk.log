@@ -1,0 +1,31 @@
+[  84s] 03 brakk offstage 0.0,0.0 sleep present=true | alma shepherd_hut -2.0,-1.5 sleep present=true
+[ 101s] 0636 brakk tavern 5.8,3.6 drink present=true | alma exterior -112.0,47.0 wander present=true
+[ 116s] 08 brakk exterior -109.5,29.6 idle present=true | alma exterior -104.0,46.0 wander present=true
+[ 132s] 11 brakk exterior 9.5,0.0 wander present=true | alma exterior -112.0,47.0 wander present=true
+[ 148s] 15 brakk exterior 85.0,-1.0 idle present=true | alma exterior -112.0,47.0 wander present=true
+[ 164s] 19 brakk tavern 5.8,3.6 drink present=true | alma exterior -102.0,52.0 wander present=true
+[ 180s] 23 brakk offstage 0.0,0.0 sleep present=true | alma shepherd_hut -2.0,-1.5 sleep present=true
+[ 222s] shot linden
+[ 270s] shot talk
+[ 273s] Option Weststraße ja
+[ 302s] shot news
+[ 306s] Text In Lindenbruch steht der Webstuhl still. Die Weberin sagt, die Schäferin sei schuld. Die Schäferin sagt, der H
+[ 309s] Option etwas anderes ja
+[ 320s] Option Südforst ja
+[ 327s] Text Der Köhler Ruprecht flucht, dass man es bis zur Straße hört. Sein Meiler zieht nicht. Ohne Kohle keine Schmied
+[ 327s] Option etwas anderes ja
+[ 337s] Option Hohensteiner ja
+[ 346s] Text Im alten Zollhaus an der Hohensteiner Straße brennt wieder Licht. Eine Schreiberin aus dem Archiv des Grafen, 
+[ 346s] Option etwas anderes ja
+[ 360s] Option Kiepe hast ja
+[ 382s] shot trade
+[ 388s] Kauf {"ok":true,"message":"Gekauft: Salzbrezel für 5 Gold."} undefined → undefined
+[ 438s] shot market
+[ 463s] alma exterior -102.0,52.0 wander present=true
+[ 471s] alma exterior -102.0,52.0 wander present=true
+[ 479s] alma exterior -102.0,52.0 wander present=true
+[ 487s] alma exterior -102.0,52.0 wander present=true
+[ 495s] alma exterior -102.0,52.0 wander present=true
+[ 503s] alma exterior -102.0,52.0 wander present=true
+[ 512s] shot alma_wander
+[ 512s] errors 0 

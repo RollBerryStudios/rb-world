@@ -1,0 +1,12 @@
+[ 122s] shot pel_12
+[ 124s] Pelaios 12:5 {"player":[60.4,0.95,52.5],"npc":{"area":"eichenfurt.exterior","x":60.4,"z":51.2,"node":"camp.store","target":"camp.store","walking":false,"activity":"idle","present":true},"cam":[60.03,2.62,53.33]}
+[ 186s] shot pel_10
+[ 188s] Pelaios 10:0 {"player":[60.4,0.95,52.5],"npc":{"area":"eichenfurt.exterior","x":60.4,"z":51.2,"node":"camp.store","target":"camp.store","walking":false,"activity":"idle","present":true},"cam":[59.95,2.61,53.3]}
+[ 239s] shot spur_bare
+[ 261s] shot spur_load
+[ 281s] shot spur_boots
+[ 299s] shot schacht_zu
+[ 312s] shot schacht_offen
+[ 332s] shot schacht_unten
+[ 342s] shot kerben2
+[ 342s] errors 0 

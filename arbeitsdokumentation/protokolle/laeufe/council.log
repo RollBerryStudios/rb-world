@@ -1,0 +1,27 @@
+[ 104s] Fyra vorher (sichtbar, Hindernisse) [true,28]
+[ 132s]   → suchtest du etwas :: Fyra war heute Morgen nicht am Ufer. (Ihre Stimme wird sehr gena
+[ 142s]   → Ich nehme das Ufer :: Achte auf den Schlamm zwischen den Binsen. Sie setzt die Hinterp
+[ 166s] Fyra während der Suche [false,27]
+[ 173s] Fyra nach der Befreiung [true,28]
+[ 206s]   → zweite Stern sein :: Die Randnotiz sagt es fast selbst: „Einer ruht bei mir. Der ande
+[ 207s]   → trage die Frage ans Feuer :: Abends, wenn alle da sind. Ich bringe die Abschrift mit – und di
+[ 217s] q_council ohne Platz active/seat/
+[ 230s]   Rat-Option ohne Platz (soll nein): false
+[ 257s] q_council mit Platz active/council/
+[ 257s]   FEHLT Frage, die ans Feuer | Was ist mit der Fuge an der Brücke? | Für Fremde ist Vorsteher Aldric zuständig, im Rathaus. | Was sucht ein Zwergenkleriker in diesem Tal? | Gut. Ich weiß, wo ich dich finde, Thorwall.
+[ 315s]   → Frage, die ans Feuer :: Dann der Reihe nach. (Er wartet, bis alle sitzen.) Lionora sagt:
+[ 337s] shot council1
+[ 345s]   → Weiter zuhören :: MILO (rückt, bis er den Pfad sieht): Ein Stollen, den einer zuma
+[ 359s]   → Weiter zuhören :: PELAIOS (schießt ein Seil auf, während er spricht): Valdrun hat 
+[ 369s]   → Weiter zuhören :: TIBBA (ihr Blick bleibt hängen): … Noch einmal von vorn. Hat ein
+[ 379s]   → Weiter zuhören :: ALLANON (legt Holz nach und bleibt stehen): Ich gehe zuerst hine
+[ 388s]   → Weiter zuhören :: YAEVIS (zeichnet mit einem Halm in die Asche): Fyra macht seit i
+[ 411s] shot council6
+[ 421s]   → Weiter zuhören :: LIONORA (legt drei Kiesel in die Mitte): Ihr habt alle gefragt, 
+[ 436s] shot council7
+[ 444s]   → was ist nun abgemacht :: Dann halte ich fest, was abgemacht ist. Zuständig ist der Vorste
+[ 461s] shot council8
+[ 472s] q_council completed/council/default
+[ 486s] Gaben {"smoke_ball":1,"spark_powder":1,"linden_tea":2,"potion_heal_small":2,"torch":1,"rope":1}
+[ 513s] shot fire_after
+[ 513s] errors 0 
