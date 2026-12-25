@@ -1,28 +1,28 @@
-# RollBerry World – Gesamtpaket 3.0.0
+# RollBerry World – Gesamtpaket 3.1.0
 
 Stand: 25. Dezember 2026.
 
 Dieses Paket enthält das Spiel in seiner aktuellen Fassung, das vollständige Projekt, die Versionsgeschichte und die
-Arbeitsdokumentation der Aufwertung ab 2.1.0. Version 3.0.0 baut Figuren, Tiere und Landschaft neu; Inhalt, Aufträge
-und Spielstände sind dieselben wie in 2.24.0.
+Arbeitsdokumentation der Aufwertung ab 2.1.0. Version 3.0.0 hat Figuren, Tiere und Landschaft neu gebaut, 3.1.0
+Monster und Gebäude; Inhalt, Aufträge und Spielstände sind dieselben wie in 2.24.0.
 
 RollBerry World ist ein 3D-Fantasy-Rollenspiel für den Browser am Desktop, ohne Kampf und ohne Würfel. Alle Inhalte
 entstehen im Browser; es gibt keine externen Dateien, und das ganze Spiel läuft als eine einzige HTML-Datei.
 
 ## Sofort spielen
 
-`spiel/rollberry-world-standalone_3.0.0.html` doppelklicken. Kein Server, kein Netz, keine Installation. Unten
-rechts im Hauptmenü steht die Version 3.0.0. Die vorige Fassung liegt zum Vergleich daneben
-(`rollberry-world-standalone_2.24.0.html`).
+`spiel/rollberry-world-standalone_3.1.0.html` doppelklicken. Kein Server, kein Netz, keine Installation. Unten
+rechts im Hauptmenü steht die Version 3.1.0. Die früheren Fassungen 3.0.0 und 2.24.0 liegen zum Vergleich
+daneben.
 
 ## Inhalt des Pakets
 
 | Ordner oder Datei | Inhalt |
 |---|---|
 | `LIESMICH.md` | diese Übersicht |
-| `spiel/` | das Spiel als Einzeldatei: 3.0.0 und die vorige Fassung 2.24.0 |
+| `spiel/` | das Spiel als Einzeldatei: 3.1.0 sowie die früheren Fassungen 3.0.0 und 2.24.0 |
 | `projekt/rollberry-world/` | Quelltext, Tests, Dokumentation (`docs/`), Bilder (`docs/bilder/`); `dist/` entsteht mit `npm run build`, `node_modules` mit `npm ci` |
-| `changelog/VERSIONSUEBERSICHT.md` | eine Zeile je Version, 1.0.0 bis 3.0.0 |
+| `changelog/VERSIONSUEBERSICHT.md` | eine Zeile je Version, 1.0.0 bis 3.1.0 |
 | `changelog/CHANGELOG.md` | die vollständige Versionsgeschichte (Kopie aus dem Projekt) |
 | `arbeitsdokumentation/ARBEITSPROTOKOLL.md` | Aufträge, Phasen, Befunde, die die Arbeitsweise geändert haben, Lieferungen |
 | `arbeitsdokumentation/ARBEITSWEISE.md` | Ablauf einer Runde, Prüfkette, Prüfumgebung und ihre Grenzen |
@@ -54,7 +54,7 @@ Voraussetzung: Node.js 20 oder neuer (geprüft mit 22). Im Ordner `projekt/rollb
 ```bash
 npm ci               # Abhängigkeiten exakt nach package-lock.json; braucht einmalig Netz
 npm run typecheck    # TypeScript strict
-npm test             # 1178 Unit-Tests in 64 Suites
+npm test             # 1190 Unit-Tests in 65 Suites
 npm run build        # dist/ und dist/rollberry-world-standalone.html
 npm run preview      # http://localhost:4173
 ```
@@ -66,17 +66,17 @@ Der Browser-Test braucht zusätzlich Playwright: `npm i -D playwright && npx pla
 
 | Prüfung | Ergebnis |
 |---|---|
-| Typprüfung und Unit-Tests | ohne Fehler; 1178 von 1178 Tests in 64 Suites |
-| Einzeldatei aus `spiel/` per `file://`, auf allen drei Stufen | startet als 3.0.0, keine Konsolenfehler, keine Netzwerkanfrage |
+| Typprüfung und Unit-Tests | ohne Fehler; 1190 von 1190 Tests in 65 Suites |
+| Einzeldatei aus `spiel/` per `file://`, auf allen drei Stufen | startet als 3.1.0, keine Konsolenfehler, keine Netzwerkanfrage |
 | Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32, ohne Konsolenfehler, ohne Netzwerkzugriff |
 | Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31 |
 
 Die beiden Browser-Tests liefen gegen den Build, aus dem die Einzeldatei stammt. Geprüft wurde in Chromium mit
 Software-Rendering.
 
-3.0.0 sieht deutlich besser aus und kostet dafür mehr Leistung: auf „Mittel“ und „Hoch“ je nach Ort 13 bis 52 % mehr
-Rechenzeit je Bild, im Wald auf „Hoch“ mehr als das Doppelte, dazu zwei bis drei Sekunden mehr beim Start. Die
-Messwerte stehen im Prüfbericht.
+3.1.0 braucht im Dorf 3 bis 17 % mehr Rechenzeit je Bild als 3.0.0, im Wald und in der Taverne gleich viel; der Start dauert
+höchstens 0,7 s länger. 3.0.0 war gegenüber 2.24.0 deutlich teurer geworden (13 bis 52 %, im Wald auf „Hoch“ gut das
+Doppelte). Die Messwerte stehen im Prüfbericht.
 
 ## Nicht geprüft
 

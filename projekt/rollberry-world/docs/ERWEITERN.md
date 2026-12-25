@@ -303,6 +303,17 @@ Datei `src/data/world/eichenfurt/exterior.ts` → `BUILDINGS`.
   in `src/world/dungeon.ts`). Der Builder (`src/engine/builders/dungeon.ts`) erzeugt Boden, Felswände, Decke,
   Stempel, Lichter und Wegsuche; Beispiel: `src/data/world/eichenfurt/mine.ts` (Silberstollen).
 
+### Nah- und Fernform der Gebäude (seit 3.1)
+
+- Jedes größere Bauteil hat zwei Fassungen: eine einfache mit `detail: 'far'` (Quader, Dachplatte; wirft immer den Schatten)
+  und eine ausgearbeitete mit `detail: 'detail', cast: false`. `'mid'` gilt nur dazwischen (flaches Fachwerk, einfache
+  Fensterrahmen). Die Entfernungen stehen in `lodRanges` (`builders/staticlod.ts`).
+- Bausteine in `builders/arch/near.ts`: `wallPanel` (Wand mit Öffnungen und Laibungen), `hewn`/`hewnBeam` (behauene Balken),
+  `stoneBox`, `ashlarBlock` (Werkstein); Dächer in `roofs_near.ts`, Blumen und Efeu in `plants.ts`.
+- `Patch.tri`/`quad` bestimmen die sichtbare Seite aus der Normalen. Weicht die Lichtnormale stark von der Fläche ab, die
+  Außenrichtung `out` mitgeben – sonst fehlt die Fläche im Bild. `tests/look_b1.test.ts` sucht nach solchen Löchern.
+- Türen, Hindernisse, Lichter und Rauch hängen nicht an der Nahform und bleiben beim Umbau unverändert.
+
 ### Stufen, Treppen und Podeste (begehbare Flächen)
 
 Alles, was wie eine Stufe, ein Podest oder eine Einfassung aussieht, muss auch **begehbar** sein. Sonst läuft die

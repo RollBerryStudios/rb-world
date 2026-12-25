@@ -1,0 +1,36 @@
+3.0.0 high Menü 6.7 s, Spielstart 2.5 s, Fehler 0, Netz 0
+  Markt: 423 ms (kleinster 409), 196 Aufrufe, 820k Dreiecke
+  Gasse: 385 ms (kleinster 375), 160 Aufrufe, 607k Dreiecke
+  Tempel: 394 ms (kleinster 385), 145 Aufrufe, 633k Dreiecke
+  Wald: 600 ms (kleinster 570), 157 Aufrufe, 668k Dreiecke
+  Taverne: 268 ms (kleinster 255), 82 Aufrufe, 252k Dreiecke
+3.1.0 high Menü 6.9 s, Spielstart 2.7 s, Fehler 0, Netz 0
+  Markt: 488 ms (kleinster 478), 196 Aufrufe, 1072k Dreiecke
+  Gasse: 437 ms (kleinster 421), 160 Aufrufe, 813k Dreiecke
+  Tempel: 426 ms (kleinster 410), 145 Aufrufe, 700k Dreiecke
+  Wald: 594 ms (kleinster 585), 157 Aufrufe, 668k Dreiecke
+  Taverne: 274 ms (kleinster 259), 82 Aufrufe, 251k Dreiecke
+3.0.0 medium Menü 6.5 s, Spielstart 2.5 s, Fehler 0, Netz 0
+  Markt: 306 ms (kleinster 298), 169 Aufrufe, 536k Dreiecke
+  Gasse: 276 ms (kleinster 266), 137 Aufrufe, 378k Dreiecke
+  Tempel: 257 ms (kleinster 249), 124 Aufrufe, 342k Dreiecke
+  Wald: 333 ms (kleinster 323), 134 Aufrufe, 386k Dreiecke
+  Taverne: 221 ms (kleinster 212), 75 Aufrufe, 178k Dreiecke
+3.1.0 medium Menü 6.6 s, Spielstart 2.8 s, Fehler 0, Netz 0
+  Markt: 350 ms (kleinster 340), 168 Aufrufe, 644k Dreiecke
+  Gasse: 319 ms (kleinster 308), 137 Aufrufe, 568k Dreiecke
+  Tempel: 281 ms (kleinster 273), 124 Aufrufe, 410k Dreiecke
+  Wald: 329 ms (kleinster 317), 135 Aufrufe, 386k Dreiecke
+  Taverne: 224 ms (kleinster 210), 75 Aufrufe, 178k Dreiecke
+3.0.0 low Menü 6.5 s, Spielstart 1.7 s, Fehler 0, Netz 0
+  Markt: 140 ms (kleinster 133), 123 Aufrufe, 326k Dreiecke
+  Gasse: 122 ms (kleinster 116), 97 Aufrufe, 236k Dreiecke
+  Tempel: 104 ms (kleinster 99), 89 Aufrufe, 187k Dreiecke
+  Wald: 117 ms (kleinster 114), 89 Aufrufe, 180k Dreiecke
+  Taverne: 113 ms (kleinster 109), 69 Aufrufe, 140k Dreiecke
+3.1.0 low Menü 7.2 s, Spielstart 1.9 s, Fehler 0, Netz 0
+  Markt: 144 ms (kleinster 138), 122 Aufrufe, 362k Dreiecke
+  Gasse: 142 ms (kleinster 133), 96 Aufrufe, 305k Dreiecke
+  Tempel: 122 ms (kleinster 116), 89 Aufrufe, 255k Dreiecke
+  Wald: 118 ms (kleinster 115), 89 Aufrufe, 180k Dreiecke
+  Taverne: 112 ms (kleinster 108), 69 Aufrufe, 140k Dreiecke

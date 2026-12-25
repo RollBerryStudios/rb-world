@@ -4,6 +4,11 @@ Rohausgaben der Skripte aus `../werkzeuge/`, unverändert bis auf neutralisierte
 Auswertung steht im Prüfbericht des Projekts (`projekt/rollberry-world/docs/PRUEFBERICHT.md`); diese Dateien sind der
 Beleg dazu.
 
+## `abschluss_3.1.0/` – Läufe der Fassung 3.1.0
+
+`e2e_low.log` (Mensch und Ork, „Niedrig“) und `e2e_high.log` (Mensch, Start auf „Hoch“), gelaufen gegen den Build, aus
+dem `spiel/rollberry-world-standalone_3.1.0.html` stammt; `messung.log`: Bildzeiten 3.0.0 gegen 3.1.0.
+
 ## `abschluss_3.0.0/` – Läufe der Fassung 3.0.0
 
 `e2e_low.log` (Mensch und Ork, „Niedrig“) und `e2e_high.log` (Mensch, Start auf „Hoch“), gelaufen gegen den Build, aus

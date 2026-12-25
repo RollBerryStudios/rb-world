@@ -17,7 +17,7 @@ externen Assets. Nach dem Build läuft das Spiel **vollständig ohne Netzwerk**,
 | ![Gespräch](docs/bilder/dialog.jpg) | ![Gefahr am Wolfsbau](docs/bilder/woelfe.jpg) |
 | ![Silberstollen](docs/bilder/stollen.jpg) | ![Heldenbogen](docs/bilder/heldenbogen.jpg) |
 
-**Version 3.0.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
+**Version 3.1.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
 [`docs/UEBERGABE.md`](docs/UEBERGABE.md) · Versionsgeschichte: [`CHANGELOG.md`](CHANGELOG.md) · Erweitern:
 [`docs/ERWEITERN.md`](docs/ERWEITERN.md) · Prüfungen: [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md)
 

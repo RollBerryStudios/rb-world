@@ -119,3 +119,18 @@ Stand: TypeScript ohne Fehler; 1178 von 1178 Unit-Tests in 64 Suites; Browser-Te
 31 mit Start auf „Hoch“; die Einzeldatei startet ohne Netz als 3.0.0. Geliefert: `spiel/rollberry-world-standalone_3.0.0.html`
 neben der Fassung 2.24.0 und `abnahmeblaetter/ABNAHME_3.0.0.md`. Befunde, Messwerte, angehobene Grenzwerte und offene
 Punkte stehen im Prüfbericht.
+
+## Nachtrag: 3.1.0 – Monster und Gebäude (25. Dezember 2026)
+
+Auftrag: direkt mit Monstern und Gebäuden weitermachen, die nach 3.0.0 als Einziges noch aus der Fassung 2.x stammten.
+Entscheidung: Gebäude bekommen zwei Fassungen, eine einfache für Ferne und Schatten und eine ausgearbeitete für die Nähe.
+Lage, Türen, Hindernisse und Lichter blieben unangetastet, damit Tagespläne und Aufträge weiter stimmen.
+
+Reihenfolge: Tiere, Goblins und Skelette, Spinnen; Wände, Fenster, Balken und Dächer; Tempel, Turm und Nebengebäude;
+Blumen und Efeu. Die erste Messung zeigte einen längeren Start und auf „Niedrig“ bis 30 % höhere Kosten im Dorf; beides
+wurde vor der Auslieferung nachgebessert. Dabei fiel ein Fehler aus 3.0.0 auf (durchscheinendes Bild auf „Niedrig“).
+
+Stand: TypeScript ohne Fehler; 1190 von 1190 Unit-Tests in 65 Suites; Browser-Test 32 von 32 auf „Niedrig“ und 31 von
+31 mit Start auf „Hoch“; die Einzeldatei startet ohne Netz als 3.1.0. Geliefert: `spiel/rollberry-world-standalone_3.1.0.html`
+neben 3.0.0 und 2.24.0 und `abnahmeblaetter/ABNAHME_3.1.0.md`. Befunde, Messwerte, angehobene Grenzwerte und offene
+Punkte stehen im Prüfbericht.

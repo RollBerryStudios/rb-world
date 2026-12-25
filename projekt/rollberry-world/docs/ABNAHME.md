@@ -1,4 +1,4 @@
-# Abnahme – RollBerry World 3.0.0
+# Abnahme – RollBerry World 3.1.0
 
 Stand: 25. Dezember 2026. Dieses Blatt fasst zusammen, was geliefert ist, was geprüft wurde, was offen bleibt und
 wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Version: `CHANGELOG.md`,
@@ -8,12 +8,16 @@ wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Ve
 
 | Teil | Inhalt |
 |---|---|
-| `spiel/rollberry-world-standalone_3.0.0.html` | das ganze Spiel in einer Datei, startet per Doppelklick ohne Netz; die Fassung 2.24.0 liegt unverändert daneben |
+| `spiel/rollberry-world-standalone_3.1.0.html` | das ganze Spiel in einer Datei, startet per Doppelklick ohne Netz; die Fassungen 3.0.0 und 2.24.0 liegen unverändert daneben |
 | `projekt/rollberry-world/` | Quelltext, Tests und Dokumentation; `npm run build` erzeugt `dist/` und dieselbe Einzeldatei |
 
 ## Was seit der Ausgangsfassung (2.1.0) dazugekommen ist
 
-- **Neue Gestalt (neu in 3.0):** Köpfe modelliert statt zusammengesetzt; Haare und Bärte aus Strähnen; runde
+- **Monster und Gebäude (neu in 3.1):** Wölfe, Ratten, Goblins, Skelette und Spinnen neu geformt; Gebäude mit
+  Fensterlaibungen, behauenen Balken, gemauertem Stein, einzeln gedeckten Dächern, Blumen und Efeu; Tempel und
+  Wachturm neu gefasst. **Behoben:** Auf „Niedrig“ schien seit 3.0 die Startanzeige durch das Gelände. Inhalt,
+  Aufträge und Bedienung sind unverändert. Vergleich: `docs/bilder/monster_310.jpg`, `docs/bilder/gebaeude_310.jpg`.
+- **Neue Gestalt (3.0):** Köpfe modelliert statt zusammengesetzt; Haare und Bärte aus Strähnen; runde
   Schultern, Faltenwurf, Borten, Umhang ohne durchstechende Ärmel; Pferde, Schafe, Hühner und Fuchs neu geformt;
   Bäume, Büsche und Hecken mit Laub; Gebirge, Wolken und Himmel neu; Felsen und Runensteine rund verwittert;
   Gesichter in der Völkerwahl. **Behoben:** Das Bild war in jedem Gespräch rund 1,8-fach in die Breite gezogen.
@@ -58,19 +62,19 @@ wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Ve
 | Prüfung | Ergebnis |
 |---|---|
 | TypeScript strict | ohne Fehler |
-| Unit-Tests (`npm test`) | 1178 von 1178 in 64 Suites, davon 16 neu |
+| Unit-Tests (`npm test`) | 1190 von 1190 in 65 Suites, davon 12 neu |
 | Browser-Test (`npm run e2e`, Stufe „Niedrig“, Mensch und Ork) | 32 von 32, ohne Konsolenfehler, ohne Netzwerkzugriff |
 | Browser-Test mit Start auf „Hoch“ (Mensch) | 31 von 31 |
-| Einzeldatei per `file://`, ohne Netz | startet als Version 3.0.0, ohne Konsolenfehler, ohne Netzwerkzugriff |
-| Bildzeit gegen 2.24.0 (Software-Rendering) | höher: „Hoch“ +19 … +118 %, „Mittel“ +13 … +52 %, „Niedrig“ +4 … +42 %; Start 2 bis 3 s länger (Tabelle im Prüfbericht) |
+| Einzeldatei per `file://`, ohne Netz | startet als Version 3.1.0, ohne Konsolenfehler, ohne Netzwerkzugriff |
+| Bildzeit gegen 3.0.0 (Software-Rendering) | im Dorf höher: „Hoch“ +8 … +15 %, „Mittel“ +9 … +16 %, „Niedrig“ +3 … +17 %; Wald und Taverne gleich; Start 0,1 bis 0,7 s länger (Tabelle im Prüfbericht) |
 | Inhalte (Stand 2.24, seither unverändert) | jeder neue Auftrag im Browser von Anfang bis Ende gespielt, bei zwei Enden beide |
 
 Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen unter `docs/bilder/`.
 
 ## In zehn Minuten selbst prüfen
 
-1. `spiel/rollberry-world-standalone_3.0.0.html` doppelklicken – Hauptmenü erscheint, unten rechts steht 3.0.0. Zum
-   Vergleich die Datei 2.24.0 daneben öffnen.
+1. `spiel/rollberry-world-standalone_3.1.0.html` doppelklicken – Hauptmenü erscheint, unten rechts steht 3.1.0. Zum
+   Vergleich die Datei 3.0.0 daneben öffnen und dieselbe Stelle am Markt ansehen.
 2. Neues Spiel, Held erschaffen (die Völkerkarten zeigen Gesichter; Kopf heranzoomen, Frisuren und Bärte
    durchschalten), starten. Unterwegs auf Laub, Berge, Pferde an der Koppel und Schafe bei Lindenbruch achten. Oben links das Porträt, oben rechts die runde Übersichtskarte. Wenige
    Schritte voraus steht Allanon auf der Straße. Schon vor dem Gespräch steht sein Name in der Aufforderung („Mit
@@ -93,14 +97,14 @@ Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen 
    Feuer, vollzählig von etwa 19:30 bis 21:30 Uhr; tagsüber trifft man Tibba und Pelaios am Markt, Thorwall im Tempel oder in der Schmiede,
    Allanon mittags unter der Linde von Lindenbruch. Thorwall vergibt den Auftrag „Sieben am Feuer“.
 8. Einstellungen → Grafik → **Leistungstest** auf dem eigenen Rechner laufen lassen (siehe „Offen“). Seit 3.0 ist das
-   der wichtigste offene Punkt, am besten im Wald an der Alten Warte.
+   der wichtigste offene Punkt, am besten am Markt und im Wald an der Alten Warte.
 9. Falls vorhanden: Controller anschließen, einen Knopf drücken, mit dem linken Stick laufen.
 
 ## Offen – braucht deinen Rechner oder andere Browser
 
 | Punkt | Warum hier nicht möglich |
 |---|---|
-| Leistung auf echter Grafikkarte (Ziel: 60 Bilder/s auf „Hoch“) | in der Prüfumgebung gibt es nur Software-Rendering; 3.0 ist aufwendiger als 2.24 |
+| Leistung auf echter Grafikkarte (Ziel: 60 Bilder/s auf „Hoch“) | in der Prüfumgebung gibt es nur Software-Rendering; 3.0 und 3.1 sind aufwendiger als 2.24 |
 | Echter Controller | geprüft nur mit vorgetäuschtem Gamepad |
 | Firefox und Safari | in der Prüfumgebung ist nur Chromium vorhanden |
 | Klang nach Gehör | erzeugte Klänge lassen sich hier nicht anhören |
@@ -110,8 +114,7 @@ Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen 
 | Punkt | Stand |
 |---|---|
 | Hände, bewegte lange Haare und Umhänge | Kleidung und Haare sind seit 3.0 neu; Finger haben weiter feste Posen, Haare schwingen nicht |
-| Monster und Untote (Wölfe, Goblins, Spinnen, Skelette) | nicht neu modelliert; sie stammen aus der Fassung 2.x |
-| Gebäude und Innenräume | Bauweise unverändert, nur Felsen, Steine und einzelne Fehler überarbeitet |
+| Innenräume und Möbel | nicht neu modelliert; nur die Steintextur ist neu |
 | Hohenstein als zweites Gebiet | erzählerisch vorbereitet („Antwort aus dem Archiv“); das Spiel lädt bisher eine Region |
 | Bedienung aller Fenster nur mit Controller | Gespräche, Menüs, Inventar und Handel gehen; Heldenbogen, Tagebuch, Karte und Einstellungen brauchen die Maus |
 | Aufteilen von `src/game.ts` (rund 3 700 Zeilen) | reine Pflege, ohne Wirkung im Spiel |

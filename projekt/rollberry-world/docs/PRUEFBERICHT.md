@@ -23,6 +23,7 @@ Außenseiten aller Gebäude; Inhalt, Spielregeln, Lage, Türen, Hindernisse und 
 
 | Befund | Ursache | Behoben durch |
 |---|---|---|
+| Auf „Niedrig“ steht „RollBerry World wird geladen …“ blass im Gelände (seit 3.0.0) | Gelände und Laub legen im Alphawert den Anteil der Umgebungsverdeckung ab; ohne Nachbearbeitung landete er auf der Zeichenfläche, die Seite schien durch | undurchsichtige Zeichenfläche; Startanzeige wird nach dem Laden entfernt (im Bild geprüft) |
 | Große Zehe bei nackten Füßen (Goblins, Halblinge) außen statt innen | Zehenfolge nicht gespiegelt | geformter Fuß mit richtiger Folge (`foot_bare.ts`) |
 | Tür des Wachturms steckt in der Mauer | die Mauer läuft unten breiter zu, die Tür saß auf dem oberen Halbmesser | Rahmen vor der Böschung, Blatt in einer Nische |
 | Wappenrock des Hauptmanns schwebt | hing an der Hüfte statt am Kettenschoß | sitzt am Kettenschoß |
@@ -30,17 +31,19 @@ Außenseiten aller Gebäude; Inhalt, Spielregeln, Lage, Türen, Hindernisse und 
 | Himmel scheint durch die Ziegelreihen (unterwegs) | Vorderkanten zeigten nach der Lichtrichtung statt nach außen und wurden nicht gezeichnet | Außenrichtung wird eigens angegeben; Test, der mit dem alten Fehler nachweislich fehlschlägt |
 | Bogenförmige Störmuster auf fernen Ziegeldächern (unterwegs) | dunkle Reihenkanten, schmaler als ein Bildpunkt | Kanten aufgehellt, dunkle Fuge nur aus der Nähe |
 | Weiße Striche in den Fensterläden | helle Wand hinter den Brettfugen | dunkle Lage hinter den Brettern |
+| Start zwischenzeitlich 1,2 bis 2 s länger als 3.0.0 | die Gebäude haben gut dreimal so viele Dreiecke (232 000 → 782 000) | Eckpunkte je Bauteil statt in einem Stück zusammengelegt, Felder wiederverwendet; Aufbau der Gebäude 2,0 → 1,2 s bei gleicher Geometrie (Prüfsumme verglichen) |
+| „Niedrig“ im Dorf zwischenzeitlich 21 bis 30 % teurer als 3.0.0 | die Nahform begann schon bei 45 m | sie beginnt auf „Niedrig“ bei 32 m und auf „Mittel“ bei 52 m; dazwischen einfache Rahmen, Läden und Geländer |
 
 **Prüfungen**
 
 | Prüfung | Ergebnis |
 |---|---|
 | TypeScript strict | ohne Fehler |
-| Unit-Tests | 1188 von 1188 in 65 Suites, davon 10 neu (`tests/look_b1.test.ts`: Wandöffnungen, Dächer ohne Löcher, Balken und Steine, Wechsel von Nah- und Fernform) |
-| Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | @@E2EL@@ |
-| Browser-Test mit Start auf „Hoch“, Mensch | @@E2EH@@ |
+| Unit-Tests | 1190 von 1190 in 65 Suites, davon 12 neu (`tests/look_b1.test.ts`: Wandöffnungen, Dächer ohne Löcher, Balken und Steine, Wechsel von Nah- und Fernform, Zusammenlegen der Eckpunkte) |
+| Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32, ohne Konsolenfehler, ohne Netzwerkzugriff |
+| Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31, ohne Konsolenfehler, ohne Netzwerkzugriff |
 | Einzeldatei per `file://` auf allen drei Stufen | startet als 3.1.0, keine Konsolenfehler, keine Netzwerkanfrage |
-| Sichtprüfung auf „Hoch“ | alle Kreaturen in mehreren Haltungen; 16 Gebäude auf der Prüfseite; im Spiel Markt, Taverne, Gasse, Tempel, Turm, Ruine, Zollhaus, Fernsicht, Regenabend sowie Taverne, Tempel, Schmiede, Gruft und Stollen von innen |
+| Sichtprüfung auf „Hoch“ | alle Kreaturen in mehreren Haltungen und die Gebäude auf den Prüfseiten; im Spiel Markt, Taverne, Gasse, Tempel, Turm, Ruine, Zollhaus, Fernsicht, Regenabend sowie Taverne, Tempel, Schmiede, Gruft und Stollen von innen; auf „Niedrig“ und „Mittel“ das Dorf aus der Ferne |
 
 Die Unit-Tests liefen in vier Teilen gleichzeitig. Bei einem früheren Lauf dieser Art überschritten drei rechenintensive
 Tests ihre Zeitgrenze von fünf Sekunden, weil zu viele zugleich liefen; mit begrenzter Zahl bestehen sie. Kein Test wurde
@@ -60,7 +63,14 @@ laufen weiter. Die Fernform bleibt bei 2 000.
 **Messung** (beide Einzeldateien abwechselnd auf demselben Rechner, 960×540, Software-Rendering, Median aus 16 Bildern,
 nach jedem Bild auf das Ende der Grafikarbeit gewartet)
 
-@@MESS@@
+| Szene | Hoch | Mittel | Niedrig | Aufrufe (Hoch) | Dreiecke (Hoch) |
+|---|---|---|---|---|---|
+| Markt, Mittag | 423 → 488 ms (+15 %) | 306 → 350 ms (+14 %) | 140 → 144 ms (+3 %) | 196 → 196 | 820 k → 1072 k |
+| vor dem Laden | 385 → 437 ms (+14 %) | 276 → 319 ms (+16 %) | 122 → 142 ms (+16 %) | 160 → 160 | 607 k → 813 k |
+| Tempelwiese | 394 → 426 ms (+8 %) | 257 → 281 ms (+9 %) | 104 → 122 ms (+17 %) | 145 → 145 | 633 k → 700 k |
+| Alte Warte im Wald | 600 → 594 ms (−1 %) | 333 → 329 ms (−1 %) | 117 → 118 ms (+1 %) | 157 → 157 | 668 k → 668 k |
+| Taverne, abends | 268 → 274 ms (+2 %) | 221 → 224 ms (+1 %) | 113 → 112 ms (−1 %) | 82 → 82 | 252 k → 251 k |
+| Start bis Hauptmenü | 6,7 → 6,9 s | 6,5 → 6,6 s | 6,5 → 7,2 s | | |
 
 Die Zahlen taugen nur zum Vergleich der beiden Fassungen, nicht als Bildrate auf echter Hardware.
 

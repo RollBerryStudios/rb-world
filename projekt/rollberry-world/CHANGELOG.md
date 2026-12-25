@@ -14,7 +14,7 @@ unverändert, ebenso Lage, Türen, Hindernisse und Lichter der Gebäude.
 - **Wolf, Schreckenswolf, Worg und Ratte** haben einen durchgehenden Körper mit Fell statt aneinandergesetzter Teile
   und neue Köpfe mit Schnauze, Lefzen und Ohrmuscheln.
 - **Goblins** haben modellierte Köpfe mit Lidern, Zähnen und großen Ohren, Krallenhände und -füße; Gugel, Fell und
-  Schulterstück sitzen am Körper, der Anführer trägt eine geschmiedete Krone.
+  Schulterstück sitzen am Körper, der Anführer trägt eine Krone.
 - **Skelette** haben einen geformten Schädel mit Kiefer, eine echte Wirbelsäule, Becken, Röhrenknochen und geneigte
   Rippen mit Knorpel. Dazu Spangenhelm und Kettenfetzen; Hauptmann Varn trägt Wappenrock, Schienen und Rosshaarkamm.
 - **Spinnen** haben ein Kopfbruststück mit Hüftgliedern, einen gezeichneten, behaarten Hinterleib, gegliederte Beine
@@ -36,6 +36,8 @@ unverändert, ebenso Lage, Türen, Hindernisse und Lichter der Gebäude.
 
 **Ebenfalls behoben**
 
+- **Auf „Niedrig“ schien seit 3.0.0 die Seite durch das Bild:** Mitten im Gelände stand blass „RollBerry World wird
+  geladen …“. Die Zeichenfläche ist jetzt undurchsichtig, die Startanzeige verschwindet nach dem Laden.
 - Bei nackten Füßen (Goblins, Halblinge) saß die große Zehe auf der Außenseite.
 - Die Tür des Wachturms steckte in der Böschung der Mauer; jetzt sitzt sie davor.
 - Der Wappenrock des Hauptmanns hing frei in der Luft.
@@ -43,7 +45,17 @@ unverändert, ebenso Lage, Türen, Hindernisse und Lichter der Gebäude.
 
 **Kosten** (Software-Rendering, dieselben Szenen, 3.0.0 gegen 3.1.0; Einzelheiten im Prüfbericht)
 
-@@KOSTEN@@
+| | Hoch | Mittel | Niedrig |
+|---|---|---|---|
+| Markt, Mittag | 423 → 488 ms | 306 → 350 ms | 140 → 144 ms |
+| vor dem Laden | 385 → 437 ms | 276 → 319 ms | 122 → 142 ms |
+| Tempelwiese | 394 → 426 ms | 257 → 281 ms | 104 → 122 ms |
+| Alte Warte im Wald | 600 → 594 ms | 333 → 329 ms | 117 → 118 ms |
+| Taverne, abends | 268 → 274 ms | 221 → 224 ms | 113 → 112 ms |
+| Programmstart bis Hauptmenü | 6,7 → 6,9 s | 6,5 → 6,6 s | 6,5 → 7,2 s |
+
+Im Dorf kostet ein Bild also 3 bis 17 % mehr, im Wald und in der Taverne gleich viel; Unterschiede von 1 bis 2 % liegen im
+Messrauschen. Zeichenaufrufe je Bild bleiben gleich. Auf echter Hardware ist 3.1.0 nicht gemessen.
 
 ## 3.0.0 – 25. Dezember 2026: Neue Gestalt
 

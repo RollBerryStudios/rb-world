@@ -1,6 +1,10 @@
 # Fahrplan – Aufwertung von RollBerry World zum Zielbild
 
-Stand: Version 3.0.0, 25. Dezember 2026 (siehe `docs/ABNAHME.md`).
+Stand: Version 3.1.0, 25. Dezember 2026 (siehe `docs/ABNAHME.md`).
+
+**Ziel dieser Runde (3.1):** Monster und Gebäude auf den Stand der Figuren bringen. Erreicht: alle zwölf Kreaturen neu
+geformt, Gebäude außen mit Nah- und Fernform, Startzeit trotz dreifacher Dreieckszahl gehalten. Offen und als Nächstes
+sinnvoll: Leistung auf echter Hardware messen, danach Innenräume und Möbel, Hände und schwingende Haare.
 
 **Ziel dieser Runde (3.0):** die Modelle auf das Niveau von Inhalt und Oberfläche heben. Erreicht: Köpfe, Haare,
 Bärte, Kleidung und Tiere neu modelliert, Laub statt Ballen, Gebirge, Himmel und Felsen neu, das in die Breite
@@ -49,7 +53,7 @@ Bewohner, die sichtbar unterwegs sind, und ein Auftrag, der beides verbindet. Er
 drei Bewohner mit Tageslauf (einer zieht durchs ganze Tal), Auftrag „Wolle für den Winter“.
 
 **Ziel der laufenden Arbeit:** erst die offenen Aufgaben abarbeiten, dann den Inhalt erweitern. Offen sind noch
-(in dieser Reihenfolge): Messung auf echter Hardware, Monster und Hände, Klang, Firefox und Safari. Der Controller ist seit 2.16 erledigt (an echter Hardware noch zu prüfen). Inhaltlich als Nächstes: die Passherberge und Hohenstein als zweites Gebiet, sobald mehrere
+(in dieser Reihenfolge): Messung auf echter Hardware, Innenräume und Hände, Klang, Firefox und Safari. Der Controller ist seit 2.16 erledigt (an echter Hardware noch zu prüfen). Inhaltlich als Nächstes: die Passherberge und Hohenstein als zweites Gebiet, sobald mehrere
 Regionen geladen werden können.
 
 **Zielbild:** ein hochwertiges Produkt mit Tiefe, Immersion und Abwechslung, bei guter Leistung.
@@ -102,7 +106,7 @@ Regionen geladen werden können.
 |---|---|---|---|
 | 1 | **Messung auf der Zielhardware** mit dem eingebauten Leistungstest (Einstellungen → Grafik), „Hoch“ in 1080p und 1440p | Seit 3.0 dringender: Software-Rendering zeigt „Hoch“ +19 … +118 % gegen 2.24. Auch die Kosten von 2.2 sind nur unter Software-WebGL gemessen (+10 … +18 % je Bild). Vor weiteren Effekten auf „Hoch“ muss feststehen, wie viel Reserve bleibt. | ½ Tag, braucht den Rechner |
 | 1b | **Ältere Gespräche inhaltlich gegenlesen**: wer weiß was, und ab wann | Die Regeln R1–R15 prüfen Form, Voraussetzungen und Ortsbezug. Dass eine Figur nur weiß, was sie wissen kann, prüft außerhalb der ersten Gespräche noch nichts; die älteren Gespräche sind nicht Satz für Satz neu gelesen. | 1–2 Tage |
-| 2 | **Figuren und Monster**: Hände mit freien Fingern, schwingende Haare und Umhänge; Wölfe, Goblins, Spinnen und Skelette nach dem Maßstab der neuen Tiere (`engine/animals`) | Kleidung, Köpfe und Haare sind seit 3.0 erledigt; daneben fallen jetzt die Monster ab. | 5–8 Tage |
+| 2 | **Innenräume und Figuren**: Möbel und Wände innen nach dem Maßstab der neuen Fassaden; Hände mit freien Fingern, schwingende Haare und Umhänge | Figuren (3.0), Monster und Gebäude außen (3.1) sind erledigt; daneben fallen jetzt Möbel und Hände ab. | 5–8 Tage |
 | 2b | **Oberfläche, Schritt 4**: Porträts der Gesprächspartner im Tagebuch und im Verlauf, Vorschau der Figur in den Spielständen, Ladebild; Gegenstände neu zeichnen | Karte, HUD und Heldenvorschau sind seit 2.5/2.6 aufgewertet, die Gegenstandsbilder haben seit 2.15 Tintenrand und Schatten – die Zeichnungen selbst sind unverändert. | 3–5 Tage |
 | 3 | **Klang**: Raumhall je Innenraum, Schritte je Untergrund, Musik mit Motiven je Ort und für die Hauptgeschichte | Zweitgrößter Hebel für Immersion. Braucht ein Ohr – Änderungen an der Synthese sind ohne Anhören nicht zu beurteilen. | 3–5 Tage |
 | 4 | **Alle Fenster mit dem Controller**: Heldenbogen, Tagebuch, Karte und Einstellungen | Der Controller steuert seit 2.16/2.17 Spiel, Gespräche, Menüs, Inventar und Handel; diese vier Fenster brauchen noch die Maus. Geprüft ist bisher nur mit vorgetäuschtem Gamepad. | 1–2 Tage |

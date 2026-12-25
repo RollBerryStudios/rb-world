@@ -1,0 +1,34 @@
+[  17s] ✔ Laden & Hauptmenü ohne Fehler
+[  54s] ✔ Charaktererstellung & Start: Mensch
+[  73s] ✔ Generator: rassenspezifische Option (Tiefling-Hörner) wird übernommen
+[  83s] ✔ Neues Spiel (Mensch) für den Hauptdurchlauf
+[  91s] ✔ Bewegung, Laufen und Kollision mit Gebäude
+[  93s] ✔ Springen
+[  96s] ✔ Fluss nur über die Brücke passierbar; Brückendeck begehbar
+[ 101s] ✔ Tür öffnen: Taverne betreten und verlassen
+[ 103s] ✔ Schild lesen & Kontexthinweis
+[ 107s] ✔ Dialog per Tastatur und Questbeginn (Met für den Goldenen Krug)
+[ 110s] ✔ Handel: Kauf, Verkauf und Fehlerfälle
+[ 115s] ✔ Dienstleistung Übernachten (Zeit, Gold, Erholung)
+[ 135s] ✔ Quest 1 vollständig: Ida → Thorgrim → Ida → Berthold
+[ 149s] ✔ Quest 2 vollständig: Mondkraut sammeln (echte Interaktion) und abgeben
+[ 175s] ✔ Quest 3 vollständig: Ruine, Inschrift, Runenrätsel, Gruft, Entscheidung, Bericht
+[ 183s] ✔ Quest 4 vollständig: Brief für die Brückenwache
+[ 186s] ✔ Heilung beim Tempel (nach Segen kostenlos)
+[ 190s] ✔ Inventar: Panel, Benutzen, Ausrüsten, Ablegen und Aufheben
+[ 193s] ✔ Dialog: Talent-Optionen mit Etikett, fehlendes Talent gesperrt mit Grund
+[ 195s] ✔ Schleichen (X) und Fähigkeitenleiste
+[ 208s] ✔ Quest Wölfe: bemerkt werden, Rudel am Bau mit Kampfschrei vertreiben, Bericht
+[ 211s] ✔ Stufenaufstieg über das Fenster (Taste L)
+[ 219s] ✔ Silberstollen: Tor mit Kraft aufbrechen, Felsbrocken, Unterhandlung mit Krummzahn
+[ 231s] ✔ Treppen, Stufen und Podeste in allen Bereichen begehbar (hinauf und hinunter)
+[ 236s] ✔ Treppe ins Obergeschoss: Hinaufgehen wechselt den Raum, Hinabgehen zurück (echte Steuerung)
+[ 238s] ✔ Panels Tagebuch, Karte, Charakter öffnen/schließen
+[ 238s] ✔ Speichern in Slot 1
+[ 265s] ✔ Seite neu laden und Slot 1 über das Menü laden: Zustand identisch
+[ 270s] ✔ Export/Import und beschädigter Spielstand
+[ 276s] ✔ Tag-Nacht: Nachts leuchten Fenster und Laternen
+[ 276s] ✔ Keine Konsolenfehler und kein Netzwerkzugriff nach außen
+
+31/31 Prüfungen bestanden.
+exit 0
