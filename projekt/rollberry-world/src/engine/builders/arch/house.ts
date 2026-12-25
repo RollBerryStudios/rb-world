@@ -8,6 +8,7 @@ import { ashlarBlock, hewn, houseTone, wallPanel, type Opening } from './near';
 import { hash01 } from '../texgen';
 import { buildRoof, type RoofInfo, type RoofKind } from './roofs';
 import type { RoofNear } from './roofs_near';
+import { ivy } from './plants';
 import {
   RECESS_PLANKS, RECESS_STONE, RECESS_TIMBER, SHUTTER_COLORS, TIMBER_COLORS, doorLeaf, doorway, gutter, layoutBays, prism, quoins, steps, timberFrame, windowAt, wedge, chimney, hangingSign,
   type Bay, type FC, type WinOpts,
@@ -101,6 +102,17 @@ export function sideFrame(side: Side, Wf: number, Df: number): { m: THREE.Matrix
     case 'left': return { m: P(-Wf / 2, 0, 0, -Math.PI / 2), L: Df };
   }
 }
+
+/** Efeu an ausgewählten Häusern: Seite, Fußpunkt (−1 … 1 über die Wandbreite), Breite der Krone */
+const IVY: Record<string, { side: Side; at: number; spread: number }> = {
+  herbalist: { side: 'front', at: -0.95, spread: 2.2 },
+  house_thorgrim: { side: 'front', at: 0.96, spread: 2 },
+  house_gerlinde: { side: 'right', at: 0.8, spread: 2.6 },
+  house_rosa: { side: 'left', at: -0.7, spread: 2.4 },
+  house_baecker: { side: 'front', at: 0.97, spread: 1.8 },
+  tollhouse: { side: 'front', at: -0.96, spread: 2 },
+  smithy: { side: 'left', at: 0.6, spread: 3 },
+};
 
 /** Grundton der Dachdeckung (Vertex-Farbe der Nahfassung) */
 const ROOF_TINT: Record<BuildingDef['roofColor'], string> = { red: '#a9705a', brown: '#86685a', moss: '#7c7358', slate: '#98a0aa', thatch: '#b3a386' };
@@ -435,6 +447,15 @@ function decorateFacade(s: BState, h: HouseSpec, i: number, side: Side, L: numbe
     f.acc.boxAt(s.lm.ashlar, 0, yt - 0.08, 0.03, L + 0.08, 0.16, 0.1, { color: h.stoneColor, s: 1.4, detail: 'detail', cast: false });
   } else plankTrim(s, L, yb, yt);
   for (const q of wins) windowAt(f, q.cx, q.y, q.w, q.h, q.o);
+  const iv = groundFl ? IVY[s.def.id] : undefined;
+  if (iv && iv.side === side) {
+    const x = iv.at * (L / 2 - 0.3);
+    ivy(s.acc, s.lm, {
+      x, y0: s.G - 0.1, y1: yt - 0.12, x0: -L / 2, x1: L / 2, spread: iv.spread, seed: hashString(s.def.id) % 991,
+      avoid: openings.map((o) => ({ x0: o.x0 - (h.shutters ? 0.42 : 0.14), x1: o.x1 + (h.shutters ? 0.42 : 0.14), y0: o.y0 - 0.12, y1: o.y1 + 0.12 })),
+      z: (y) => (y < s.F + 0.05 ? 0.12 : stone ? 0.06 : 0.09),
+    });
+  }
   if (doorBay) {
     doorway(f, dx, yb, h.door.w, h.door.h, {
       stone: h.door.stone ?? stone, stoneColor: h.stoneColor, arched: h.door.arched, staticLeaf: !h.door.animated, recess: 0.07, frameColor: h.door.frameColor,

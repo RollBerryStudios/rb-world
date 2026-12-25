@@ -83,7 +83,7 @@ function roofNear(acc: Acc, R: RoofSpec, near: RoofNear, info: RoofInfo): void {
     const X = R.W / 2 + R.ovG, Zlo = Zw + R.ovE, Zhi = -Zw;
     const yb = (z: number) => R.y0 - (z + Zw) * tp;
     if (thatch) {
-      thatchHull(acc, r, { X, Z: (Zlo - Zhi) / 2, t: tv, cp, axis: () => 'z', ridge: null, top: (_x, z) => yb(z) + tv, soft: (_x, z) => yb(z + (Zlo + Zhi) / 2) + tv, leanBack: true });
+      thatchHull(acc, r, { X, Z: (Zlo - Zhi) / 2, t: tv, cp, axis: () => 'z', ridge: null, inner: { x: 0, z: 0 }, top: (_x, z) => yb(z) + tv, soft: (_x, z) => yb(z + (Zlo + Zhi) / 2) + tv, leanBack: true });
       return;
     }
     tileSlope(acc, { o: [0, yb(Zlo) + tv, Zlo], u: [1, 0, 0], v: [0, sp, -cp], n: [0, cp, sp], len: (Zlo - Zhi) / cp, left: () => -X, right: () => X, eave: true }, r);
@@ -110,10 +110,9 @@ function roofNear(acc: Acc, R: RoofSpec, near: RoofNear, info: RoofInfo): void {
       return y;
     };
     thatchHull(acc, r, {
-      X, Z, t: tv, cp, top: (x, z) => info.top(x, z), soft, ridge: r.ridge === false ? null : xr,
+      X, Z, t: tv, cp, inner: { x: W / 2, z: Zw }, top: (x, z) => info.top(x, z), soft, ridge: r.ridge === false ? null : xr,
       axis: (x, z) => (R.kind !== 'gable' && (hip ? ye + tv : yK) + (X - Math.abs(x)) * tp < yR - Math.abs(z) * tp ? 'x' : 'z'),
     });
-    for (const sz of [1, -1]) soffit(acc, r, [-X + 0.3, R.y0 + 0.02, sz * (Zw - 0.1)], [X - 0.3, R.y0 + 0.02, sz * (Zw - 0.1)], [X - 0.3, ye + 0.02, sz * (Z - 0.3)], [-X + 0.3, ye + 0.02, sz * (Z - 0.3)]);
     return;
   }
   const S = hip ? 0 : r.sag ?? 0;

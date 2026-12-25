@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../../core/math';
 import { Acc, P, SKIP_NY, SKIP_NZ, SKIP_PY, UNIT_BOX, cylGeo, icoGeo, mix, pick, shade, type PO, type V3 } from './mesh';
 import type { LocalMats } from './mats';
-import { ashlarBlock, hewn } from './near';
+import { ashlarBlock, hewn, sstep, stoneBox } from './near';
+import { boxPlants } from './plants';
 import { hash01 } from '../texgen';
 import type { SinkDetail } from '../staticlod';
 
@@ -231,15 +232,7 @@ function flowerBoxParts(f: FC, cx: number, y: number, w: number): void {
   const { acc, lm, rnd } = f;
   // Konsolen
   for (const s of [-1, 1]) acc.boxAt(lm.wood, cx + s * (w / 2 - 0.12), y - 0.26, 0.12, 0.06, 0.14, 0.18, { color: '#4a3220' });
-  const n = Math.max(3, Math.round(w / 0.13));
-  const c1 = pick(rnd, FLOWER_COLORS), c2 = pick(rnd, FLOWER_COLORS);
-  for (let i = 0; i < n; i++) {
-    const x = cx - w / 2 + 0.07 + (i / (n - 1)) * (w - 0.14);
-    const leaf = mix('#3e6a2e', '#5a8a3a', rnd());
-    acc.geo(lm.plain, icoGeo(0.085), P(x, y + 0.04, 0.17 + (rnd() - 0.5) * 0.06, rnd() * 3), { color: leaf });
-    acc.geo(lm.plain, icoGeo(0.06), P(x + (rnd() - 0.5) * 0.06, y + 0.11 + rnd() * 0.05, 0.16 + (rnd() - 0.5) * 0.08, rnd() * 3), { color: rnd() < 0.5 ? c1 : c2 });
-    if (i % 2 === 0) acc.geo(lm.plain, icoGeo(0.07), P(x, y - 0.06, 0.3, rnd() * 3), { color: leaf });
-  }
+  boxPlants(acc, lm, cx, y, 0.16, w, [pick(rnd, FLOWER_COLORS), pick(rnd, FLOWER_COLORS)], rnd);
 }
 
 /** schmale Schießscharte / Lüftungsschlitz */
@@ -561,17 +554,26 @@ function signParts(f: FC, x: number, y: number, icon: string): void {
 export function chimney(acc: Acc, lm: LocalMats, x: number, z: number, y0: number, y1: number, size: number, color: string): number {
   // LOOK: Kopf vom Rauch geschwärzt (Verlauf nach oben dunkler)
   const ys = Math.max(y0 + 0.05, y1 - 0.75);
-  acc.boxY(lm.stone, x, y0, ys, z, size, size, { color, s: 1.6, skip: 8 | SKIP_PY });
-  acc.boxY(lm.stone, x, ys, y1, z, size, size, { color, s: 1.6, skip: SKIP_NY, grime: { y0: y1, y1: ys, f: 0.5 } });
-  acc.boxY(lm.ashlar, x, y1, y1 + 0.1, z, size + 0.16, size + 0.16, { color: '#9a948a', s: 1 });
+  acc.boxY(lm.stone, x, y0, ys, z, size, size, { color, s: 1.6, skip: 8 | SKIP_PY, detail: 'far' });
+  acc.boxY(lm.stone, x, ys, y1, z, size, size, { color, s: 1.6, skip: SKIP_NY, grime: { y0: y1, y1: ys, f: 0.5 }, detail: 'far' });
+  acc.boxY(lm.ashlar, x, y1, y1 + 0.1, z, size + 0.16, size + 0.16, { color: '#9a948a', s: 1, detail: 'far' });
+  // nah: gefaster Schaft, zweifach auskragender Kopf, Tonrohre
+  const tone = acc.tone;
+  acc.tone = (px, py, pz) => (tone ? tone(px, py, pz) : 1) * (1 - 0.45 * sstep(ys, y1 + 0.05, py));
+  stoneBox(acc, lm.stone, x, y0, y1 - 0.34, z, size, size, { color, s: 1.6, course: 0.26, c: 0.025 });
+  stoneBox(acc, lm.ashlar, x, y1 - 0.36, y1 - 0.2, z, size + 0.1, size + 0.1, { color: '#aaa294', s: 1, course: 0.5, bottom: true });
+  stoneBox(acc, lm.ashlar, x, y1 - 0.2, y1 + 0.02, z, size + 0.02, size + 0.02, { color: '#a49c8e', s: 1, course: 0.5 });
+  stoneBox(acc, lm.ashlar, x, y1 + 0.02, y1 + 0.13, z, size + 0.2, size + 0.2, { color: '#b0a89a', s: 1, course: 0.5, bottom: true, c: 0.035 });
+  acc.tone = tone;
   acc.lvl('detail', () => {
-    acc.boxY(lm.stone, x, y1 - 0.42, y1 - 0.3, z, size + 0.1, size + 0.1, { color: shade(color, 0.9), s: 1.6 });
-    acc.boxY(lm.dark, x, y1 + 0.1, y1 + 0.11, z, size - 0.16, size - 0.16, {});
-    // Abdeckhaube auf zwei Stützen
-    acc.boxY(lm.ashlar, x - size * 0.3, y1 + 0.1, y1 + 0.32, z, 0.1, size * 0.7, { color: '#8a847a', s: 1 });
-    acc.boxY(lm.ashlar, x + size * 0.3, y1 + 0.1, y1 + 0.32, z, 0.1, size * 0.7, { color: '#8a847a', s: 1 });
-    acc.boxY(lm.ashlar, x, y1 + 0.32, y1 + 0.4, z, size + 0.06, size * 0.8, { color: '#8a847a', s: 1 });
-  });
+    const k = size > 0.55 ? 2 : 1, r = k > 1 ? size * 0.2 : size * 0.26;
+    for (let i = 0; i < k; i++) {
+      const px = x + (k > 1 ? (i - 0.5) * size * 0.5 : 0);
+      acc.geo(lm.plain, cylGeo(r * 0.88, r, 0.3, 10, true), P(px, y1 + 0.27, z), { color: '#8a5a44' });
+      acc.geo(lm.plain, cylGeo(r * 1.08, r * 1.08, 0.05, 10), P(px, y1 + 0.38, z), { color: '#7c4f3c' });
+      acc.geo(lm.dark, cylGeo(r * 0.8, r * 0.8, 0.012, 10), P(px, y1 + 0.405, z), {});
+    }
+  }, false);
   return y1 + 0.4;
 }
 

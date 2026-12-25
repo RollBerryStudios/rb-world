@@ -38,21 +38,21 @@ export class Patch {
     else this.c.push(f[0], f[1], f[2]);
   }
 
-  tri(p: [V3, V3, V3], n: [V3, V3, V3], uv: [number, number][], f: (number | V3)[]): void {
-    // Umlaufsinn an die Normale anpassen
+  /** Dreieck; Umlaufsinn nach `out` (Außenrichtung), sonst nach der ersten Normalen – weicht die Lichtnormale stark von der Fläche ab, muss `out` angegeben werden */
+  tri(p: [V3, V3, V3], n: [V3, V3, V3], uv: [number, number][], f: (number | V3)[], out: V3 = n[0]): void {
     const [a, b, c] = p;
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-    const d = (uy * vz - uz * vy) * n[0][0] + (uz * vx - ux * vz) * n[0][1] + (ux * vy - uy * vx) * n[0][2];
+    const d = (uy * vz - uz * vy) * out[0] + (uz * vx - ux * vz) * out[1] + (ux * vy - uy * vx) * out[2];
     const o = d >= 0 ? [0, 1, 2] : [0, 2, 1];
     for (const i of o) this.v(p[i], n[i], uv[i][0], uv[i][1], f[i]);
   }
 
   /** Viereck a-b-c-d (umlaufend) */
-  quad(p: [V3, V3, V3, V3], n: V3 | [V3, V3, V3, V3], uv: [number, number][], f: number | (number | V3)[]): void {
+  quad(p: [V3, V3, V3, V3], n: V3 | [V3, V3, V3, V3], uv: [number, number][], f: number | (number | V3)[], out?: V3): void {
     const nn = (typeof n[0] === 'number' ? [n, n, n, n] : n) as [V3, V3, V3, V3];
     const ff = typeof f === 'number' ? [f, f, f, f] : f;
-    this.tri([p[0], p[1], p[2]], [nn[0], nn[1], nn[2]], [uv[0], uv[1], uv[2]], [ff[0], ff[1], ff[2]]);
-    this.tri([p[0], p[2], p[3]], [nn[0], nn[2], nn[3]], [uv[0], uv[2], uv[3]], [ff[0], ff[2], ff[3]]);
+    this.tri([p[0], p[1], p[2]], [nn[0], nn[1], nn[2]], [uv[0], uv[1], uv[2]], [ff[0], ff[1], ff[2]], out);
+    this.tri([p[0], p[2], p[3]], [nn[0], nn[2], nn[3]], [uv[0], uv[2], uv[3]], [ff[0], ff[2], ff[3]], out);
   }
 
   get tris(): number {
@@ -76,6 +76,13 @@ export interface Opening {
   arch?: { kind: 'round' | 'lancet'; rise: number };
   /** Laibung weglassen (z. B. Türnische mit eigener Auskleidung) */
   bare?: boolean;
+  /** Rundfenster: `y1` = Mitte, `arch` = Halbkreis darüber, darunter gespiegelt (`y0` = Unterkante) */
+  circle?: boolean;
+}
+
+/** Rundfenster um (cx, cy) */
+export function roundOpening(cx: number, cy: number, r: number, depth: number): Opening {
+  return { x0: cx - r, x1: cx + r, y0: cy - r, y1: cy, depth, arch: { kind: 'round', rise: r }, circle: true };
 }
 
 export interface PanelSpec {
@@ -86,6 +93,8 @@ export interface PanelSpec {
   /** obere Begrenzung (Giebel): Höhe je x, geradlinig zwischen den Knicken `breaks` */
   top?: (x: number) => number;
   breaks?: number[];
+  /** Knicke in der Höhe (z. B. Übergang vom geböschten Sockel zum Schaft) */
+  yBreaks?: number[];
   openings?: Opening[];
   /** Meter je Texturwiederholung */
   s: number;
@@ -152,7 +161,7 @@ export function wallPanel(acc: Acc, mat: THREE.Material, q: PanelSpec): void {
   const nor0 = q.nor ?? ((): V3 => [0, 0, 1]);
   const topOf = (o: Opening): number => o.y1 + (o.arch ? o.arch.rise : 0);
   const xs = cuts(q.x0, q.x1, [...(q.breaks ?? []), ...ops.flatMap((o) => [o.x0, o.x1])], step);
-  const ys = cuts(q.y0, q.y1, ops.flatMap((o) => [o.y0, topOf(o)]), step);
+  const ys = cuts(q.y0, q.y1, [...(q.yBreaks ?? []), ...ops.flatMap((o) => [o.y0, topOf(o)])], step);
   const pa = new Patch();
   const nAt = (x: number, y: number): V3 => {
     const n = nor0(x);
@@ -215,11 +224,17 @@ export function wallPanel(acc: Acc, mat: THREE.Material, q: PanelSpec): void {
         const [ax, ay] = arc[k], [bx, by] = arc[k + 1];
         const nm = nAt(ax, ay);
         pa.quad([map(ax, ay, 0), map(bx, by, 0), map(bx, yT, 0), map(ax, yT, 0)], nm, [uvOf(ax, ay), uvOf(bx, by), uvOf(bx, yT), uvOf(ax, yT)], [shadeAt(ax, ay), shadeAt(bx, by), shadeAt(bx, yT), shadeAt(ax, yT)]);
+        if (o.circle) {
+          const ya = 2 * o.y1 - ay, yb = 2 * o.y1 - by;
+          pa.quad([map(ax, o.y0, 0), map(bx, o.y0, 0), map(bx, yb, 0), map(ax, ya, 0)], nm, [uvOf(ax, o.y0), uvOf(bx, o.y0), uvOf(bx, yb), uvOf(ax, ya)], [shadeAt(ax, o.y0), shadeAt(bx, o.y0), shadeAt(bx, yb), shadeAt(ax, ya)]);
+        }
       }
     }
     if (o.bare) continue;
     // Umriss gegen den Uhrzeigersinn: links unten → rechts unten → rechts hoch → Bogen → links hinab
-    const ring: [number, number][] = [[o.x0, o.y0], [o.x1, o.y0], ...arc.slice().reverse()];
+    const ring: [number, number][] = o.circle
+      ? [...arc.slice(0, -1).map(([x, y]): [number, number] => [x, 2 * o.y1 - y]), ...arc.slice(1).reverse()]
+      : [[o.x0, o.y0], [o.x1, o.y0], ...arc.slice().reverse()];
     for (let k = 0; k < ring.length; k++) {
       const a = ring[k], b = ring[(k + 1) % ring.length];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -329,6 +344,88 @@ export function ashlarBlock(acc: Acc, mat: THREE.Material, x: number, y: number,
     pa.quad([back[k], back[j], rim[j], rim[k]], n, [[0, 0], [w / s, 0], [w / s, (z1 - z0) / s], [0, (z1 - z0) / s]], f * 0.78);
   }
   pa.flush(acc, mat, { color }, P(x, y, 0, 0, 0, o.rz ?? 0));
+}
+
+// ───────────────────────── Freie Körper: Werksteinpfeiler und Balken ─────────────────────────
+
+/** Steinkörper mit gefasten Kanten, in Lagen leicht verschieden getönt (Pfeiler, Gesimse, Eckverbände); steht frei im Raum */
+export function stoneBox(acc: Acc, mat: THREE.Material, x: number, y0: number, y1: number, z: number, w: number, d: number, o: { color: string; s?: number; c?: number; course?: number; bottom?: boolean; seed?: number }): void {
+  const s = o.s ?? 1.6, c = Math.min(o.c ?? 0.03, w * 0.2, d * 0.2, (y1 - y0) * 0.3);
+  const a = w / 2, b = d / 2;
+  const seed = o.seed ?? Math.round(Math.abs(x * 71 + z * 193 + y0 * 37)) + 3;
+  const n = Math.max(1, Math.round((y1 - y0) / (o.course ?? 0.42)));
+  // Umriss (Achteck) mit Normale je Kante; Fase fängt Licht
+  const ring = (e: number): [number, number][] => [[-a + c + e, b - e], [a - c - e, b - e], [a - e, b - c - e], [a - e, -b + c + e], [a - c - e, -b + e], [-a + c + e, -b + e], [-a + e, -b + c + e], [-a + e, b - c - e]];
+  const R0 = ring(0), R1 = ring(c);
+  const N: V3[] = [[0, 0, 1], [0.7, 0, 0.7], [1, 0, 0], [0.7, 0, -0.7], [0, 0, -1], [-0.7, 0, -0.7], [-1, 0, 0], [-0.7, 0, 0.7]];
+  const pa = new Patch();
+  const uvOf = (k: number, px: number, py: number, pz: number): [number, number] => (Math.abs(N[k][0]) > 0.8 ? [(pz + z) / s, py / s] : [(px + x) / s, py / s]);
+  for (let i = 0; i < n; i++) {
+    const ya = y0 + ((y1 - y0 - c) * i) / n, yb = y0 + ((y1 - y0 - c) * (i + 1)) / n;
+    const f = 0.93 + 0.14 * hash01(i, 5, seed);
+    for (let k = 0; k < 8; k++) {
+      const p = R0[k], q = R0[(k + 1) % 8];
+      const g = f * (k % 2 ? 1.1 : 1);
+      pa.quad([[p[0], ya, p[1]], [q[0], ya, q[1]], [q[0], yb, q[1]], [p[0], yb, p[1]]], N[k], [uvOf(k, p[0], ya, p[1]), uvOf(k, q[0], ya, q[1]), uvOf(k, q[0], yb, q[1]), uvOf(k, p[0], yb, p[1])], g);
+    }
+  }
+  for (let k = 0; k < 8; k++) {
+    const j = (k + 1) % 8;
+    const nn: V3 = [N[k][0] * 0.7, 0.7, N[k][2] * 0.7];
+    pa.quad([[R0[k][0], y1 - c, R0[k][1]], [R0[j][0], y1 - c, R0[j][1]], [R1[j][0], y1, R1[j][1]], [R1[k][0], y1, R1[k][1]]], nn, [uvOf(k, R0[k][0], y1 - c, R0[k][1]), uvOf(k, R0[j][0], y1 - c, R0[j][1]), uvOf(k, R1[j][0], y1, R1[j][1]), uvOf(k, R1[k][0], y1, R1[k][1])], 1.12);
+    pa.tri([[0, y1, 0], [R1[k][0], y1, R1[k][1]], [R1[j][0], y1, R1[j][1]]], [[0, 1, 0], [0, 1, 0], [0, 1, 0]], [[x / s, z / s], [(R1[k][0] + x) / s, (R1[k][1] + z) / s], [(R1[j][0] + x) / s, (R1[j][1] + z) / s]], [1, 1, 1]);
+    if (o.bottom) pa.tri([[0, y0, 0], [R0[k][0], y0, R0[k][1]], [R0[j][0], y0, R0[j][1]]], [[0, -1, 0], [0, -1, 0], [0, -1, 0]], [[x / s, z / s], [(R0[k][0] + x) / s, (R0[k][1] + z) / s], [(R0[j][0] + x) / s, (R0[j][1] + z) / s]], [0.6, 0.6, 0.6]);
+  }
+  pa.flush(acc, mat, { color: o.color }, P(x, 0, z));
+}
+
+/** freier Balken von a nach b (Breite w quer, Höhe h in Richtung `up`): gefast, leicht ungleich, Maserung längs */
+export function hewnBeam(acc: Acc, mat: THREE.Material, a: V3, b: V3, w: number, h: number, o: { color: string; up?: V3; c?: number; caps?: boolean; seed?: number; rough?: number }): void {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const len = d.length();
+  if (len < 0.02) return;
+  d.divideScalar(len);
+  const up = new THREE.Vector3(...(o.up ?? ([0, 1, 0] as V3)));
+  if (Math.abs(up.dot(d)) > 0.98) up.set(0, 0, 1);
+  const sd = new THREE.Vector3().crossVectors(d, up).normalize();
+  up.crossVectors(sd, d).normalize();
+  const c = Math.min(o.c ?? 0.022, w * 0.28, h * 0.28);
+  const seed = o.seed ?? Math.round(Math.abs(a[0] * 131 + a[1] * 977 + a[2] * 53 + b[0] * 311 + b[2] * 17) * 10);
+  const rough = o.rough ?? 1;
+  const n = Math.max(1, Math.round(len / 0.9));
+  const r = (k: number, i: number) => hash01(i, k, seed) - 0.5;
+  const u0 = hash01(3, 1, seed) * 4, v0 = hash01(7, 2, seed) * 4;
+  const S = Math.SQRT1_2;
+  const nl: [number, number][] = [[0, 1], [S, S], [1, 0], [S, -S], [0, -1], [-S, -S], [-1, 0], [-S, S]];
+  const N = nl.map(([p, q]): V3 => [sd.x * p + up.x * q, sd.y * p + up.y * q, sd.z * p + up.z * q]);
+  const st: { q: V3[]; v: number; f: number }[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, end = i === 0 || i === n;
+    const hw = (w / 2) * (1 + r(1, i) * 0.07 * rough), hh = (h / 2) * (1 + r(2, i) * 0.07 * rough);
+    const os = end ? 0 : r(3, i) * 0.014 * rough, ou = end ? 0 : r(4, i) * 0.014 * rough;
+    const ring: [number, number][] = [[-hw + c, hh], [hw - c, hh], [hw, hh - c], [hw, -hh + c], [hw - c, -hh], [-hw + c, -hh], [-hw, -hh + c], [-hw, hh - c]];
+    st.push({
+      q: ring.map(([p, q]): V3 => [a[0] + d.x * len * t + sd.x * (p + os) + up.x * (q + ou), a[1] + d.y * len * t + sd.y * (p + os) + up.y * (q + ou), a[2] + d.z * len * t + sd.z * (p + os) + up.z * (q + ou)]),
+      v: v0 + len * t, f: 1 + r(5, i) * 0.12,
+    });
+  }
+  const pa = new Patch();
+  const us = [0, w, w + c, w + h, w + h + c, 2 * w + h, 2 * w + h + c, 2 * w + 2 * h, 2 * w + 2 * h + c];
+  for (let i = 0; i < n; i++) {
+    const p = st[i], q = st[i + 1];
+    for (let k = 0; k < 8; k++) {
+      const j = (k + 1) % 8;
+      const g = (k % 2 ? 1.12 : 1) * (N[k][1] < -0.5 ? 0.7 : 1);
+      pa.quad([p.q[k], p.q[j], q.q[j], q.q[k]], N[k], [[u0 + us[k], p.v], [u0 + us[k + 1], p.v], [u0 + us[k + 1], q.v], [u0 + us[k], q.v]], [p.f * g, p.f * g, q.f * g, q.f * g]);
+    }
+  }
+  if (o.caps !== false) {
+    for (const [e, sg] of [[st[0], -1], [st[n], 1]] as const) {
+      const nn: V3 = [d.x * sg, d.y * sg, d.z * sg];
+      for (let k = 1; k + 1 < 8; k++) pa.tri([e.q[0], e.q[k], e.q[k + 1]], [nn, nn, nn], [[u0, 0], [u0 + 0.04 * k, 0.03], [u0 + 0.04 * (k + 1), 0.03]], [0.85, 0.85, 0.85]);
+    }
+  }
+  pa.flush(acc, mat, { color: o.color });
 }
 
 // ───────────────────────── Eingebackene Verschattung ─────────────────────────

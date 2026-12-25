@@ -27,6 +27,12 @@ export interface RoofNear {
 /** Reihen je Texturwiederholung und Anteil des sichtbaren Fußes – muss zu `roofTileTexture`/`slateTexture` passen */
 const COURSE = { tile: { rows: 8, tail: 0.42, lift: 0.03 }, slate: { rows: 10, tail: 0.32, lift: 0.016 } } as const;
 const TILE_COLS = 8;
+/**
+ * Helligkeit der Reihenstirn in der Stufe 'detail': nahe an der Fläche, sonst flimmern die nur wenige Millimeter hohen
+ * dunklen Kanten ab etwa 25 m als Bogenmuster. Den kräftigen Schatten trägt eine eigene Lage der Stufe 'fine'.
+ */
+const RISER = 0.86;
+const mul3 = (c: V3, f: number): V3 => [c[0] * f, c[1] * f, c[2] * f];
 
 /** ebene Dachfläche: Ursprung an der Traufe (Oberseite), u entlang der Traufe, v hangaufwärts */
 export interface Slope {
@@ -71,7 +77,10 @@ export function tileSlope(acc: Acc, sl: Slope, r: RoofNear): void {
   const C = COURSE[kind];
   const e = r.s / C.rows;
   const o = C.tail * e;
-  const pa = new Patch();
+  const pa = new Patch(), shadow = new Patch();
+  // Schattenkante knapp vor der Stirn (hangabwärts)
+  const down = (p: V3): V3 => [p[0] - sl.v[0] * 0.004, p[1] - sl.v[1] * 0.004, p[2] - sl.v[2] * 0.004];
+  const dh: V3 = [-sl.v[0], -sl.v[1], -sl.v[2]];
   const K = Math.ceil((sl.len + o) / e);
   const uv = (u: number, v: number): [number, number] => [u / r.s, v / r.s];
   for (let k = 0; k <= K; k++) {
@@ -95,8 +104,11 @@ export function tileSlope(acc: Acc, sl: Slope, r: RoofNear): void {
       pa.quad([at(sl, ua0, v0, ha), at(sl, ub0, v0, hb), at(sl, ub1, v1, 0.002), at(sl, ua1, v1, 0.002)], nn, [uv(ua0, v0), uv(ub0, v0), uv(ub1, v1), uv(ua1, v1)], [col(ua0, v0), col(ub0, v0), col(ub1, v1), col(ua1, v1)]);
       // Stirn der Reihe
       if (k > 0) {
-        const dn: V3 = [-sl.v[0], -sl.v[1], -sl.v[2]];
-        pa.quad([at(sl, ua0, v0, 0), at(sl, ub0, v0, 0), at(sl, ub0, v0, hb), at(sl, ua0, v0, ha)], dn, [uv(ua0, v0 + 0.01), uv(ub0, v0 + 0.01), uv(ub0, v0 + 0.02), uv(ua0, v0 + 0.02)], 0.5);
+        const q: [V3, V3, V3, V3] = [at(sl, ua0, v0, 0), at(sl, ub0, v0, 0), at(sl, ub0, v0, hb), at(sl, ua0, v0, ha)];
+        const w = col((ua0 + ub0) / 2, v0);
+        const uq: [number, number][] = [uv(ua0, v0 + e * 0.3), uv(ub0, v0 + e * 0.3), uv(ub0, v0 + e * 0.45), uv(ua0, v0 + e * 0.45)];
+        pa.quad(q, nn, uq, [mul3(w, RISER), mul3(w, RISER), mul3(w, RISER), mul3(w, RISER)], dh);
+        shadow.quad([down(q[0]), down(q[1]), down(q[2]), down(q[3])], nn, uq, 0.42, dh);
       }
     }
     // Treppung am Ortgang schließen
@@ -107,6 +119,7 @@ export function tileSlope(acc: Acc, sl: Slope, r: RoofNear): void {
   }
   if (sl.eave) eaveTiles(pa, sl, r, kind, e, o);
   pa.flush(acc, r.mat, { color: r.color });
+  shadow.flush(acc, r.mat, { color: r.color, detail: 'fine' });
 }
 
 /** Traufreihe aus einzeln ausgeformten Ziegeln; Umriss und UV folgen den gemalten Ziegeln der Textur */
@@ -220,6 +233,8 @@ export interface ThatchSpec {
   axis(x: number, z: number): 'x' | 'z';
   /** Firstlinie (halbe Länge) und Höhe darüber; null = keine Haube (Pultdach) */
   ridge: number | null;
+  /** halbe Ausdehnung des Hauses: außerhalb davon ist die Unterseite sichtbar */
+  inner: { x: number; z: number };
   /** hohe Kante bei −Z (Pultdach): dort ohne Rundung an die Wand */
   leanBack?: boolean;
 }
@@ -252,6 +267,14 @@ export function thatchHull(acc: Acc, r: RoofNear, q: ThatchSpec): void {
     const pt = (x: number, z: number): V3 => [x, H(x, z), z];
     pa.quad([pt(xa, za), pt(xb, za), pt(xb, zb), pt(xa, zb)], [nrm(xa, za), nrm(xb, za), nrm(xb, zb), nrm(xa, zb)], [uvAt(xa, za, ax), uvAt(xb, za, ax), uvAt(xb, zb, ax), uvAt(xa, zb, ax)], [col(xa, za), col(xb, za), col(xb, zb), col(xa, zb)]);
   }
+  // Unterseite des Überstands (über dem Haus verdeckt sie die Wand)
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const xa = gx(i), xb = gx(i + 1), za = gz(j), zb = gz(j + 1);
+    if (Math.max(-xa, xb) < q.inner.x - 0.35 && Math.max(-za, zb) < q.inner.z - 0.35) continue;
+    const pt = (x: number, z: number): V3 => [x, H(x, z) - q.t - 0.05, z];
+    const dn = (x: number, z: number): V3 => { const n = nrm(x, z); return [-n[0], -n[1], -n[2]]; };
+    pa.quad([pt(xa, za), pt(xb, za), pt(xb, zb), pt(xa, zb)], [dn(xa, za), dn(xb, za), dn(xb, zb), dn(xa, zb)], [[xa / r.s, za / r.s], [xb / r.s, za / r.s], [xb / r.s, zb / r.s], [xa / r.s, zb / r.s]], 0.42);
+  }
   // Rand: gerundete Schnittkante ringsum
   type E = { x: number; z: number; ox: number; oz: number; s: number };
   const loop: E[] = [];
@@ -268,7 +291,7 @@ export function thatchHull(acc: Acc, r: RoofNear, q: ThatchSpec): void {
   for (let j = 1; j <= nz; j++) push(-Xi, gz(j), j === nz ? -D : -1, j === nz ? D : 0);
   // Profil: nach außen, nach unten, Farbe, Neigung der Normalen (1 = waagerecht nach außen, −1 = nach unten)
   const T = q.t;
-  const prof = [[0, 0, 1, 0.1], [0.1, 0.02, 1, 0.5], [0.155, 0.07, 0.98, 0.9], [0.16, T * 0.42, 0.86, 1], [0.12, T * 0.8, 0.7, 0.7], [0.03, T, 0.52, -0.3], [-0.45, T + 0.01, 0.4, -1]] as const;
+  const prof = [[0, 0, 1, 0.1], [0.1, 0.02, 1, 0.5], [0.155, 0.07, 0.98, 0.9], [0.16, T * 0.42, 0.86, 1], [0.12, T * 0.8, 0.7, 0.7], [0.03, T, 0.52, -0.3], [0, T + 0.05, 0.42, -1]] as const;
   for (let k = 0; k + 1 < loop.length; k++) {
     const A = loop[k], B = loop[k + 1];
     if (q.leanBack && A.oz < -0.9 && B.oz < -0.9) continue;
@@ -291,7 +314,7 @@ export function thatchHull(acc: Acc, r: RoofNear, q: ThatchSpec): void {
       const f0 = prof[m][2], f1 = prof[m + 1][2];
       const mul = (c: V3, f: number): V3 => [c[0] * f, c[1] * f, c[2] * f];
       const v0 = prof[m][1] / r.s, v1 = prof[m + 1][1] / r.s;
-      pa.quad([point(A, m), point(B, m), point(B, m + 1), point(A, m + 1)], [nor(A, m), nor(B, m), nor(B, m + 1), nor(A, m + 1)], [[A.s / r.s, -v0], [B.s / r.s, -v0], [B.s / r.s, -v1], [A.s / r.s, -v1]], [mul(c0, f0), mul(c1, f0), mul(c1, f1), mul(c0, f1)]);
+      pa.quad([point(A, m), point(B, m), point(B, m + 1), point(A, m + 1)], [nor(A, m), nor(B, m), nor(B, m + 1), nor(A, m + 1)], [[A.s / r.s, -v0], [B.s / r.s, -v0], [B.s / r.s, -v1], [A.s / r.s, -v1]], [mul(c0, f0), mul(c1, f0), mul(c1, f1), mul(c0, f1)], [(A.ox + B.ox) / 2, m === 0 ? 1 : -0.15, (A.oz + B.oz) / 2]);
     }
   }
   pa.flush(acc, r.mat, { color: r.color });
@@ -378,7 +401,7 @@ export function coneTiles(acc: Acc, r: RoofNear, Re: number, ye: number, yA: num
       const uv = (th: number, v: number): [number, number] => [(th * uRef) / r.s, v / r.s];
       pa.quad([q(t0, r0, v0, h0), q(t1, r0, v0, h1), q(t1, r1, v1, 0.002), q(t0, r1, v1, 0.002)], [nn(t0), nn(t1), nn(t1), nn(t0)], [uv(t0, v0), uv(t1, v0), uv(t1, v1), uv(t0, v1)], [c, c, c, c]);
       const tm = (t0 + t1) / 2;
-      pa.quad([q(t0, r0, v0, k ? 0 : -0.06), q(t1, r0, v0, k ? 0 : -0.06), q(t1, r0, v0, h1), q(t0, r0, v0, h0)], [Math.sin(tm) * cp, -sp, Math.cos(tm) * cp], [uv(t0, v0 + 0.01), uv(t1, v0 + 0.01), uv(t1, v0 + 0.02), uv(t0, v0 + 0.02)], 0.5);
+      pa.quad([q(t0, r0, v0, k ? 0 : -0.06), q(t1, r0, v0, k ? 0 : -0.06), q(t1, r0, v0, h1), q(t0, r0, v0, h0)], k ? nn(tm) : [Math.sin(tm) * cp, -sp, Math.cos(tm) * cp], [uv(t0, v0 + e * 0.3), uv(t1, v0 + e * 0.3), uv(t1, v0 + e * 0.45), uv(t0, v0 + e * 0.45)], k ? [mul3(c, RISER), mul3(c, RISER), mul3(c, RISER), mul3(c, RISER)] : 0.5, [Math.sin(tm) * cp, -sp, Math.cos(tm) * cp]);
     }
   }
   pa.flush(acc, r.mat, { color: r.color });
