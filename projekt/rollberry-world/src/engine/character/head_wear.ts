@@ -296,7 +296,7 @@ export function buildHeadwear(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hw: 
           const droop = 0.006 * k * Math.exp(-Math.pow((ph - 1.5) / 0.35, 2)) * back;
           // Saum: letzte Zeile schlägt nach innen um (kein offener Rand)
           const hem = i === rows ? -over * 0.8 : 0.0014 * k * smoothstep(0.9, 1, t);
-          hs.surf(th, ph + (i === rows ? -0.02 : 0), over * lerp(0.78, 1, smoothstep(0.0, 0.5, ph)) + folds + droop + hem, out);
+          hs.surf(th, ph + (i === rows ? -0.02 : 0), over * lerp(1.12, 1, smoothstep(0.2, 0.7, ph)) + folds + droop + hem, out);
         },
         {
           skin: H,

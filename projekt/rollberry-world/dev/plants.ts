@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../src/core/math';
 import { buildImpostorAtlas, createImpostorMaterial } from '../src/engine/nature/impostor';
 import { LEAF_ALPHA, leafAtlas, leafTexture } from '../src/engine/nature/leaves';
-import { birchTree, bushGeometry, firTree, oakTree, type TreeGeo } from '../src/engine/nature/plants';
+import { birchTree, bushGeometry, firTree, oakTree, rockGeometry, type TreeGeo } from '../src/engine/nature/plants';
 import { natureUniforms } from '../src/engine/nature/uniforms';
 import { createVegMaterials } from '../src/engine/nature/vegmat';
 
@@ -56,9 +56,12 @@ const push = (t: TreeGeo) => {
 if (kind === 'bush') {
   for (const s of [1, 2, 3]) items.push({ geo: bushGeometry(s, 1), mat: mats.material });
   items.push({ geo: bushGeometry(1, 0), mat: mats.material });
+} else if (kind === 'rock') {
+  const stone = createVegMaterials({ key: 'rock', amp: 0, stone: true }, {}).material;
+  for (const [s, big, d] of [[3, true, 8], [8, true, 8], [3, true, 3], [5, false, 2]] as const) items.push({ geo: rockGeometry(s, big, d), mat: stone });
 } else if (lod === 'all') push(make[kind as 'oak'](1));
 else for (const s of [1, 2, 3]) push(make[kind as 'oak'](s));
-const gap = kind === 'bush' ? 2.6 : kind === 'oak' ? 9 : 6.5;
+const gap = kind === 'bush' || kind === 'rock' ? 2.6 : kind === 'oak' ? 9 : 6.5;
 if (P.has('grove')) {
   const rnd = mulberry32(5);
   const all = [oakTree(1), oakTree(2), firTree(1), firTree(2), birchTree(1), birchTree(2)];
@@ -82,8 +85,8 @@ if (P.has('grove')) {
 console.log('Aufbau ms', Math.round(performance.now() - t0), items.map((i) => (i.geo.index!.count / 3) + 'D/' + i.geo.getAttribute('position').count).join(' '));
 const zoom = Number(P.get('zoom') ?? 1);
 const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 400);
-const ty = Number(P.get('ty') ?? (kind === 'bush' ? 0.5 : 4.2));
-cam.position.set(0, ty + (kind === 'bush' ? 0.8 : -1), (kind === 'bush' ? 9 : 26) / zoom);
+const ty = Number(P.get('ty') ?? (kind === 'bush' || kind === 'rock' ? 0.5 : 4.2));
+cam.position.set(0, ty + (kind === 'bush' || kind === 'rock' ? 0.8 : -1), (kind === 'bush' || kind === 'rock' ? 9 : 26) / zoom);
 cam.lookAt(0, ty, 0);
 let n = 0;
 renderer.setAnimationLoop((ms) => {

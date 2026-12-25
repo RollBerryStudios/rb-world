@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { RegionDef, SpecialDef, TrapDef, Vec2 } from '../../data/types';
 import { CAGE_HALF, specialStaticColliders } from '../../world/footprints';
 import { parseDungeon, spanAcross, type DungeonGrid } from '../../world/dungeon';
-import { GEO, Kit, boxCol, rngFor, rockGeo, rotXZ, shade, WOOD } from './b2_kit';
+import { GEO, Kit, boxCol, menhirGeo, mossy, rngFor, rockGeo, rotXZ, shade, WOOD } from './b2_kit';
 import { bonePile, bonesScatter, partEnv, pawPrint, rubbleCluster, webCocoon, webTriangle, type PartEnv } from './dnd_parts';
 import { GeometrySink, type BuildContext } from './sink';
 
@@ -328,7 +328,8 @@ export function buildDndSpecial(ctx: BuildContext, s: SpecialDef, ground: Ground
           const a = (i / 8) * Math.PI * 2 + 0.2;
           const hgt = 1.0 + ((i * 37) % 5) * 0.09;
           // tief gegründet: der Kreis steht am Hang, kein Stein soll über dem Boden schweben
-          k.geo(rockGeo(7301 + i, 1, 0.25), e.b2.rockVC, Math.cos(a) * 4.6, hgt - 0.55, Math.sin(a) * 4.6, 0.5, hgt * 1.05 + 0.55, 0.36, { color: i % 3 === 0 ? '#8c867b' : '#9a948a', uvScale: 1.5 });
+          const tone = i % 3 === 0 ? '#8c867b' : '#9a948a', sy = hgt * 1.05 + 0.55;
+          k.geo(mossy(menhirGeo(7301 + (i % 4)), tone, 0.46, sy, 0.3), e.b2.rockVC, Math.cos(a) * 4.6, hgt - 0.55, Math.sin(a) * 4.6, 0.46, sy, 0.3, { color: tone, keepColors: true, ry: Math.PI / 2 - a, uvScale: 1.5 });
         }
       });
       break;

@@ -598,7 +598,8 @@ function apron(mb: MeshBuilder, c: BodyBuildCtx, col: RGB, col3: RGB): void {
       const zz = pz * (r.zf * f + off * 1.5 + 0.012 * s * low);
       out.set(px * (r.rx * f + off), y, Math.max(zz, out.z));
     }
-    out.z -= 0.004 * s;
+    // Abstand zum Hemd: dessen Ecken liegen zwischen denen der Schürze und stachen sonst als helle Rauten durch
+    out.z += (d === 2 ? 0.001 : 0.004) * s;
     out.y = y;
     return out;
   };

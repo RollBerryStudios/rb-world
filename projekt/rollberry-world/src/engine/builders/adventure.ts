@@ -4,7 +4,7 @@ import type { PropDef, RegionDef, Vec2 } from '../../data/types';
 import { sharedNoise } from '../../core/noise';
 import { MINE_ENTRANCE_BOXES, segmentBox } from '../../world/footprints';
 import { addFire, useEmbers } from './b2_fx';
-import { GEO, Kit, boxCol, circleCol, hashUnit, rngFor, rockGeo, rotXZ, shade, WOOD } from './b2_kit';
+import { GEO, Kit, boxCol, circleCol, hashUnit, mossy, rngFor, rockGeo, rotXZ, shade, WOOD } from './b2_kit';
 import { bonePile, bonesScatter, mineCart, partEnv, pawPrint, railTrack, rubbleCluster, skullTotem, sleepingFur, type PartEnv } from './dnd_parts';
 import type { BuildContext, SinkDetail } from './sink';
 import { GeometrySink } from './sink';
@@ -165,10 +165,10 @@ function flushDecals(e: Env): void {
 
 // ───────────────────────────── Bauteile ─────────────────────────────
 
-/** Felsmasse (verformter Ikosaeder) mit Moos-Kappe */
+/** Felsmasse, oben bemoost */
 function rockMass(k: Kit, e: Env, x: number, y: number, z: number, sx: number, sy: number, sz: number, seed: number, color: string, moss = true, ry = 0): void {
-  k.geo(rockGeo(seed, 1, 0.22), e.b2.rockVC, x, y, z, sx, sy, sz, { color, ry, uvScale: 2.2 });
-  if (moss) k.geo(rockGeo(seed + 1, 1, 0.25), e.b2.leaf, x + sx * 0.05, y + sy * 0.82, z - sz * 0.05, sx * 0.72, sy * 0.22, sz * 0.66, { color: '#4e6a38', ry });
+  const g = rockGeo(seed, 1, 0.22);
+  k.geo(moss ? mossy(g, color, sx, sy, sz) : g, e.b2.rockVC, x, y, z, sx, sy, sz, { color, ry, uvScale: 2.2, keepColors: moss });
 }
 
 /** Spitzpfahl (Palisade) */
@@ -241,7 +241,7 @@ const BUILDERS: Record<string, Builder> = {
       const a = rnd() * Math.PI;
       k.rod(e.W, 0, 0.45, z, Math.cos(a) * 0.9, 0.5 + Math.sin(a) * 0.5, z + 0.3, 0.05, { seg: 4, color: '#5a4632' });
     }
-    k.geo(rockGeo(4471, 1, 0.25), e.b2.leaf, 0.05, 0.55, 0.2, 0.3, 0.1, 1.4, { color: '#4e6a38' });
+    k.geo(rockGeo(4471, 0, 0.25), e.b2.leaf, 0.05, 0.55, 0.2, 0.3, 0.1, 1.4, { color: '#4e6a38' });
     col(e, f, 0, 0, 0.35, 2.1, 0.7, 'prop', undefined, false);
   },
 

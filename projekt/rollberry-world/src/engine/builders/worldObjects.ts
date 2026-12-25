@@ -406,7 +406,7 @@ function buildReadable(ctx: BuildContext, region: RegionDef, r: ReadableDef, gro
         kk.boxB(b2.rockVC, 0.95, 1.1, 0.24, 0, -0.15, 0, { color: '#c8c4b8' });
         kk.part(halfCyl(), b2.rockVC, 0, 0.95, 0, 0.3, 0.24, 0.475, { rz: Math.PI / 2, ry: Math.PI / 2, color: '#c8c4b8' });
         kk.box(b2.engraved, 0.78, 0.8, 0.012, 0, 0.55, 0.122, { uv: 'keep' });
-        kk.geo(rockGeo(410, 1, 0.3), b2.leaf, -0.18, 1.12, 0.02, 0.28, 0.05, 0.15, { color: '#5a7a3a' });
+        kk.geo(rockGeo(410, 0, 0.3), b2.leaf, -0.18, 1.12, 0.02, 0.28, 0.05, 0.15, { color: '#5a7a3a' });
         kk.sphere(b2.leaf, 0.3, 0.08, 0.2, 0.25, 0.0, 0.12, { color: '#4e6e34' });
         ctx.colliders.push(boxCol(x, z, 0.5, 0.15, r.rot, g0, g0 + 1.3, tag, r.id));
         y = g0;

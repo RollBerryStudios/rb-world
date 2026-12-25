@@ -67,7 +67,8 @@ class BeardBuilder {
 
   /** Kiefer → Brust für hängende Teile (t: 0 am Kinn … 1 Bartspitze) */
   private hang(t: number): SkinW {
-    const wc = clamp(t * 0.45, 0, 0.5);
+    // Das Ende liegt auf der Brust: Beim Vorbeugen des Kopfes (Schmied am Amboss) verschwand der Bart sonst im Hemd
+    const wc = 0.86 * smoothstep(0, 0.75, t);
     const jw = this.fine ? 0.9 * (1 - smoothstep(0, 0.6, t)) * (1 - wc) : 0;
     return { b0: B.HEAD, b1: B.CHEST, w1: wc, b2: B.JAW, w2: jw, b3: 0, w3: 0 };
   }

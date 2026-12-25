@@ -117,7 +117,8 @@ function ruinWall(R: RC, p: PropDef): void {
       let h = H * taper * (0.66 + 0.34 * nv) + (rnd() - 0.5) * 0.4;
       h = Math.max(0.45, h);
       const top = gc + h;
-      const dep = th * (0.93 + rnd() * 0.07);
+      // kaum Tiefenversatz: sonst blitzen die Seitenflächen als helle Striche zwischen den Abschnitten
+      const dep = th * (0.99 + rnd() * 0.01);
       const col = shade(STONE, 0.88 + rnd() * 0.16);
       acc.box(lm.stone, cl + 0.02, top - base, dep, P(cx, (base + top) / 2, cz, yaw), { color: col, s: 2.4 });
       R.chunks.push({ x: cx, z: cz, yaw, len: cl, top, base, th: dep });

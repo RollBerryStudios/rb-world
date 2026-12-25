@@ -177,7 +177,22 @@ export class HeadShape {
     return out;
   }
 
+  private crownN: THREE.Vector3 | null = null;
+
   normal(th: number, ph: number, out: THREE.Vector3): THREE.Vector3 {
+    // Scheitelpunkt: alle Längen laufen zusammen, also auch in einer Normalen – sonst klafft dort ein Loch in Haar und Tuch
+    if (ph < 0.2) {
+      if (!this.crownN) {
+        const n = new THREE.Vector3(), sum = new THREE.Vector3();
+        for (let q = 0; q < 8; q++) sum.add(this.rawNormal((q / 8) * PI * 2, 0.2, n));
+        this.crownN = sum.normalize();
+      }
+      return this.rawNormal(th, Math.max(ph, 0.05), out).lerp(this.crownN, 1 - smoothstep(0.03, 0.2, ph)).normalize();
+    }
+    return this.rawNormal(th, ph, out);
+  }
+
+  private rawNormal(th: number, ph: number, out: THREE.Vector3): THREE.Vector3 {
     const e = 0.012;
     ph = clamp(ph, 0.03, PI - 0.03);
     this.point(th + e, ph, tA);

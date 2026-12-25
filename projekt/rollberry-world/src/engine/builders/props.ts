@@ -4,7 +4,7 @@ import type { PropDef, RegionDef } from '../../data/types';
 import type { BuildContext, SinkDetail } from './sink';
 import { GeometrySink } from './sink';
 import {
-  Kit, GEO, b2mats, boxCol, circleCol, rotXZ, rngFor, pick, shade, mix, lp, rockGeo, staveLatheGeo, WOOD, registerSurface, hashUnit, type B2Mats,
+  Kit, GEO, b2mats, boxCol, circleCol, rotXZ, rngFor, pick, shade, mix, lp, rockGeo, menhirGeo, mossy, staveLatheGeo, WOOD, registerSurface, hashUnit, type B2Mats,
 } from './b2_kit';
 
 const BARREL_PROFILE = lp(0, 0, 0.25, 0, 0.3, 0.45, 0.25, 0.9, 0, 0.9);
@@ -1086,13 +1086,13 @@ const BUILDERS: Record<string, Builder> = {
     const f = frame(p, e, 0.5);
     const { k, rnd } = f;
     const v = (p.variant ?? 0) % 3;
-    const dims: [number, number, number][] = [[0.55, 1.45, 0.4], [0.5, 1.75, 0.38], [0.6, 1.25, 0.45]];
+    const dims: [number, number, number][] = [[0.6, 1.5, 0.36], [0.54, 1.8, 0.34], [0.68, 1.3, 0.4]];
     const [sx, sy, sz] = dims[v];
-    k.geo(rockGeo(500 + v, 1, 0.14), e.b2.rockVC, 0, sy * 0.85, 0, sx, sy, sz, { color: shade('#c8c4ba', 0.92 + rnd() * 0.12), rx: (rnd() - 0.5) * 0.08, rz: (rnd() - 0.5) * 0.08, uvScale: 1.6 });
-    k.geo(rockGeo(510 + v, 1, 0.2), e.b2.leaf, 0.05, sy * 1.55, 0.05, sx * 0.7, 0.1, sz * 0.8, { color: '#5a7a42' });
+    const tone = shade('#c8c4ba', 0.92 + rnd() * 0.12);
+    k.geo(mossy(menhirGeo(500 + v), tone, sx, sy, sz, 1.1), e.b2.rockVC, 0, sy * 0.85, 0, sx, sy, sz, { color: tone, keepColors: true, rx: (rnd() - 0.5) * 0.12, rz: (rnd() - 0.5) * 0.12, uvScale: 1.6 });
     k.part(GEO.hemi(8, 3), e.b2.leaf, 0, 0, 0, sx * 1.4, 0.12, sz * 1.5, { color: '#4e6a38' });
     // eingeritzte Spirale (schwach leuchtend in der Nacht wäre Sache der Runensteine – hier nur Gravur)
-    k.part(GEO.torus(0.08, 3, 14, Math.PI * 1.6), e.VC, 0, sy * 1.0, sz * 0.92, 0.14, 0.14, 0.05, { color: '#5a564e' });
+    k.part(GEO.torus(0.08, 3, 14, Math.PI * 1.6), e.VC, 0, sy * 1.0, sz * 0.95, 0.14, 0.14, 0.05, { color: '#5a564e' });
     ccol(e, f, 0, 0, Math.max(sx, sz) * 0.95, sy * 1.8, 'rock');
   },
 
@@ -1136,9 +1136,9 @@ const BUILDERS: Record<string, Builder> = {
     const f = frame(p, e, 0.8);
     const { k, rnd } = f;
     const seed = Math.floor(hashUnit(`rock${p.pos[0]}|${p.pos[1]}`) * 1000);
-    k.geo(rockGeo(seed, 1, 0.24), e.b2.rockVC, 0, 0.55, 0, 1.6, 1.15, 1.3, { color: shade('#c0bcb2', 0.9 + rnd() * 0.15), ry: rnd() * 6, uvScale: 1.8 });
+    const tone = shade('#c0bcb2', 0.9 + rnd() * 0.15);
+    k.geo(mossy(rockGeo(seed, 1, 0.24), tone, 1.6, 1.15, 1.3), e.b2.rockVC, 0, 0.55, 0, 1.6, 1.15, 1.3, { color: tone, keepColors: true, ry: rnd() * 6, uvScale: 1.8 });
     k.geo(rockGeo(seed + 1, 0, 0.3), e.b2.rockVC, 1.3, 0.15, 0.6, 0.5, 0.4, 0.45, { color: '#b4b0a6' });
-    k.geo(rockGeo(seed + 2, 1, 0.25), e.b2.leaf, 0.1, 1.45, -0.1, 1.0, 0.18, 0.8, { color: '#5a7a42' });
     ccol(e, f, 0, 0, 1.45, 1.8, 'rock');
   },
 
@@ -1343,8 +1343,8 @@ function lineProp(p: PropDef, e: Env, type: 'stone_wall' | 'fence' | 'hedge'): v
           const xx = -piece / 2 + (q + 0.5) * (piece / m);
           kk.boxB(e.b2.rockVC, piece / m - 0.03, 0.1 + rnd() * 0.05, T + 0.08, xx, H - 0.06, (rnd() - 0.5) * 0.04, { color: shade('#c4beb2', 0.85 + rnd() * 0.25), ry: (rnd() - 0.5) * 0.12, rz: (rnd() - 0.5) * 0.06 });
         }
-        if (rnd() < 0.25) kk.geo(rockGeo(830 + (j % 5), 1, 0.3), e.b2.leaf, (rnd() - 0.5) * piece * 0.6, H + 0.05, (rnd() - 0.5) * 0.2, 0.18 + rnd() * 0.12, 0.035, 0.14, { color: '#6a7a44' });
-        if (rnd() < 0.45) kk.geo(rockGeo(840 + (j % 5), 1, 0.3), e.b2.leaf, (rnd() - 0.5) * piece, 0.08, (T / 2 + 0.05) * (rnd() < 0.5 ? 1 : -1), 0.3, 0.22, 0.16, { color: '#4e7034' });
+        if (rnd() < 0.25) kk.geo(rockGeo(830 + (j % 5), 0, 0.3), e.b2.leaf, (rnd() - 0.5) * piece * 0.6, H + 0.05, (rnd() - 0.5) * 0.2, 0.18 + rnd() * 0.12, 0.035, 0.14, { color: '#6a7a44' });
+        if (rnd() < 0.45) kk.geo(rockGeo(840 + (j % 5), 0, 0.3), e.b2.leaf, (rnd() - 0.5) * piece, 0.08, (T / 2 + 0.05) * (rnd() < 0.5 ? 1 : -1), 0.3, 0.22, 0.16, { color: '#4e7034' });
       }
       const c = at(len / 2);
       e.ctx.colliders.push(boxCol(c.x, c.z, len / 2 + T / 2, T / 2, rot, c.y - 0.3, c.y + H + 0.1, 'wall'));

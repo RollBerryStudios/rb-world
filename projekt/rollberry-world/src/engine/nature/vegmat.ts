@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { patchStone } from './stone';
 import { natureUniforms } from './uniforms';
 
 /**
@@ -34,6 +35,8 @@ export interface VegOptions {
   thin?: { near: number; maxScale: number };
   /** Anteil der Umgebungsverdeckung im Bild (1 = voll); steht im Alphakanal, siehe post/index.ts */
   ao?: number;
+  /** Felsoberfläche: Körnung, Risse und Moos aus `stone.ts` */
+  stone?: boolean;
   /** direkt vor der Kamera (m) wegschrumpfen, damit keine Karte das Bild verdeckt */
   clearView?: number;
 }
@@ -147,13 +150,14 @@ export function createVegMaterials(o: VegOptions, params: THREE.MeshLambertMater
     }
     if (thinUniform) sh.uniforms.uThin = thinUniform;
   };
-  const key = `veg-${o.key}-${o.amp}-${o.freq ?? 0}-${o.flutter ?? 0}-${o.tint ? 1 : 0}-${o.fade ? 1 : 0}-${o.noFlip ? 1 : 0}-${o.translucency ?? 0}-${o.groundNormal ? 1 : 0}-${o.thin ? 1 : 0}-${o.clearView ?? 0}-${o.ao ?? 1}`;
+  const key = `veg-${o.key}-${o.amp}-${o.freq ?? 0}-${o.flutter ?? 0}-${o.tint ? 1 : 0}-${o.fade ? 1 : 0}-${o.noFlip ? 1 : 0}-${o.translucency ?? 0}-${o.groundNormal ? 1 : 0}-${o.thin ? 1 : 0}-${o.clearView ?? 0}-${o.ao ?? 1}-${o.stone ? 1 : 0}`;
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...params });
   material.onBeforeCompile = (sh) => {
     bind(sh);
     sh.vertexShader = patchVertex(sh.vertexShader, o, true);
     sh.fragmentShader = leafFragment(sh.fragmentShader, !!o.noFlip, o.translucency ?? 0);
+    if (o.stone) patchStone(sh);
     if (o.ao !== undefined) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${o.ao.toFixed(2)};`);
   };
   material.customProgramCacheKey = () => key;

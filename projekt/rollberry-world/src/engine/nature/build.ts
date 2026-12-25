@@ -244,15 +244,15 @@ export function* buildNatureSteps(region: RegionDef, hf: Heightfield, avoid: Col
   });
   addSmall('fern', placed.ferns, fernGeometry(1), { amp: 0.09, freq: 1.4, tint: true, noFlip: true }, { map: fernTexture(), alphaTest: 0.42, side: THREE.DoubleSide }, false, 'fern');
   // große Felsen: immer sichtbar (eine Stufe ohne Grenze), werfen Schatten
-  const rockMats = createVegMaterials({ key: 'rock', amp: 0 }, {});
+  const rockMats = createVegMaterials({ key: 'rock', amp: 0, stone: true }, {});
   const rockLayers: ScatterLayer[] = [];
   placed.rocksBig.forEach((items, i) => {
     if (!items.length) return;
-    const layer = new ScatterLayer(`rockBig${i}`, items, [{ geometry: rockBig[i], maxDist: Infinity, castShadow: true }], rockMats, { step: 50, shadowDistance: P0.shadowDistance });
+    const layer = new ScatterLayer(`rockBig${i}`, items, [{ geometry: rockBig[i], maxDist: 42, castShadow: true }, { geometry: rockGeometry([3, 8][i], true, 3), maxDist: Infinity, castShadow: true }], rockMats, { step: 50, shadowDistance: P0.shadowDistance });
     layers.push(layer);
     rockLayers.push(layer);
   });
-  addSmall('rockSmall', placed.rocksSmall, rockGeometry(5, false), { amp: 0 }, {}, true, 'rock');
+  addSmall('rockSmall', placed.rocksSmall, rockGeometry(5, false), { amp: 0, stone: true }, {}, true, 'rock');
   addSmall('flower', placed.flowers, flowerGeometry(1), { amp: 0.07, freq: 1.7, tint: true, noFlip: true }, { side: THREE.DoubleSide }, false, 'flower');
   addSmall('flowerSpike', placed.flowerSpikes, flowerSpikeGeometry(1), { amp: 0.09, freq: 1.5, tint: true, noFlip: true }, { side: THREE.DoubleSide }, false, 'flower');
   addSmall('mushroom', placed.mushrooms, mushroomGeometry(1), { amp: 0, tint: true }, {}, false, 'mush');

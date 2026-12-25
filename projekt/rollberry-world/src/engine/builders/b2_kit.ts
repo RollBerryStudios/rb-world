@@ -123,31 +123,99 @@ export function staveLatheGeo(key: string, pts: [number, number][], tint: THREE.
   });
 }
 
-/** Unregelmäßiger Stein/Felsbrocken (deterministisch nach seed). */
+/**
+ * Unregelmäßiger Stein/Felsbrocken (deterministisch nach seed), Radius ≈ 1. Seit Version 3.0 gerundet: Buckel, von
+ * Bruchflächen gekappt, mit weichen Normalen statt sichtbarer Dreiecke. `detail` 0 = Kiesel, 1 = Felsen.
+ */
 export function rockGeo(seed: number, detail = 1, rough = 0.28): THREE.BufferGeometry {
   return cached(`rock${seed}|${detail}|${rough}`, () => {
-    const g = new THREE.IcosahedronGeometry(1, detail);
-    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    const g = new THREE.IcosahedronGeometry(1, detail === 0 ? 1 : 4);
     const rnd = mulberry32(seed * 7919 + 13);
-    // gleiche Positionen gleich verschieben (geschlossene Oberfläche)
-    const map = new Map<string, number>();
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
-      let f = map.get(key);
-      if (f === undefined) {
-        f = 1 + (rnd() - 0.5) * 2 * rough;
-        map.set(key, f);
+    const dir = (): THREE.Vector3 => new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
+    // Buckel: wenige breite Wellen in zufällige Richtungen, dazu Bruchebenen
+    const waves = Array.from({ length: 7 }, (_, i) => ({ d: dir(), f: 1.6 + i * 0.75, a: rnd() * 6.28, w: 0.62 / (1 + i * 0.5) }));
+    const cuts = Array.from({ length: detail === 0 ? 4 : 8 }, () => ({ n: dir(), o: 1 - rough * (0.5 + rnd() * 0.9) }));
+    const shape = (p: THREE.Vector3): THREE.Vector3 => {
+      let h = 0;
+      for (const w of waves) h += Math.sin(p.dot(w.d) * w.f + w.a) * w.w;
+      p.multiplyScalar(1 + h * rough * 0.42);
+      for (const c of cuts) {
+        const k = p.dot(c.n) - c.o, soft = 0.07;
+        if (k > -soft) p.addScaledVector(c.n, -(k > soft ? k : ((k + soft) * (k + soft)) / (4 * soft)) * 0.93);
       }
-      v.multiplyScalar(f);
-      pos.setXYZ(i, v.x, v.y, v.z);
-    }
-    g.deleteAttribute('normal');
-    const ni = g.index ? g.toNonIndexed() : g;
-    ni.computeVertexNormals();
-    return ni;
+      return p;
+    };
+    return sculptStone(g, shape, detail === 0 ? 0.22 : 0.07);
   });
+}
+
+/** Kugelnetz nach `shape` (Einheitsrichtung → Punkt) formen, weiche Normalen aus der Form selbst */
+function sculptStone(g: THREE.BufferGeometry, shape: (p: THREE.Vector3) => THREE.Vector3, e: number): THREE.BufferGeometry {
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const v = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3();
+  const nor = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    // auf vier Stellen runden: gemeinsame Ecken der Dreiecke bleiben bitgleich (werden beim Zusammenführen geteilt)
+    v.set(Math.round(v.x * 1e4) / 1e4, Math.round(v.y * 1e4) / 1e4, Math.round(v.z * 1e4) / 1e4);
+    t1.set(v.y, -v.x, 0);
+    if (t1.lengthSq() < 0.05) t1.set(0, v.z, -v.y);
+    t1.normalize();
+    t2.crossVectors(v, t1);
+    a.copy(shape(q.copy(v).addScaledVector(t1, e).normalize())).sub(shape(q.copy(v).addScaledVector(t1, -e).normalize()));
+    b.copy(shape(q.copy(v).addScaledVector(t2, e).normalize())).sub(shape(q.copy(v).addScaledVector(t2, -e).normalize()));
+    n.crossVectors(a, b).normalize();
+    if (n.dot(v) < 0) n.negate();
+    nor.set([n.x, n.y, n.z], i * 3);
+    shape(v);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  return g;
+}
+
+/** Hinkelstein: kantige Säule (−1…1), nach oben schmaler, mit schrägem Bruch als Kopf */
+export function menhirGeo(seed: number): THREE.BufferGeometry {
+  return cached(`menhir${seed}`, () => {
+    const rnd = mulberry32(seed * 6131 + 5);
+    const slope = (rnd() < 0.5 ? -1 : 1) * (0.22 + rnd() * 0.2), slopeZ = (rnd() - 0.5) * 0.3, top = 0.6 + rnd() * 0.14, bend = (rnd() - 0.5) * 0.18, ph = rnd() * 6;
+    return sculptStone(
+      new THREE.IcosahedronGeometry(1, 6),
+      (p) => {
+        const r = Math.pow(p.x ** 4 + p.y ** 4 + p.z ** 4, -0.25);
+        p.multiplyScalar(r);
+        const t = (p.y + 1) / 2;
+        const w = 1.04 - (1.04 - top) * t * t + 0.05 * Math.sin(p.y * 5 + ph) + 0.035 * Math.sin(p.y * 11 + p.x * 3 + ph * 2);
+        const x = p.x * w + bend * t * t, z = p.z * w * (1 + 0.07 * Math.sin(p.x * 4 + ph));
+        const y = p.y + Math.max(0, t - 0.4) * (x * slope + z * slopeZ) + 0.03 * Math.sin(x * 6 + z * 5 + ph);
+        return p.set(x, y, z);
+      },
+      0.06,
+    );
+  });
+}
+
+/**
+ * Stein mit bemoosten Oberseiten: Eckenfarben (Grundton → Moos nach Neigung) für `keepColors`. `sx/sy/sz` = spätere
+ * Skalierung – sie bestimmt, welche Flächen am Ende nach oben zeigen. Ersetzt die früheren aufgelegten Moosscheiben.
+ */
+export function mossy(geo: THREE.BufferGeometry, color: string, sx: number, sy: number, sz: number, amount = 1): THREE.BufferGeometry {
+  const g = geo.clone();
+  const p = g.getAttribute('position'), n = g.getAttribute('normal');
+  const base = new THREE.Color(color), moss = new THREE.Color('#6f8c44'), c = new THREE.Color();
+  const col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) * sx, y = p.getY(i) * sy, z = p.getZ(i) * sz;
+    const nx = n.getX(i) / sx, ny = n.getY(i) / sy, nz = n.getZ(i) / sz;
+    const up = ny / Math.hypot(nx, ny, nz);
+    const v = Math.sin(x * 3.1 + z * 1.7) * 0.5 + Math.sin(z * 4.3 - x * 2.2 + y * 2) * 0.35 + Math.sin(x * 9 + z * 7.3) * 0.15;
+    c.copy(base).multiplyScalar(0.93 + 0.1 * Math.sin(x * 1.3 + y * 2.1 + z));
+    const t = Math.min(1, Math.max(0, (up + v * 0.22 - (1.02 - 0.42 * amount)) / 0.3));
+    c.lerp(moss, t * t * (3 - 2 * t) * 0.92);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
 }
 
 // ───────────────────────────── Kit ─────────────────────────────

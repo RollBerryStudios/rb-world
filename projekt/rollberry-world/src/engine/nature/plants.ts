@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, mulberry32, smoothstep } from '../../core/math';
-import { GeoAcc, blade, blob, col, tube, unitIco, v3, vnoise3, type V3 } from './plantgeo';
+import { GeoAcc, blade, blob, col, tube, v3, vnoise3, type V3 } from './plantgeo';
 
 export { GeoAcc, vnoise3 } from './plantgeo';
 export { birchTree, bushGeometry, firTree, oakTree, type TreeGeo } from './trees';
@@ -45,53 +45,74 @@ export function fernGeometry(seed: number): THREE.BufferGeometry {
   return acc.build();
 }
 
-export function rockGeometry(seed: number, big: boolean): THREE.BufferGeometry {
+/**
+ * Felsen: unterteilte Kugel, von Bruchebenen gekappt, mit Bänken und Buckeln. Seit Version 3.0 fein genug für gerundete
+ * Kanten (`detail` Unterteilungen je Kante); Körnung, Risse und Moos kommen aus dem Material (`stone.ts`).
+ */
+export function rockGeometry(seed: number, big: boolean, detail = big ? 8 : 2): THREE.BufferGeometry {
   const rnd = mulberry32(seed * 19 + 1);
-  const src = unitIco(1);
   const s = seed * 3.7;
   const stretch = v3(1.15 + rnd() * 0.35, big ? 0.62 + rnd() * 0.2 : 0.55 + rnd() * 0.2, 0.85 + rnd() * 0.3);
   // Schnittebenen für kantige Bruchflächen
   const planes: { n: V3; o: number }[] = [];
-  for (let k = 0; k < 7; k++) {
+  for (let k = 0; k < 9; k++) {
     const a = rnd() * Math.PI * 2;
     const el = k === 0 ? 1.35 : (rnd() - 0.25) * 1.1;
     planes.push({ n: v3(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)).normalize(), o: k === 0 ? 0.62 : 0.66 + rnd() * 0.2 });
   }
-  const pos: V3[] = [];
-  for (let i = 0; i < src.length; i += 3) {
-    const d = v3(src[i], src[i + 1], src[i + 2]).normalize();
+  const at = (d: V3): V3 => {
     const p = d.clone().multiplyScalar(1 + 0.2 * vnoise3(d.x * 1.4 + s, d.y * 1.4, d.z * 1.4 - s) + 0.06 * vnoise3(d.x * 4 - s, d.y * 4 + s, d.z * 4));
     for (const pl of planes) {
-      const k = p.dot(pl.n);
-      if (k > pl.o) p.addScaledVector(pl.n, -(k - pl.o) * 0.92);
+      const k = p.dot(pl.n) - pl.o;
+      // weiche Kante: der Schnitt setzt über 6 cm ein
+      if (k > -0.06) p.addScaledVector(pl.n, -(k > 0.06 ? k : ((k + 0.06) * (k + 0.06)) / 0.24) * 0.94);
     }
-    pos.push(p.multiply(stretch));
+    // Bankung: waagerechte Absätze, dazu kleine Buckel
+    const ledge = Math.sin(p.y * 9 + vnoise3(p.x * 1.3, s, p.z * 1.3) * 3.5);
+    p.multiplyScalar(1 + 0.022 * ledge + 0.03 * vnoise3(p.x * 5.5 + s, p.y * 5.5, p.z * 5.5));
+    return p.multiply(stretch);
+  };
+  const ico = new THREE.IcosahedronGeometry(1, detail).getAttribute('position');
+  const ids = new Map<string, number>();
+  const dirs: V3[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i < ico.count; i++) {
+    const d = v3(ico.getX(i), ico.getY(i), ico.getZ(i)).normalize();
+    const key = `${d.x.toFixed(4)},${d.y.toFixed(4)},${d.z.toFixed(4)}`;
+    let q = ids.get(key);
+    if (q === undefined) {
+      ids.set(key, (q = dirs.length));
+      dirs.push(d);
+    }
+    idx.push(q);
   }
+  const pos = dirs.map(at);
   let minY = Infinity;
   for (const p of pos) minY = Math.min(minY, p.y);
   const sink = minY + (big ? 0.28 : 0.22) * stretch.y;
   const acc = new GeoAcc();
-  const gray = col(big ? '#8b867c' : '#8f897f');
-  const warm = col('#8e8270');
-  const dark = col('#5c574f');
-  const moss = col('#5f7536');
-  for (let i = 0; i < pos.length; i += 3) {
-    const a = pos[i].clone().setY(pos[i].y - sink);
-    const b = pos[i + 1].clone().setY(pos[i + 1].y - sink);
-    const c = pos[i + 2].clone().setY(pos[i + 2].y - sink);
-    const n = b.clone().sub(a).cross(c.clone().sub(a));
-    if (n.lengthSq() < 1e-10) continue;
-    n.normalize();
-    const cen = a.clone().add(b).add(c).multiplyScalar(1 / 3);
-    const fc = gray.clone().lerp(warm, rnd() * 0.6).multiplyScalar(0.84 + rnd() * 0.18);
-    fc.lerp(dark, smoothstep(0.2, -0.6, n.y) * 0.55);
-    const mossW = smoothstep(0.45, 0.9, n.y) * smoothstep(-0.35, 0.35, vnoise3(cen.x * 2 + s, cen.y * 2, cen.z * 2));
-    fc.lerp(moss, mossW * 0.8);
-    const ia = acc.vert(a, n, fc, 0, 0);
-    const ib = acc.vert(b, n, fc, 0, 0);
-    const ic = acc.vert(c, n, fc, 0, 0);
-    acc.tri(ia, ib, ic, n);
-  }
+  const gray = col(big ? '#96918a' : '#98928a');
+  const warm = col('#a08f78');
+  const dark = col('#6a645c');
+  const t1 = v3(0, 0, 0), t2 = v3(0, 0, 0);
+  dirs.forEach((d, i) => {
+    // Normale aus der Form selbst (Nachbarpunkte), nicht aus den Dreiecken: beide Stufen schattieren gleich
+    t1.set(d.y, -d.x, 0);
+    if (t1.lengthSq() < 0.05) t1.set(0, d.z, -d.y);
+    t1.normalize();
+    t2.crossVectors(d, t1);
+    const e = 0.05;
+    const a = at(d.clone().addScaledVector(t1, e).normalize()).sub(at(d.clone().addScaledVector(t1, -e).normalize()));
+    const b = at(d.clone().addScaledVector(t2, e).normalize()).sub(at(d.clone().addScaledVector(t2, -e).normalize()));
+    const n = a.cross(b).normalize();
+    if (n.dot(d) < 0) n.negate();
+    const p = pos[i].clone().setY(pos[i].y - sink);
+    const fc = gray.clone().lerp(warm, 0.5 + 0.5 * vnoise3(p.x * 1.1 + s, p.y * 1.1, p.z * 1.1));
+    // am Boden und an Unterseiten dunkler (Schmutz, wenig Himmel)
+    fc.lerp(dark, Math.min(1, smoothstep(0.25, -0.5, n.y) * 0.5 + smoothstep(0.3, 0, p.y) * 0.5));
+    acc.vert(p, n, fc, 0, 0);
+  });
+  for (let i = 0; i < idx.length; i += 3) acc.idx.push(idx[i], idx[i + 1], idx[i + 2]);
   return acc.build();
 }
 

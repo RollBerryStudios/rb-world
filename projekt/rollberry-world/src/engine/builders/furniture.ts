@@ -1123,7 +1123,7 @@ const BUILDERS: Record<string, Builder> = {
     k.boxB(S, 0.62, H - 0.6, 0.62, 0, 0.3, 0, { color: c, uvScale: 1.4 });
     k.boxB(S, 0.85, 0.3, 0.85, 0, H - 0.3, 0, { color: shade(c, 0.85) });
     for (let i = 0; i < 3; i++) k.box(e.b2.soot, 0.012, 0.3 + rnd() * 0.4, 0.02, (rnd() - 0.5) * 0.4, 0.8 + rnd() * 1.2, 0.315, { rz: (rnd() - 0.5) * 0.6 });
-    if (rnd() < 0.6) k.geo(rockGeo(140, 1, 0.2), e.b2.leaf, 0.2, H - 0.32, 0.32, 0.25, 0.06, 0.08, { color: '#3e5034' });
+    if (rnd() < 0.6) k.geo(rockGeo(140, 0, 0.2), e.b2.leaf, 0.2, H - 0.32, 0.32, 0.25, 0.06, 0.08, { color: '#3e5034' });
     col(e, f, 0, 0, 0.42, 0.42, H);
   },
 
@@ -1643,7 +1643,7 @@ const BUILDERS: Record<string, Builder> = {
     lid.box(S, 0.08, 0.02, 1.0, 0, 0.16, -0.2, { color: shade(c, 0.85) });
     lid.box(S, 0.5, 0.02, 0.08, 0, 0.16, -0.45, { color: shade(c, 0.85) });
     for (let i = 0; i < 2; i++) k.box(e.b2.soot, 0.012, 0.25, 0.02, -0.2 + i * 0.5, 0.3, 1.04, { rz: 0.4 - i * 0.8 });
-    if (rnd() < 0.7) k.geo(rockGeo(170, 1, 0.2), e.b2.leaf, 0.3, 0.63, 0.7, 0.2, 0.04, 0.25, { color: '#3e5034' });
+    if (rnd() < 0.7) k.geo(rockGeo(170, 0, 0.2), e.b2.leaf, 0.3, 0.63, 0.7, 0.2, 0.04, 0.25, { color: '#3e5034' });
     col(e, f, 0, 0, 0.51, 1.06, 0.78);
     surf(e, f, 0, 0, 0.4, 0.9, 0.76);
   },
