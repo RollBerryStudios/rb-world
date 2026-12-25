@@ -1,0 +1,35 @@
+[  10s] ✔ Laden & Hauptmenü ohne Fehler
+[  29s] ✔ Charaktererstellung & Start: Mensch
+[  42s] ✔ Charaktererstellung & Start: Ork
+[  53s] ✔ Generator: rassenspezifische Option (Tiefling-Hörner) wird übernommen
+[  63s] ✔ Neues Spiel (Mensch) für den Hauptdurchlauf
+[  70s] ✔ Bewegung, Laufen und Kollision mit Gebäude
+[  71s] ✔ Springen
+[  73s] ✔ Fluss nur über die Brücke passierbar; Brückendeck begehbar
+[  78s] ✔ Tür öffnen: Taverne betreten und verlassen
+[  80s] ✔ Schild lesen & Kontexthinweis
+[  83s] ✔ Dialog per Tastatur und Questbeginn (Met für den Goldenen Krug)
+[  86s] ✔ Handel: Kauf, Verkauf und Fehlerfälle
+[  90s] ✔ Dienstleistung Übernachten (Zeit, Gold, Erholung)
+[ 109s] ✔ Quest 1 vollständig: Ida → Thorgrim → Ida → Berthold
+[ 122s] ✔ Quest 2 vollständig: Mondkraut sammeln (echte Interaktion) und abgeben
+[ 146s] ✔ Quest 3 vollständig: Ruine, Inschrift, Runenrätsel, Gruft, Entscheidung, Bericht
+[ 152s] ✔ Quest 4 vollständig: Brief für die Brückenwache
+[ 156s] ✔ Heilung beim Tempel (nach Segen kostenlos)
+[ 159s] ✔ Inventar: Panel, Benutzen, Ausrüsten, Ablegen und Aufheben
+[ 161s] ✔ Dialog: Talent-Optionen mit Etikett, fehlendes Talent gesperrt mit Grund
+[ 163s] ✔ Schleichen (X) und Fähigkeitenleiste
+[ 175s] ✔ Quest Wölfe: bemerkt werden, Rudel am Bau mit Kampfschrei vertreiben, Bericht
+[ 178s] ✔ Stufenaufstieg über das Fenster (Taste L)
+[ 185s] ✔ Silberstollen: Tor mit Kraft aufbrechen, Felsbrocken, Unterhandlung mit Krummzahn
+[ 198s] ✔ Treppen, Stufen und Podeste in allen Bereichen begehbar (hinauf und hinunter)
+[ 203s] ✔ Treppe ins Obergeschoss: Hinaufgehen wechselt den Raum, Hinabgehen zurück (echte Steuerung)
+[ 205s] ✔ Panels Tagebuch, Karte, Charakter öffnen/schließen
+[ 206s] ✔ Speichern in Slot 1
+[ 222s] ✔ Seite neu laden und Slot 1 über das Menü laden: Zustand identisch
+[ 223s] ✔ Export/Import und beschädigter Spielstand
+[ 225s] ✔ Tag-Nacht: Nachts leuchten Fenster und Laternen
+[ 225s] ✔ Keine Konsolenfehler und kein Netzwerkzugriff nach außen
+
+32/32 Prüfungen bestanden.
+exit 0

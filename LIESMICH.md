@@ -74,8 +74,9 @@ Der Browser-Test braucht zusätzlich Playwright: `npm i -D playwright && npx pla
 Die beiden Browser-Tests liefen gegen den Build, aus dem die Einzeldatei stammt. Geprüft wurde in Chromium mit
 Software-Rendering.
 
-3.0.0 sieht deutlich besser aus und kostet dafür mehr Leistung: je nach Ort 13 bis 52 % mehr Rechenzeit je Bild, im
-Wald auf „Hoch“ mehr als das Doppelte, dazu rund zwei Sekunden mehr beim Start. Die Messwerte stehen im Prüfbericht.
+3.0.0 sieht deutlich besser aus und kostet dafür mehr Leistung: auf „Mittel“ und „Hoch“ je nach Ort 13 bis 52 % mehr
+Rechenzeit je Bild, im Wald auf „Hoch“ mehr als das Doppelte, dazu zwei bis drei Sekunden mehr beim Start. Die
+Messwerte stehen im Prüfbericht.
 
 ## Nicht geprüft
 
