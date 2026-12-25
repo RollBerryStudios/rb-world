@@ -16,11 +16,13 @@ import type { BuiltArea, LightAnchor } from '../src/engine/types';
  *   ?view=market|farm|cemetery|clearing|fisher   Außenrequisiten (+ &night=1, &b1=1 echte Gebäude von B1)
  *   ?interior=tavern|store|smithy|herbalist|temple|townhall|house_mahlstein|crypt  (+ &top=1 Draufsicht, &night=1)
  *   ?items=1                                     alle Gegenstandsmodelle
+ *   &studio=1 Arbeitslicht im Innenraum   &hud=0 ohne Einblendungen
  *   &cam=x,y,z,tx,ty,tz  Kameraposition/-ziel   &open=1 Türen/Deckel offen, Amulett sichtbar
  */
 
 const params = new URLSearchParams(location.search);
 const info = document.getElementById('info')!;
+if (params.get('hud') === '0') for (const id of ['info', 'nav']) document.getElementById(id)!.style.display = 'none';
 const W = window.innerWidth;
 const H = window.innerHeight;
 
@@ -214,6 +216,13 @@ function interior(id: string) {
   };
   const [ac, ai] = amb[def.ambient] ?? ['#ffffff', 0.5];
   scene.add(new THREE.HemisphereLight(ac, '#3a2e24', ai * (night > 0.5 ? 0.45 : 1)));
+  // &studio=1: neutrales Arbeitslicht zum Beurteilen der Modelle
+  if (params.get('studio') === '1') {
+    scene.add(new THREE.HemisphereLight('#ffffff', '#b8a890', 1.8));
+    const key = new THREE.DirectionalLight('#fff2dc', 1.6);
+    key.position.set(3, 6, 5);
+    scene.add(key);
+  }
   poolAnchors = area.lights;
   makePool(8);
   const [w, d] = def.size;
@@ -335,6 +344,7 @@ async function main() {
     info.textContent = String(err);
     return;
   }
+  await mats.ready;
   if (params.get('col') === '1' && area) colliderOverlay(area);
   if (area) meta = { ...meta, ...areaStats(area) };
   let last = performance.now();

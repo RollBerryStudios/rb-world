@@ -6,6 +6,10 @@ import { createBuildContext, finalizeBuildContext, GeometrySink, type BuildConte
 import { Kit, GEO, b2mats, boxCol, lp, rotXZ, rngFor, shade, WOOD, type B2Mats } from './b2_kit';
 import { flushFx } from './b2_fx';
 import { buildFurniture, furnitureOrder, lancetShape, shaftGeo, type FurnEnv } from './furniture';
+import { fringeGeo } from './furniture_extras';
+import { armsAt, horseshoe, oakCrest, put, ringPull, strapHinge } from './furniture_parts';
+import { HERBS, drapeGeo, herbGeo, pot, tankard, tongsGeo } from './goods';
+import { doormat, dressedWindow, floorSheet, masonrySheet, plasterField, wallShade } from './interior_shell';
 import { buildWorldObjects } from './worldObjects';
 import { sharedNoise } from '../../core/noise';
 
@@ -100,6 +104,10 @@ interface Opening {
 }
 
 const T = 0.4;
+/** Putzton der Innenräume */
+const PLASTER = '#e6dac2';
+/** Einrichtung, die nicht auf dem Boden steht (kein Bodenschatten) */
+const NO_FLOOR_SHADOW = new Set(['mug_set', 'plates', 'candle', 'papers', 'scales', 'bread_basket', 'banner', 'map_wall', 'tool_wall', 'antlers', 'herb_rack', 'hanging_goods', 'lantern_hanging', 'cobweb', 'stained_window', 'rug', 'rune_glow', 'stairs_down']);
 
 function buildShell(def: InteriorDef, ctx: BuildContext, b2: B2Mats, temple: boolean, spring: number): Record<Side, Opening[]> {
   const mats = ctx.mats;
@@ -113,7 +121,7 @@ function buildShell(def: InteriorDef, ctx: BuildContext, b2: B2Mats, temple: boo
 
   // ── Boden
   const floorMat =
-    def.floor === 'wood' ? mats.planks('#b68e64') : def.floor === 'flagstone' ? mats.flagstone : def.floor === 'stone' ? mats.cobble : mats.color('#5a4634', 0.97);
+    def.floor === 'wood' ? mats.planks('#a48a6c') : def.floor === 'flagstone' ? mats.flagstone : def.floor === 'stone' ? mats.cobble : mats.color('#5a4634', 0.97);
   const floorUv = { uvScale: def.floor === 'wood' ? 2.4 : 2.8, cast: false };
   const hole = def.floorHoles?.[0];
   if (!hole) k.boxB(floorMat, W + 2 * T, 0.2, D + 2 * T, 0, -0.2, 0, floorUv);
@@ -129,6 +137,11 @@ function buildShell(def: InteriorDef, ctx: BuildContext, b2: B2Mats, temple: boo
     strip(fx0, hx0, hz0, hz1);
     strip(hx1, fx1, hz0, hz1);
   }
+
+  // sichtbare Bodenfläche: feines Netz mit Verschattung unter Möbeln
+  const [floorVC, floorColor] =
+    def.floor === 'wood' ? [b2.planksVC, '#a48a6c'] : def.floor === 'flagstone' ? [b2.flagVC, '#d0c8bc'] : def.floor === 'stone' ? [b2.cobbleVC, '#c8c0b4'] : [ctx.mats.vertexColor, '#5a4a3a'];
+  floorSheet(k, floorVC, W + 0.04, D + 0.04, floorColor, hole, def.furniture.filter((f) => !NO_FLOOR_SHADOW.has(f.type)).map((f) => ({ x: f.pos[0], z: f.pos[1], r: Math.min(1.3, (FURN_RADIUS[f.type] ?? 0.5) * 0.85) * (f.scale ?? 1) })), floorUv.uvScale);
 
   // ── Wandmaterial
   const wallMat = def.walls === 'plaster_timber' ? mats.plaster('#efe2c6') : def.walls === 'wood' ? mats.planks('#9a7a58') : temple ? mats.ashlar : def.walls === 'stone' ? mats.stoneWall : mats.stoneDark;
@@ -154,7 +167,9 @@ function buildShell(def: InteriorDef, ctx: BuildContext, b2: B2Mats, temple: boo
     const ops = openings[sd.side].sort((a, b) => a.u - b.u);
     if (cave) caveWall(wk, mats, b2, sd.L, H, ops, sd.ext, hashSide(sd.side));
     else wallPieces(wk, wallMat, sd.L, H, ops, sd.ext, temple);
-    if (def.walls === 'plaster_timber') timberFrame(wk, mats, sd.L, H, ops);
+    if (def.walls === 'plaster_timber') timberFrame(wk, mats, b2, sd.L, H, ops);
+    else if (temple) masonrySheet(wk, b2.ashlarVC, sd.L, H, ops, '#e0dad0', 0.004, 2.2);
+    else if (def.walls === 'stone') masonrySheet(wk, b2.stoneVC, sd.L, H, ops, '#cfc8bc', 0.022, 2.2);
     if (def.walls === 'stone' && !temple) stoneTrim(wk, mats, sd.L, H, ops);
     if (temple) templeTrim(wk, mats, sd.L, H, ops, spring);
     for (const op of ops) if (op.kind === 'window') windowAt(wk, mats, b2, def, op, temple, rngFor(`${def.id}|${sd.side}|${op.u}`));
@@ -209,7 +224,7 @@ function buildShell(def: InteriorDef, ctx: BuildContext, b2: B2Mats, temple: boo
     k.box(b2.outside, door.w + 1.2, door.h + 0.8, 0.02, 0, (door.h + 0.8) / 2 - 0.1, hd + T + 0.8, { cast: false, recv: false });
     k.boxB(mats.cobble, door.w + 1.2, 0.05, 1.0, 0, -0.05, hd + T + 0.3, { cast: false });
     // Fußabtreter
-    k.boxB(b2.fabricVC, 1.0, 0.012, 0.6, 0, 0.0, hd - 0.45, { color: '#7a6a4a', cast: false });
+    doormat(k, mats.vertexColor, 0, hd - 0.45);
   }
   return openings;
 }
@@ -339,72 +354,91 @@ const DECOR_BUILD: Record<DecorKind, (e: FurnEnv, k: Kit, rnd: () => number, H: 
   // Tellerbord mit aufgestellten Tellern und hängenden Krügen
   plates(e, k, rnd) {
     const y = 1.78;
-    k.boxB(e.W, 1.2, 0.035, 0.14, 0, y, 0.07, { color: WOOD.mid });
-    k.boxB(e.W, 1.2, 0.02, 0.02, 0, y + 0.06, 0.13, { color: WOOD.dark });
-    for (const sx of [-1, 1]) k.box(e.W, 0.035, 0.14, 0.1, sx * 0.48, y - 0.06, 0.05, { color: WOOD.dark });
-    const cols = ['#e2d8c2', '#3a5a8a', '#b8643a', '#dcd0b4', '#7a8a6a'];
-    for (let i = 0; i < 4; i++) {
-      const x = -0.42 + i * 0.28;
-      k.geo(GEO.lathe('plate', lp(0, 0, 0.09, 0, 0.13, 0.02, 0.135, 0.025, 0.1, 0.012, 0, 0.012), 14), e.b2.gloss, x, y + 0.155, 0.045, 1, 1, 1, { color: cols[Math.floor(rnd() * cols.length)], rx: Math.PI / 2 - 0.18 });
-    }
+    k.boxB(e.W, 1.24, 0.035, 0.17, 0, y, 0.12, { color: WOOD.mid });
+    k.boxB(e.W, 1.24, 0.022, 0.018, 0, y + 0.035, 0.19, { color: WOOD.dark });
+    k.boxB(e.W, 1.24, 0.09, 0.025, 0, y - 0.09, 0.07, { color: WOOD.dark });
+    for (const sx of [-1, 1]) k.geo(shelfBracket(), e.W, sx * 0.48, y, 0.06, 1, 1, 1, { color: WOOD.dark });
+    const glaze = [['#dcd4c0', '#3c587e'], ['#3c587e', '#d8d0bc'], ['#a8623a', '#d8c8a4'], ['#dcd4c0', '#7a4a34']] as const;
+    for (let i = 0; i < 4; i++) put(k, plateOf(glaze[Math.floor(rnd() * glaze.length)]), e.b2.gloss, -0.42 + i * 0.28, y + 0.17, 0.095, { rx: Math.PI / 2 - 0.18 });
     for (const x of [-0.3, 0.05, 0.36]) {
-      k.box(e.b2.metal, 0.01, 0.04, 0.01, x, y - 0.02, 0.1, { color: '#3a3a3a' });
-      k.cylB(e.W, 0.04, 0.11, x, y - 0.16, 0.1, { color: shade(WOOD.mid, 0.9 + rnd() * 0.2), seg: 8, top: 0.9 });
+      k.part(GEO.torus(0.2, 4, 8, Math.PI * 1.4), e.b2.metal, x, y - 0.025, 0.16, 0.018, 0.018, 0.018, { ry: Math.PI / 2, color: '#3a3a3a' });
+      put(k, tankard(x > 0.2 ? 'pewter' : 'wood'), x > 0.2 ? e.b2.metal : e.VC, x, y - 0.17, 0.15, { rx: 0.12, ry: -0.6 + rnd() * 1.2 });
     }
   },
-  // Wandteppich mit Borte, Wappenband und Fransen
+  // Wandteppich mit Borte und Wappenbaum
   tapestry(e, k, rnd, H) {
-    const F = e.b2.fabricVC;
     const top = Math.min(H - 0.35, 2.7);
     const w = 1.1, h = 1.5;
-    const base = ['#2a3a6a', '#5a2a32', '#2e4a34'][Math.floor(rnd() * 3)];
-    k.cyl(e.W, 0.022, w + 0.2, 0, top, 0.08, { rz: Math.PI / 2, seg: 6, color: WOOD.dark });
-    k.box(F, w, h, 0.012, 0, top - h / 2 - 0.03, 0.07, { color: base });
-    for (const sx of [-1, 1]) k.box(F, 0.06, h, 0.014, sx * (w / 2 - 0.05), top - h / 2 - 0.03, 0.074, { color: '#c8a040' });
-    for (const yy of [0.18, 0.5, 0.82]) k.box(F, w - 0.1, yy === 0.5 ? 0.16 : 0.04, 0.014, 0, top - 0.03 - h * yy, 0.075, { color: yy === 0.5 ? '#d8c890' : '#c8a040' });
-    for (let i = 0; i < 4; i++) k.box(F, 0.08, 0.08, 0.016, -0.3 + i * 0.2, top - 0.03 - h * 0.5, 0.08, { color: base, rz: Math.PI / 4 });
-    for (let i = 0; i < 12; i++) k.box(F, 0.02, 0.07, 0.01, -w / 2 + 0.06 + i * ((w - 0.12) / 11), top - h - 0.06, 0.07, { color: '#c8a040' });
+    const base = ['#34406a', '#5c3238', '#3a5240'][Math.floor(rnd() * 3)];
+    k.cyl(e.W, 0.02, w + 0.24, 0, top, 0.1, { rz: Math.PI / 2, seg: 10, color: WOOD.dark });
+    for (const sx of [-1, 1]) k.sphere(e.b2.gold, 0.032, 0.032, 0.032, sx * (w / 2 + 0.13), top, 0.1);
+    put(k, drapeGeo(w, h, 1.5, 0.014, base, { border: '#b89a50', trim: '#b89a50' }), e.b2.fabricVC, 0, top - 0.012, 0.1);
+    const ek = k.at(0, top - h * 0.5, 0.122);
+    ek.geo(oakCrest(), e.b2.fabricVC, 0, 0, 0, 1.05, 1.05, 0.6, { color: '#c2a45c' });
+    put(k, fringeGeo(w - 0.04), e.VC, 0, top - h - 0.008, 0.1, { rx: Math.PI / 2 });
   },
   // Kräuterstange mit Bündeln
   herbs(e, k, rnd) {
-    k.cyl(e.W, 0.02, 1.2, 0, 2.15, 0.16, { rz: Math.PI / 2, seg: 6, color: WOOD.dark });
-    for (const sx of [-1, 1]) k.box(e.W, 0.04, 0.2, 0.18, sx * 0.55, 2.12, 0.08, { color: WOOD.dark });
-    for (let i = 0; i < 5; i++) herbBundleDecor(e, k, -0.44 + i * 0.22, 2.13, 0.16, rnd, 0.22 + rnd() * 0.12);
+    k.cyl(e.W, 0.018, 1.24, 0, 2.15, 0.2, { rz: Math.PI / 2, seg: 9, color: WOOD.dark });
+    for (const sx of [-1, 1]) k.geo(shelfBracket(), e.W, sx * 0.55, 2.17, 0.06, 1, 1, 1.1, { color: WOOD.dark });
+    for (let i = 0; i < 6; i++) put(k, herbGeo(HERBS[Math.floor(rnd() * HERBS.length)], 0.25 + Math.floor(rnd() * 3) * 0.05, i % 3), e.b2.leaf, -0.46 + i * 0.185, 2.135, 0.2, { ry: rnd() * 6 });
   },
-  // Hufeisen am Brett, gekreuzte Zangen
+  // Hufeisen am Brett, gekreuzte Hämmer und Zangen darunter
   smith(e, k) {
-    const M = e.b2.metal;
-    k.boxB(e.W, 1.0, 0.18, 0.04, 0, 1.75, 0.02, { color: WOOD.dark });
-    for (let i = 0; i < 4; i++) k.part(GEO.torus(0.22, 4, 10, Math.PI * 1.4), M, -0.36 + i * 0.24, 1.84, 0.06, 0.07, 0.07, 0.07, { rz: -Math.PI * 0.2, color: '#4a4846' });
-    for (const sx of [-1, 1]) {
-      k.rod(M, sx * 0.3, 1.2, 0.05, -sx * 0.15, 1.65, 0.05, 0.016, { seg: 4, color: '#2e2e30' });
-      k.rod(M, -sx * 0.15, 1.65, 0.05, -sx * 0.2, 1.7, 0.05, 0.022, { seg: 4, color: '#2e2e30' });
+    k.boxB(e.W, 1.06, 0.2, 0.04, 0, 1.74, 0.045, { color: WOOD.dark });
+    for (let i = 0; i < 4; i++) {
+      k.rod(e.b2.metal, -0.36 + i * 0.24, 1.88, 0.06, -0.36 + i * 0.24, 1.89, 0.11, 0.006, { seg: 6, color: '#3a3936' });
+      horseshoe(e, k, -0.36 + i * 0.24, 1.82, 0.082, 0.062, { rz: Math.PI });
     }
+    for (const sx of [-1, 1]) put(k, tongsGeo(), e.b2.metal, sx * 0.2, 1.7, 0.09, { rz: sx * 0.06 }, 0.9);
+    armsAt(e, k, 'hammer', 0, 1.33, 0.09, { rz: Math.PI, ry: Math.PI / 2 }, ['#6a6c70', '#6a4428', '#55524c']);
   },
   // gerahmtes Stickbild (Muster aus der Teppichtextur)
   sampler(e, k, rnd) {
     const y = 1.75;
     // Muster eines Teppichs, der im Raum schon liegt (gleiches Material → kein zusätzlicher Drawcall)
-    const rug = e.def.furniture.find((f) => f.type === 'rug');
-    const v = rug ? (rug.variant === 1 ? 1 : rug.pos[0] > 0 ? 2 : 0) : Math.floor(rnd() * 3);
-    k.box(e.W, 0.62, 0.48, 0.035, 0, y, 0.02, { color: WOOD.dark });
-    k.box(e.b2.rug(v), 0.52, 0.38, 0.01, 0, y, 0.04, { uv: 'keep' });
-    k.box(e.b2.metal, 0.012, 0.012, 0.012, 0, y + 0.3, 0.02, { color: '#3a3a3a' });
+    const rug = e.def.furniture.find((f) => f.type === 'rug' && f.variant !== 1);
+    const v = rug ? (rug.pos[0] > 0 ? 2 : 0) : rnd() < 0.5 ? 0 : 2;
+    pictureFrame(e, k, 0.64, 0.46, y);
+    k.box(e.b2.rug(v), 0.56, 0.38, 0.01, 0, y, 0.07, { uv: 'keep' });
   },
   // gerahmte Landkarte
   map(e, k) {
     const y = 1.7;
-    k.box(e.W, 1.0, 0.74, 0.04, 0, y, 0.025, { color: '#4a3020' });
-    k.box(e.b2.map, 0.9, 0.64, 0.01, 0, y, 0.05, { uv: 'keep' });
+    pictureFrame(e, k, 1.0, 0.74, y);
+    k.box(e.b2.map, 0.92, 0.66, 0.01, 0, y, 0.07, { uv: 'keep' });
   },
 };
 
-function herbBundleDecor(e: FurnEnv, k: Kit, x: number, y: number, z: number, rnd: () => number, len: number): void {
-  const col = ['#6a8a4a', '#7a7a3a', '#8a6a9a', '#5a7a3a', '#9a8a4a', '#6a5a3a'][Math.floor(rnd() * 6)];
-  k.rod(e.VC, x, y, z, x, y - 0.06, z, 0.006, { color: '#b8a070', seg: 3 });
-  k.cyl(e.VC, 0.022, 0.05, x, y - 0.08, z, { color: '#8a6a3a', seg: 6 });
-  k.part(GEO.cone(7), e.b2.leaf, x, y - 0.1 - len / 2, z, 0.07 + rnd() * 0.03, len, 0.07 + rnd() * 0.03, { rx: Math.PI, color: col });
-  for (let i = 0; i < 3; i++) k.sphere(e.b2.leaf, 0.03, 0.06, 0.02, x + (rnd() - 0.5) * 0.08, y - 0.15 - rnd() * len * 0.7, z + (rnd() - 0.5) * 0.06, { color: shade(col, 0.85 + rnd() * 0.3), rz: rnd() });
+const plateOf = ([glaze, band]: readonly [string, string]): THREE.BufferGeometry => pot('plate', glaze, band);
+
+/** Bilderrahmen mit Goldleiste, hängt an einem Nagel */
+function pictureFrame(e: FurnEnv, k: Kit, w: number, h: number, y: number): void {
+  for (const s of [-1, 1]) {
+    k.box(e.W, w + 0.08, 0.055, 0.045, 0, y + s * (h / 2), 0.075, { color: WOOD.dark });
+    k.box(e.W, 0.055, h, 0.045, s * (w / 2), y, 0.075, { color: WOOD.dark });
+    k.box(e.b2.gold, w - 0.05, 0.01, 0.012, 0, y + s * (h / 2 - 0.032), 0.088);
+    k.box(e.b2.gold, 0.01, h - 0.05, 0.012, s * (w / 2 - 0.032), y, 0.088);
+    k.rod(e.VC, s * w * 0.3, y + h / 2, 0.07, 0, y + h / 2 + 0.12, 0.075, 0.003, { seg: 4, color: '#a08a5a' });
+  }
+  k.sphere(e.b2.metal, 0.009, 0.009, 0.009, 0, y + h / 2 + 0.122, 0.078, { color: '#8a7444' });
+}
+
+/** geschwungene Konsole, Oberkante y = 0, ragt 0,15 nach +Z */
+function shelfBracket(): THREE.BufferGeometry {
+  return GEO.custom('shelfBracket', () => {
+    const s = new THREE.Shape();
+    s.moveTo(0, 0);
+    s.lineTo(0.15, 0);
+    s.lineTo(0.15, -0.025);
+    s.bezierCurveTo(0.09, -0.03, 0.1, -0.08, 0.05, -0.09);
+    s.bezierCurveTo(0.03, -0.1, 0.03, -0.15, 0, -0.17);
+    s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.024, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1, curveSegments: 6 });
+    g.translate(0, 0, -0.012);
+    g.rotateY(-Math.PI / 2);
+    return g;
+  });
 }
 
 function hashSide(s: Side): number {
@@ -416,7 +450,7 @@ function wallPieces(k: Kit, mat: THREE.Material, L: number, H: number, ops: Open
   let cur = -L / 2 - ext;
   const piece = (u0: number, u1: number, y0: number, y1: number) => {
     if (u1 - u0 < 0.005 || y1 - y0 < 0.005) return;
-    k.boxB(mat, u1 - u0, y1 - y0, T, (u0 + u1) / 2, y0, -T / 2, { uvScale: 2.2 });
+    k.boxB(mat, u1 - u0, y1 - y0, T, (u0 + u1) / 2, y0, -T / 2, { uvScale: 2.2, sharp: true });
   };
   for (const op of ops) {
     const a = op.u - op.w / 2;
@@ -453,10 +487,10 @@ function spandrels(k: Kit, mat: THREE.Material, op: Opening): void {
 }
 
 /** Fachwerk auf der Innenseite: Schwelle, Rähm, Ständer, Riegel, Streben */
-function timberFrame(k: Kit, mats: MaterialLibrary, L: number, H: number, ops: Opening[]): void {
+function timberFrame(k: Kit, mats: MaterialLibrary, b2: B2Mats, L: number, H: number, ops: Opening[]): void {
   const M = mats.timber;
-  const z = 0.025;
-  const dd = 0.06;
+  const z = 0.03;
+  const dd = 0.075;
   const add = (w: number, h: number, x: number, y: number, o: { rz?: number } = {}) => k.box(M, w, h, dd, x, y, z, { uvScale: 1.2, rz: o.rz });
   // Schwelle (unterbrochen an Türen) & Rähm
   const doorOps = ops.filter((o) => o.kind === 'door');
@@ -505,6 +539,18 @@ function timberFrame(k: Kit, mats: MaterialLibrary, L: number, H: number, ops: O
       const mid = (a + b) / 2;
       if (ops.some((o) => mid > o.u - o.w / 2 && mid < o.u + o.w / 2 && ry > o.y0 - 0.12 && ry < o.y1 + 0.12)) continue;
       add(b - a, 0.14, mid, ry);
+    }
+  }
+  // Putzfelder zwischen den Hölzern (Fenster und Türen ausgespart)
+  const wall = wallShade(L, H);
+  const bands: [number, number][] = [[0.2, rails[0] - 0.07], [rails[0] + 0.07, rails[1] - 0.07], [rails[1] + 0.07, H - 0.22]];
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const a = sorted[i] + 0.09, b = sorted[i + 1] - 0.09, mid = (a + b) / 2;
+    const op = ops.find((o) => mid > o.u - o.w / 2 && mid < o.u + o.w / 2);
+    if (!op) for (const [y0, y1] of bands) plasterField(k, b2.plasterVC, a, b, y0, y1, PLASTER, wall);
+    else {
+      if (op.y0 > 0.3) plasterField(k, b2.plasterVC, a, b, 0.2, op.y0, PLASTER, wall);
+      plasterField(k, b2.plasterVC, a, b, op.y1, H - 0.22, PLASTER, wall);
     }
   }
   // Streben in freien Feldern
@@ -566,30 +612,10 @@ function windowAt(k: Kit, mats: MaterialLibrary, b2: B2Mats, def: InteriorDef, o
   const M = mats.timber;
   // Scheibe
   k.box(mats.daylightWindow, w, h, 0.03, op.u, cy, -T * 0.55, { uvScale: 0.7, cast: false });
-  // Rahmen, Sprossenkreuz
-  k.box(M, w + 0.04, 0.08, 0.1, op.u, op.y1 - 0.04, -T * 0.5, { uvScale: 1.2 });
-  k.box(M, w + 0.04, 0.08, 0.1, op.u, op.y0 + 0.04, -T * 0.5, { uvScale: 1.2 });
-  for (const sx of [-1, 1]) k.box(M, 0.08, h, 0.1, op.u + sx * (w / 2 - 0.04), cy, -T * 0.5, { uvScale: 1.2 });
-  k.box(M, 0.05, h, 0.06, op.u, cy, -T * 0.5, { uvScale: 1.2 });
-  k.box(M, w, 0.05, 0.06, op.u, op.y0 + h * 0.62, -T * 0.5, { uvScale: 1.2 });
-  // Fensterbank
-  k.boxB(mats.vertexColorWood, w + 0.24, 0.05, 0.3, op.u, op.y0 - 0.05, 0.05, { color: WOOD.mid });
-  // Vorhänge in wohnlichen Räumen
-  const curtain: Record<string, string> = { tavern: '#7a2a24', home: '#3a5a8a', herbs: '#5a7a4a', hall: '#2a3a6a', shop: '#8a6a3a' };
-  const cc = curtain[def.ambient];
-  if (cc && def.walls !== 'stone') {
-    k.cyl(mats.vertexColorWood, 0.02, w + 0.6, op.u, op.y1 + 0.12, 0.08, { rz: Math.PI / 2, seg: 6, color: WOOD.dark });
-    for (const sx of [-1, 1]) {
-      const x = op.u + sx * (w / 2 + 0.12);
-      for (let i = 0; i < 3; i++) k.box(b2.fabricVC, 0.12, h + 0.15, 0.02, x + sx * (i - 1) * 0.09, op.y1 + 0.1 - (h + 0.15) / 2, 0.07 + (i % 2) * 0.025, { color: shade(cc, 0.9 + i * 0.07), rz: sx * 0.02 });
-      k.box(b2.fabricVC, 0.32, 0.05, 0.06, x, op.y0 + h * 0.45, 0.09, { color: shade(cc, 0.75) });
-    }
-  }
-  // Blumentopf auf der Fensterbank (gelegentlich)
-  if (rnd() < 0.4 && def.ambient !== 'forge') {
-    k.geo(GEO.lathe('wpot', [[0, 0], [0.07, 0], [0.09, 0.12], [0, 0.12]], 10), b2.gloss, op.u + (rnd() - 0.5) * 0.4, op.y0, 0.08, 1, 1, 1, { color: '#b8643a' });
-    k.sphere(b2.leaf, 0.1, 0.09, 0.1, op.u + 0, op.y0 + 0.18, 0.08, { color: '#5a8a3e' });
-  }
+  // Vorhänge nur in wohnlichen Räumen, Topfpflanze gelegentlich
+  const curtain: Record<string, string> = { tavern: '#74302a', home: '#46607c', herbs: '#5c7450', hall: '#34406a', shop: '#8a6e44' };
+  const plant = rnd() < 0.45 && def.ambient !== 'forge' ? 0.15 + rnd() * 0.7 : 0;
+  dressedWindow(k, M, mats.vertexColorWood, b2, op.u, w, op.y0, h, T * 0.5, def.walls !== 'stone' ? (curtain[def.ambient] ?? null) : null, plant);
   // Lichtbahn
   const dir = new THREE.Vector3((rnd() - 0.5) * 0.35, -0.55, 0.83).normalize();
   k.geo(shaftGeo(w * 0.9, h * 0.85, dir, 3.4), b2.shaft, op.u, cy, -0.05, 1, 1, 1, { uv: 'keep', cast: false, recv: false });
@@ -755,7 +781,7 @@ function partition(ctx: BuildContext, k: Kit, mats: MaterialLibrary, def: Interi
   if (def.walls === 'plaster_timber') {
     for (const side of [1, -1]) {
       const sk = pk.at(0, 0, side * (t / 2), side > 0 ? 0 : Math.PI);
-      timberFrame(sk, mats, len, H, ops.map((o) => ({ ...o, u: side > 0 ? o.u : -o.u })));
+      timberFrame(sk, mats, b2mats(mats), len, H, ops.map((o) => ({ ...o, u: side > 0 ? o.u : -o.u })));
     }
   }
   for (const op of ops) {
@@ -767,7 +793,11 @@ function partition(ctx: BuildContext, k: Kit, mats: MaterialLibrary, def: Interi
     const lw = op.w - 0.06;
     const n = 5;
     for (let i = 0; i < n; i++) dk.boxB(mats.vertexColorWood, lw / n - 0.006, op.y1 - 0.06, 0.04, (lw * (i + 0.5)) / n, 0.02, -0.02, { color: shade('#8a6440', 0.92 + (i % 2) * 0.08) });
-    for (const y of [0.3, op.y1 - 0.4]) dk.boxB(mats.iron, lw * 0.8, 0.05, 0.012, lw * 0.4, y, 0.006, {});
+    for (const y of [0.3, op.y1 - 0.4]) {
+      dk.boxB(mats.vertexColorWood, lw - 0.08, 0.1, 0.03, lw / 2, y - 0.03, -0.055, { color: '#6a4a30' });
+      strapHinge(dk, b2mats(mats), lw * 0.75, 0, y, 0.004, 1);
+    }
+    ringPull(dk, b2mats(mats), 0.045, lw - 0.12, 1.02, 0.004);
   }
 }
 
@@ -794,9 +824,14 @@ function entranceDoor(ctx: BuildContext, mats: MaterialLibrary, b2: B2Mats, hd: 
     for (let i = 0; i < n; i++) lk.boxB(mats.vertexColorWood, lw / n - 0.006, lh, 0.05, (lw * (i + 0.5)) / n, 0.01, 0, { color: shade('#7a5434', 0.9 + (i % 3) * 0.06) });
     for (const y of [0.3, lh * 0.5, lh - 0.35]) lk.boxB(mats.vertexColorWood, lw - 0.1, 0.12, 0.04, lw / 2, y - 0.06, -0.045, { color: '#6a4428' });
     lk.rod(mats.vertexColorWood, 0.1, 0.32, -0.045, lw - 0.1, lh * 0.5 - 0.08, -0.045, 0.1, { d: 0.035, color: '#6a4428' });
-    for (const y of [0.3, lh - 0.35]) for (const sz of [-1, 1]) lk.boxB(b2.metal, lw * 0.7, 0.05, 0.012, lw * 0.35, y, sz * 0.032, { color: '#2a2a2c' });
-    for (const sz of [-1, 1]) lk.part(GEO.torus(0.15, 4, 12), b2.metal, lw - 0.15, 1.05, sz * 0.05, 0.06, 0.06, 0.06, { color: '#2a2a2c' });
-    lk.boxB(b2.metal, 0.08, 0.14, 0.012, lw - 0.15, 0.85, 0.032, { color: '#2a2a2c' });
+    // Beschläge auf beiden Seiten: geschmiedete Langbänder, Ringgriff, Schlossblech
+    for (const sz of [-1, 1]) {
+      const sk = lk.at(lw / 2, 0, 0, sz > 0 ? 0 : Math.PI);
+      for (const y of [0.3, lh - 0.35]) strapHinge(sk, b2, lw * 0.78, (-sz * lw) / 2, y, sz > 0 ? 0.03 : 0.068, sz as 1 | -1);
+      ringPull(sk, b2, 0.055, sz * (lw / 2 - 0.15), 1.05, sz > 0 ? 0.028 : 0.03);
+      sk.boxB(b2.metal, 0.08, 0.14, 0.01, sz * (lw / 2 - 0.15), 0.82, 0.03, { color: '#34332f' });
+      sk.boxB(b2.unlit, 0.012, 0.035, 0.004, sz * (lw / 2 - 0.15), 0.86, 0.036, { color: '#0c0a08' });
+    }
   } else {
     // Eisengitter
     const M = b2.metal;
@@ -906,4 +941,3 @@ function pruneColliders(region: RegionDef, areaId: string, def: InteriorDef, col
   }
 }
 
-void WOOD;

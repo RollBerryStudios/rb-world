@@ -4,6 +4,7 @@ import type { MaterialLibrary } from './materials';
 import type { ColliderBox, ColliderCircle } from '../types';
 import { mulberry32, hashString } from '../../core/math';
 import * as TX from './b2_tex';
+import { MIN_BEVEL_SIDE, bevelFor, boxShape, logShape, type ShapeLook } from './kit_shapes';
 
 /**
  * Teil B2 – gemeinsame Bauhelfer: gecachte Grundgeometrien, ein Transform-„Kit“, das Teile
@@ -28,6 +29,8 @@ export interface PartOpts {
   detail?: SinkDetail;
   /** eigene Vertex-Farben der Geometrie behalten (statt `color`) */
   keepColors?: boolean;
+  /** Quader: scharfe Kanten und Box-Projektion (für aneinanderstoßende Wand- und Bodenflächen) */
+  sharp?: boolean;
 }
 
 // ───────────────────────────── Geometrie-Cache ─────────────────────────────
@@ -249,6 +252,27 @@ const _s = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _up = new THREE.Vector3(0, 1, 0);
 
+/** Holzmaterialien (Textur 'grain'): Maserung folgt dem Teil statt der Welt */
+const GRAINED = new WeakSet<THREE.Material>();
+/** Texturen für Flächen (Putz, Dielen, Pflaster, Fels): Quader daraus bleiben scharfkantig und weltprojiziert */
+const SURFACES = new WeakSet<THREE.Texture>();
+/** Mauerwerk: Blöcke bekommen Fasen, lange Mauerstücke stoßen scharfkantig aneinander */
+const MASONRY = new WeakSet<THREE.Texture>();
+
+function flatSided(mat: THREE.Material, size: number): boolean {
+  const map = (mat as THREE.MeshStandardMaterial).map;
+  return !!map && (SURFACES.has(map) || (size > 2.4 && MASONRY.has(map)));
+}
+
+const _w = new THREE.Vector3();
+
+/** Zufallswert 0…1 eines Teils aus seiner Lage (gleiche Lage ⇒ gleiches Aussehen) */
+function seedAt(m: THREE.Matrix4, w: number, h: number, d: number): number {
+  _w.setFromMatrixPosition(m);
+  const v = Math.sin(_w.x * 127.1 + _w.y * 311.7 + _w.z * 74.7 + w * 53.3 + h * 19.9 + d * 91.1) * 43758.5453;
+  return v - Math.floor(v);
+}
+
 export class Kit {
   constructor(
     public sink: Sinkish,
@@ -303,18 +327,48 @@ export class Kit {
   }
 
   /** Quader, zentriert */
-  box(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o?: PartOpts): void {
-    this.part(GEO.box(), mat, x, y, z, w, h, d, o);
+  box(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o: PartOpts = {}): void {
+    _e.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0);
+    _q.setFromEuler(_e);
+    this.block(mat, w, h, d, new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(1, 1, 1)), o);
+  }
+
+  /** Quader in fertiger Größe unter `local`: gefaste Kanten, bei Holz Maserung längs, eigener Ton je Teil */
+  private block(mat: THREE.Material, w: number, h: number, d: number, local: THREE.Matrix4, o: PartOpts): void {
+    const full = this.m.clone().multiply(local);
+    const base = { uvScale: o.uvScale, castShadow: o.cast, receiveShadow: o.recv, detail: o.detail ?? this.detail, anchor: this.anchor };
+    if (o.sharp || o.uv === 'keep' || flatSided(mat, Math.max(w, h, d))) {
+      this.sink.add(GEO.box(), mat, full.multiply(_m.makeScale(w, h, d)), { ...base, color: o.color, uv: o.uv, keepColors: o.keepColors });
+      return;
+    }
+    const grained = GRAINED.has(mat);
+    const vc = (mat as THREE.MeshStandardMaterial).vertexColors === true;
+    // Winzige Teile ohne Fase: man sieht sie nicht, sie kostet nur Dreiecke
+    const b = Math.min(w, h, d) >= MIN_BEVEL_SIDE && Math.max(w, h, d) >= 0.06 ? bevelFor(w, h, d) : 0;
+    const look: ShapeLook = { seed: seedAt(full, w, h, d), grain: grained ? (o.uvScale ?? 2) : undefined, color: vc ? new THREE.Color(o.color ?? '#ffffff') : undefined, wear: grained ? 1.2 : 1.08 };
+    this.sink.add(boxShape(w, h, d, b, look), mat, full, { ...base, uv: grained ? 'keep' : 'box', keepColors: vc });
   }
 
   /** Quader mit Unterkante bei y */
   boxB(mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o?: PartOpts): void {
-    this.part(GEO.box(), mat, x, y + h / 2, z, w, h, d, o);
+    this.box(mat, w, h, d, x, y + h / 2, z, o);
   }
 
   /** Zylinder, zentriert; top = Radiusverhältnis oben/unten */
   cyl(mat: THREE.Material, r: number, h: number, x: number, y: number, z: number, o: PartOpts & { seg?: number; top?: number; open?: boolean } = {}): void {
-    this.part(GEO.cyl(o.seg ?? 10, o.top ?? 1, o.open ?? false), mat, x, y, z, r, h, r, o);
+    const src = GEO.cyl(o.seg ?? 10, o.top ?? 1, o.open ?? false);
+    if (!GRAINED.has(mat) || o.uv === 'keep' || o.keepColors) {
+      this.part(src, mat, x, y, z, r, h, r, o);
+      return;
+    }
+    this.part(this.log(src, mat, r, h, x, y, z, o), mat, x, y, z, r, h, r, { ...o, uv: 'keep', keepColors: true });
+  }
+
+  private log(src: THREE.BufferGeometry, mat: THREE.Material, r: number, h: number, x: number, y: number, z: number, o: PartOpts): THREE.BufferGeometry {
+    const vc = (mat as THREE.MeshStandardMaterial).vertexColors === true;
+    _w.set(x, y, z);
+    const seed = seedAt(new THREE.Matrix4().makeTranslation(_w).premultiply(this.m), r, h, r);
+    return logShape(src, r, h, { seed, grain: o.uvScale ?? 2, color: vc ? new THREE.Color(o.color ?? '#ffffff') : undefined });
   }
 
   /** Zylinder mit Unterkante bei y */
@@ -341,11 +395,15 @@ export class Kit {
     if (len < 1e-5) return;
     dir.divideScalar(len);
     const q = new THREE.Quaternion().setFromUnitVectors(_up, dir);
-    const geo = o.seg ? GEO.cyl(o.seg) : GEO.box();
-    const r = o.seg ? w : w;
-    _m.compose(_p.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), q, _s.set(r, len, o.d ?? r));
-    const full = this.m.clone().multiply(_m);
-    this.sink.add(geo, mat, full, { color: o.color, uv: o.uv, uvScale: o.uvScale, castShadow: o.cast, receiveShadow: o.recv, detail: o.detail ?? this.detail, anchor: this.anchor });
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2;
+    if (!o.seg) {
+      this.block(mat, w, len, o.d ?? w, new THREE.Matrix4().compose(_p.set(mx, my, mz), q, _s.set(1, 1, 1)), o);
+      return;
+    }
+    const grained = GRAINED.has(mat);
+    const geo = grained ? this.log(GEO.cyl(o.seg), mat, w, len, mx, my, mz, o) : GEO.cyl(o.seg);
+    const full = this.m.clone().multiply(_m.compose(_p.set(mx, my, mz), q, _s.set(w, len, o.d ?? w)));
+    this.sink.add(geo, mat, full, { color: o.color, uv: grained ? 'keep' : o.uv, keepColors: grained, uvScale: o.uvScale, castShadow: o.cast, receiveShadow: o.recv, detail: o.detail ?? this.detail, anchor: this.anchor });
   }
 }
 
@@ -402,6 +460,13 @@ export interface B2Mats {
   stoneVC: THREE.MeshStandardMaterial;
   /** Quaderstein mit Vertex-Farben (Statuen, Gräber) */
   ashlarVC: THREE.MeshStandardMaterial;
+  /** Innenflächen mit Vertex-Farben (eingebackene Verschattung): Putz, Dielen, Steinplatten, Pflaster */
+  plasterVC: THREE.MeshStandardMaterial;
+  planksVC: THREE.MeshStandardMaterial;
+  flagVC: THREE.MeshStandardMaterial;
+  cobbleVC: THREE.MeshStandardMaterial;
+  /** polierter, heller Stein mit Vertex-Farben ohne Fugen (Statuen) */
+  marble: THREE.MeshStandardMaterial;
   /** Laub/Pflanzen (flach schattiert, doppelseitig) */
   leaf: THREE.MeshStandardMaterial;
   /** Stroh/Heu mit Vertex-Farbe */
@@ -462,6 +527,7 @@ export function b2mats(mats: MaterialLibrary): B2Mats {
   const stoneMap = mats.stoneWall.map ?? null;
   const stoneBump = mats.stoneWall.bumpMap ?? null;
   const ashlarMap = mats.ashlar.map ?? null;
+  const plasterRef = mats.plaster('#ffffff'), planksRef = mats.planks('#ffffff');
   const strawMap = mats.roof('thatch').map ?? null;
   const rugMats = new Map<number, THREE.MeshStandardMaterial>();
   const embers = new Map<string, { mat: THREE.MeshStandardMaterial; base: number }>();
@@ -483,6 +549,11 @@ export function b2mats(mats: MaterialLibrary): B2Mats {
     fabricVC: std({ vertexColors: true, map: fabricMap, roughness: 0.95, side: THREE.DoubleSide }),
     stoneVC: std({ vertexColors: true, map: stoneMap, bumpMap: stoneBump, bumpScale: 1.2, roughness: 0.93 }),
     ashlarVC: std({ vertexColors: true, map: ashlarMap, roughness: 0.85 }),
+    plasterVC: std({ vertexColors: true, map: plasterRef.map, bumpMap: plasterRef.bumpMap, bumpScale: 0.35, roughness: 0.95 }),
+    planksVC: std({ vertexColors: true, map: planksRef.map, bumpMap: planksRef.bumpMap, bumpScale: 0.6, roughness: 0.82 }),
+    flagVC: std({ vertexColors: true, map: mats.flagstone.map, bumpMap: mats.flagstone.bumpMap, bumpScale: 1, roughness: 0.9 }),
+    cobbleVC: std({ vertexColors: true, map: mats.cobble.map, bumpMap: mats.cobble.bumpMap, bumpScale: 1.4, roughness: 0.95 }),
+    marble: std({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }),
     leaf: std({ vertexColors: true, roughness: 0.88, flatShading: true, side: THREE.DoubleSide }),
     strawVC: std({ vertexColors: true, map: strawMap, roughness: 0.95 }),
     waterStill: std({ color: '#3d5a62', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.86 }),
@@ -524,6 +595,9 @@ export function b2mats(mats: MaterialLibrary): B2Mats {
     },
     embers,
   };
+  for (const g of [mats.wood, mats.woodLight, mats.timber, mats.vertexColorWood, m.woodDS]) GRAINED.add(g);
+  for (const g of [mats.planks('#ffffff'), mats.plaster('#ffffff'), mats.cobble, mats.flagstone, m.rock]) if (g.map) SURFACES.add(g.map);
+  for (const g of [mats.stoneWall, mats.ashlar]) if (g.map) MASONRY.add(g.map);
   b2Cache.set(mats, m);
   return m;
 }

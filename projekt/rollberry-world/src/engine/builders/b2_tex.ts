@@ -226,78 +226,69 @@ export function mapTexture(): THREE.CanvasTexture {
 }
 
 const RUG_PALETTES = [
-  { field: '#8a2a22', border: '#2a2a4a', accent: '#d8a848', light: '#e8d8b0' },
-  { field: '#2a4a7a', border: '#7a2a2a', accent: '#d8b04a', light: '#e8e0c8' },
-  { field: '#3a5a3a', border: '#6a3a22', accent: '#d8b860', light: '#e0d8b8' },
+  { field: '#6e2e28', field2: '#7f3a30', border: '#2e3448', accent: '#b8934e', light: '#d6c7a2', dark: '#241c20' },
+  { field: '#35506e', field2: '#40607e', border: '#6a3230', accent: '#b8954e', light: '#d8cdb0', dark: '#1e2632' },
+  { field: '#47583c', field2: '#546848', border: '#5c3a28', accent: '#bba064', light: '#d4cba8', dark: '#22281c' },
 ];
 
-/** Gewebter Teppich mit Bordüre und Medaillon */
+/**
+ * Geknüpfter Teppich: jedes Bildpunktpaar ist ein Knoten – Bordüre mit Ranken, gestuftes Medaillon, Blütenstreu;
+ * gedeckte Wolltöne, ausgetretene Mitte, sichtbare Schussreihen.
+ */
 export function rugTexture(v: number): THREE.CanvasTexture {
-  return make(`rug${v}`, 256, 256, (ctx, w, h) => {
+  // Läufer (Muster 1) sind schmal und lang: eigenes Seitenverhältnis, drei Medaillons hintereinander
+  const long = v % 3 === 1, N = long ? 84 : 144, M = long ? 296 : 100;
+  return make(`rug${v}`, N * 3, M * 3, (ctx, w) => {
     const p = RUG_PALETTES[v % RUG_PALETTES.length];
     const rnd = mulberry32(600 + v);
-    ctx.fillStyle = p.border;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = p.light;
-    ctx.fillRect(10, 10, w - 20, h - 20);
-    ctx.fillStyle = p.border;
-    ctx.fillRect(16, 16, w - 32, h - 32);
-    // Bordürenmuster
-    ctx.fillStyle = p.accent;
-    for (let i = 24; i < w - 24; i += 14) {
-      for (const y of [22, h - 30]) {
-        ctx.beginPath();
-        ctx.moveTo(i, y + 4);
-        ctx.lineTo(i + 4, y);
-        ctx.lineTo(i + 8, y + 4);
-        ctx.lineTo(i + 4, y + 8);
-        ctx.fill();
+    const px = w / N;
+    const pal = { f: p.field, g: p.field2, b: p.border, a: p.accent, l: p.light, d: p.dark };
+    type C = keyof typeof pal;
+    const rgbOf = Object.fromEntries(Object.entries(pal).map(([k, c]) => [k, [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))])) as Record<C, number[]>;
+    // Vierfach gespiegelt: Muster nur im ersten Viertel beschrieben (x, y = Abstand vom Rand)
+    const at = (i: number, j: number): C => {
+      const x = Math.min(i, N - 1 - i), y = Math.min(j, M - 1 - j), e = Math.min(x, y), along = x < y ? y : x;
+      if (e < 2) return 'd';
+      if (e < 4) return 'a';
+      if (e < 5) return 'd';
+      if (e < 17) {
+        // Hauptbordüre: Ranke mit Blüten im Wechsel
+        const t = along % 14, q = e - 10.5, wave = Math.round(3 * Math.sin((along / 14) * Math.PI * 2));
+        const flower = Math.abs(t - 3.5) + Math.abs(q - 2.5) < 3 || Math.abs(t - 10.5) + Math.abs(q + 2.5) < 3;
+        if (flower) return Math.abs(t - 3.5) + Math.abs(q - 2.5) < 1.2 || Math.abs(t - 10.5) + Math.abs(q + 2.5) < 1.2 ? 'a' : 'l';
+        return Math.abs(q - wave) < 0.9 ? 'g' : 'b';
       }
-      for (const x of [22, w - 30]) {
-        ctx.beginPath();
-        ctx.moveTo(x + 4, i);
-        ctx.lineTo(x + 8, i + 4);
-        ctx.lineTo(x + 4, i + 8);
-        ctx.lineTo(x, i + 4);
-        ctx.fill();
-      }
-    }
-    ctx.fillStyle = p.field;
-    ctx.fillRect(38, 38, w - 76, h - 76);
-    // Medaillon
-    const cx = w / 2;
-    const cy = h / 2;
-    ctx.fillStyle = p.accent;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 70);
-    ctx.lineTo(cx + 48, cy);
-    ctx.lineTo(cx, cy + 70);
-    ctx.lineTo(cx - 48, cy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = p.border;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 50);
-    ctx.lineTo(cx + 32, cy);
-    ctx.lineTo(cx, cy + 50);
-    ctx.lineTo(cx - 32, cy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = p.light;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fill();
-    // Eckornamente
-    ctx.fillStyle = p.accent;
-    for (const [x, y] of [[56, 56], [w - 56, 56], [56, h - 56], [w - 56, h - 56]]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Abnutzung/Flor
-    for (let i = 0; i < 2500; i++) {
-      ctx.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${0.04 + rnd() * 0.05})`;
-      ctx.fillRect(rnd() * w, rnd() * h, 2, 2);
+      if (e < 18) return 'd';
+      if (e < 21) return (along >> 1) % 2 ? 'l' : 'a';
+      if (e < 22) return 'd';
+      const cx = Math.abs(i - (N - 1) / 2), cy = long ? Math.abs((j % (M / 3)) - (M / 3 - 1) / 2) : Math.abs(j - (M - 1) / 2);
+      // gestuftes Medaillon
+      const m = Math.floor(cx / 3) * 3 * (long ? 1.5 : 0.62) + Math.floor(cy / 3) * 3;
+      if (m < 5) return 'a';
+      if (m < 9) return 'b';
+      if (m < 12) return 'l';
+      if (m < 22) return (Math.floor(cx) + Math.floor(cy)) % 6 === 0 ? 'a' : 'b';
+      if (m < 25) return 'a';
+      if (m < 27) return 'd';
+      // Eckzwickel
+      const c = Math.floor((x - 22) / 3) * 3 + Math.floor((y - 22) / 3) * 3;
+      if (c < 15) return c < 3 ? 'a' : c > 11 ? 'a' : (x + y) % 5 === 0 ? 'l' : 'b';
+      // Blütenstreu im Feld
+      const gx = ((x + 3) % 10) - 5, gy = ((y + 3 + (Math.floor((x + 3) / 10) % 2) * 5) % 10) - 5, r = Math.abs(gx) + Math.abs(gy);
+      if (r === 0) return 'l';
+      if (r === 1) return 'a';
+      return (x * 3 + y * 5) % 11 < 2 ? 'g' : 'f';
+    };
+    for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) {
+      const c = rgbOf[at(i, j)], cx = i / N - 0.5, cy = j / M - 0.5;
+      const worn = 1 + 0.12 * Math.exp(-(cx * cx + cy * cy) * 9), row = j % 2 ? 0.94 : 1.03, k = worn * row * (0.9 + rnd() * 0.2);
+      ctx.fillStyle = `rgb(${c.map((q) => Math.min(255, Math.round(q * k + (worn - 1) * 60))).join(',')})`;
+      ctx.fillRect(i * px, j * px, px, px);
+      // Knoten: heller Kopf, dunkler Fuß
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(i * px, j * px + px - 0.8, px, 0.8);
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.fillRect(i * px + (j % 2 ? 0 : px / 2), j * px, px / 2, px / 2);
     }
   });
 }
