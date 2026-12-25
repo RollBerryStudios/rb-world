@@ -15,6 +15,7 @@ import type { BuiltArea, LightAnchor } from '../src/engine/types';
  * Dev-Harness Teil B2:
  *   ?view=market|farm|cemetery|clearing|fisher   Außenrequisiten (+ &night=1, &b1=1 echte Gebäude von B1)
  *   ?interior=tavern|store|smithy|herbalist|temple|townhall|house_mahlstein|crypt  (+ &top=1 Draufsicht, &night=1)
+ *   ?gallery=barrel:1,well,cart&cols=3&step=4&dist=9   einzelne Requisiten auf ebener Wiese
  *   ?items=1                                     alle Gegenstandsmodelle
  *   &studio=1 Arbeitslicht im Innenraum   &hud=0 ohne Einblendungen
  *   &cam=x,y,z,tx,ty,tz  Kameraposition/-ziel   &open=1 Türen/Deckel offen, Amulett sichtbar
@@ -200,6 +201,46 @@ async function exterior(view: string) {
   return { ms, colliders: area.colliders.length, lights: area.lights.length, handles: Object.keys(area.handles).length };
 }
 
+// ───────────────────────────── Galerie einzelner Requisiten ─────────────────────────────
+
+/** ?gallery=barrel:1,well,cart&cols=3&step=4&dist=9&yaw=0.6&h=0.9 – Requisiten auf ebener Wiese nebeneinander (typ:variante:drehung) */
+function gallery(list: string) {
+  const flat = { heightAt: () => 0, groundAt: () => 'grass', normalAt: () => new THREE.Vector3(0, 1, 0) } as unknown as Heightfield;
+  const items = list.split(','), cols = Number(params.get('cols') ?? Math.min(3, items.length)), step = Number(params.get('step') ?? 4);
+  const rows = Math.ceil(items.length / cols);
+  const props = items.map((q, i) => {
+    const [type, v, rot] = q.split(':');
+    const x = ((i % cols) - (cols - 1) / 2) * step, z = (Math.floor(i / cols) - (rows - 1) / 2) * step;
+    const line = type === 'fence' || type === 'hedge' || type === 'stone_wall';
+    return { type, pos: [x, z], variant: Number(v ?? 0), rot: Number(rot ?? 0), color: params.get('color') ?? undefined, points: line ? [[x - step * 0.45, z], [x + step * 0.45, z]] : undefined };
+  });
+  const region = { ...EICHENFURT, props, readables: params.get('tablet') ? [{ kind: 'tablet', pos: props[0].pos }] : [] } as unknown as typeof EICHENFURT;
+  const ctx = createBuildContext(mats, flat);
+  const t0 = performance.now();
+  buildOutdoorProps(region, ctx);
+  area = finalizeBuildContext(ctx, 40);
+  const ms = performance.now() - t0;
+  scene.add(area.root);
+  scene.background = new THREE.Color('#a8c4dc');
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: params.get('ground') ?? '#6f8a4a' }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  const sun = new THREE.DirectionalLight('#fff2dc', 2.6);
+  sun.position.set(14, 24, 18);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 80 });
+  sun.shadow.bias = -0.0005;
+  scene.add(ground, sun, new THREE.HemisphereLight('#c8dcf0', '#5a5040', 1.1));
+  const d = Number(params.get('dist') ?? 9), yaw = Number(params.get('yaw') ?? 0.5), h = Number(params.get('h') ?? 0.8), el = Number(params.get('el') ?? 0.42);
+  poolAnchors = area.lights;
+  makePool(4);
+  setCam([Math.sin(yaw) * d * Math.cos(el), h + d * Math.sin(el), Math.cos(yaw) * d * Math.cos(el), 0, h, 0]);
+  let tris = 0;
+  area.root.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g && o.visible) tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3; });
+  return { ms, colliders: area.colliders.length, lights: area.lights.length, handles: Math.round(tris) };
+}
+
 // ───────────────────────────── Innenraum ─────────────────────────────
 
 function interior(id: string) {
@@ -338,6 +379,7 @@ async function main() {
   try {
     if (params.get('items')) meta = items();
     else if (params.get('interior')) meta = interior(params.get('interior')!);
+    else if (params.get('gallery')) meta = gallery(params.get('gallery')!);
     else meta = await exterior(params.get('view') ?? 'market');
   } catch (err) {
     console.error(err);

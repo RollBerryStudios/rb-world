@@ -511,6 +511,9 @@ export interface FoliageSpec {
   cards?: number;
   size?: number;
   squash?: number;
+  /** Holz mit Borke: Stamm, Äste, Wurzeln als verjüngte Röhren (Punkte und Radien) */
+  limbs?: readonly { path: readonly (readonly [number, number, number])[]; radii: readonly number[]; radial?: number }[];
+  bark?: { base: string; top: string; height: number };
 }
 
 /** Laubkörper aus Ballen, statisch (ohne Wind); Farben als Vertexfarben, UV im Laub-Atlas */
@@ -529,6 +532,11 @@ export function foliageGeometry(o: FoliageSpec): THREE.BufferGeometry {
   const acc = new GeoAcc();
   acc.hasUv = true;
   const still = () => 0;
+  if (o.limbs) {
+    const b = o.bark ?? { base: '#5a4836', top: '#76624c', height: 4 };
+    const bark = barkColorFn(col(b.base), col(b.top), b.height, o.seed, col('#5c7a34'));
+    for (const l of o.limbs) tube(acc, l.path.map((q) => v3(...q)), [...l.radii], { radial: l.radial ?? 8, color: bark, sway: still, cap: true, uv: LEAF_UV.rough });
+  }
   o.clumps.forEach(([x, y, z, r], i) => {
     const b: Clump = { c: v3(x, y, z), r, squash, tone: tones[Math.floor(rnd() * tones.length)].clone().multiplyScalar(0.92 + rnd() * 0.16) };
     blob(acc, b.c, r * 0.66, { detail: 0, squash, seed: o.seed * 5 + i, rough: 0.12, crownCenter: crown, normalBlend: 0.6, color: (p, n) => color(p, n, b, 0.2).multiplyScalar(0.8), sway: still, tint: 1, uv: LEAF_UV.carpet });

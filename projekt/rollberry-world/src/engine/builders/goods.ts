@@ -8,10 +8,10 @@ import { mulberry32, hashString } from '../../core/math';
  */
 
 export type RGB = [number, number, number];
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
 const cache = new Map<string, THREE.BufferGeometry>();
-function cached(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+export function cached(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let g = cache.get(key);
   if (!g) cache.set(key, (g = make()));
   return g;
@@ -21,17 +21,17 @@ export function rgb(c: THREE.ColorRepresentation, f = 1): RGB {
   const k = new THREE.Color(c);
   return [Math.min(1, k.r * f), Math.min(1, k.g * f), Math.min(1, k.b * f)];
 }
-const mul = (c: RGB, f: number): RGB => [Math.min(1, c[0] * f), Math.min(1, c[1] * f), Math.min(1, c[2] * f)];
-const mixc = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const mul = (c: RGB, f: number): RGB => [Math.min(1, c[0] * f), Math.min(1, c[1] * f), Math.min(1, c[2] * f)];
+export const mixc = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
-const smooth = (a: number, b: number, x: number): number => {
+export const smooth = (a: number, b: number, x: number): number => {
   const t = clamp01((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
 const TAU = Math.PI * 2;
 
 /** Sammelt Dreiecksnetze mit weichen Normalen je Netz; `build()` liefert eine indizierte Geometrie */
-class Mesh {
+export class Mesh {
   pos: number[] = [];
   nor: number[] = [];
   col: number[] = [];
@@ -129,7 +129,7 @@ class Mesh {
 /**
  * Profil [Radius, Höhe, …] glätten: Catmull-Rom zwischen Knicken; ein doppelt angegebener Punkt ist eine harte Kante.
  */
-function smoothProfile(pts: [number, number][], sub: number): [number, number][] {
+export function smoothProfile(pts: [number, number][], sub: number): [number, number][] {
   const runs: [number, number][][] = [[]];
   pts.forEach((p, i) => {
     runs[runs.length - 1].push(p);
@@ -516,7 +516,7 @@ export type Herb = 'lavender' | 'sage' | 'yarrow' | 'rosemary' | 'mint' | 'dried
 export const HERBS: readonly Herb[] = ['lavender', 'sage', 'yarrow', 'rosemary', 'mint', 'dried'];
 
 /** Blatt: Mittelrippe von p in Richtung (dx, dy, dz), Breite w, leicht gefaltet und zur Spitze gebogen */
-function leaf(m: Mesh, p: V3, dir: THREE.Vector3, up: THREE.Vector3, len: number, w: number, c: RGB): void {
+export function leaf(m: Mesh, p: V3, dir: THREE.Vector3, up: THREE.Vector3, len: number, w: number, c: RGB): void {
   const s = new THREE.Vector3().crossVectors(dir, up).normalize().multiplyScalar(w / 2);
   const n = new THREE.Vector3().crossVectors(s, dir).normalize();
   const at = (t: number, k: number, lift: number): V3 => [

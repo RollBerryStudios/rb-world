@@ -445,8 +445,8 @@ export function robeGeo(color: string): THREE.BufferGeometry {
 }
 
 /** Strahlensonne (Scheibe Radius r) mit Gesichtsring und abwechselnd geraden und gewellten Strahlen, Vorderseite +Z */
-export function sunDisc(k: Kit, gold: THREE.Material, r: number): void {
-  k.geo(sunGeo(), gold, 0, 0, 0, r, r, r);
+export function sunDisc(k: Kit, gold: THREE.Material, r: number, color?: string): void {
+  k.geo(sunGeo(), gold, 0, 0, 0, r, r, r, { color });
 }
 
 let sun: THREE.BufferGeometry | null = null;
