@@ -76,9 +76,17 @@ const VIEWS: Record<string, { area: string; cam: [number, number, number]; targe
   m_top: { area: MINE, cam: [0, 75, 2], target: [0, 0, 0] },
 };
 
+/** ?at=x,z,Abstand,Winkel,Höhe[,m] – freie Ansicht auf einen Punkt (Winkel in Grad, `m` = im Stollen) */
+const at = params.get('at')?.split(',');
+if (at) {
+  const [x, z, d = 4, yaw = 30, h = 1.8] = at.slice(0, 5).map(Number), a = (yaw * Math.PI) / 180;
+  VIEWS.at = { area: at[5] === 'm' ? MINE : EXT, cam: [x + Math.sin(a) * d, h, z + Math.cos(a) * d], target: [x, Number(at[6] ?? 0.6), z] };
+}
+
 const world = new World(renderer, EICHENFURT, quality);
 let ready = false;
-let current = params.get('view') ?? 'm_entry';
+let current = at ? 'at' : (params.get('view') ?? 'm_entry');
+if (params.get('hud') === '0') document.head.append(Object.assign(document.createElement('style'), { textContent: 'body > :not(canvas) { display: none !important }' }));
 
 function fakeState(): GameState {
   const traps: Record<string, 'spotted' | 'disarmed' | 'triggered'> = {};

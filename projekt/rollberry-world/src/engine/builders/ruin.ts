@@ -3,8 +3,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PropDef, RegionDef, SpecialDef, Vec2 } from '../../data/types';
 import { hashString, mulberry32, smoothstep } from '../../core/math';
 import { SimplexNoise } from '../../core/noise';
-import { applyBoxUV, type BuildContext } from './sink';
-import { b2mats, carvedStoneGeo, mossy } from './b2_kit';
+import { GeometrySink, applyBoxUV, type BuildContext } from './sink';
+import { GEO, Kit, b2mats, carvedStoneGeo, mossy } from './b2_kit';
+import { runeStrokes } from './dungeon_parts';
+import { partEnv, type PartEnv } from './dnd_parts';
+import { leafCapital } from './furniture_parts';
+import { moundGeo } from './outdoor_parts';
+import { blockGeo, drumGeo } from './rock_parts';
+import { RUIN_TONES, blockWall, courseTop, curbRow, oldBrazier, pavingCell, rubblePile, ruinColumn, sealLid, wedgeGeo, windowDressing, type WallHole } from './ruin_parts';
+import { fernGeo } from './wild_parts';
 import { Acc, P, PS, cylGeo, icoGeo, mix, shade, sphereGeo, type PO, type V3 } from './arch/mesh';
 import { localMats, type LocalMats } from './arch/mats';
 import { terrainFn } from './arch/house';
@@ -20,6 +27,7 @@ interface Chunk { x: number; z: number; yaw: number; len: number; top: number; b
 
 interface RC {
   ctx: BuildContext;
+  env: PartEnv;
   lm: LocalMats;
   acc: Acc;
   ground: (x: number, z: number) => number;
@@ -29,7 +37,6 @@ interface RC {
   seal: Vec2 | null;
 }
 
-const STONE = '#a8a496';
 const MOSS = ['#4f6634', '#5a6e3a', '#47602f', '#66704a'];
 
 export function buildRuin(region: RegionDef, ctx: BuildContext): void {
@@ -38,7 +45,7 @@ export function buildRuin(region: RegionDef, ctx: BuildContext): void {
   const floor = props.find((p) => p.type === 'ruin_floor') ?? props.find((p) => p.type === 'ruin_wall');
   const sealP = props.find((p) => p.type === 'ruin_seal');
   const R: RC = {
-    ctx, lm, acc: new Acc(ctx), ground: terrainFn(ctx), noise: new SimplexNoise(907), chunks: [],
+    ctx, env: partEnv(ctx.mats), lm, acc: new Acc(ctx), ground: terrainFn(ctx), noise: new SimplexNoise(907), chunks: [],
     center: floor ? floor.pos : [0, 0], seal: sealP ? sealP.pos : null,
   };
   const order = ['ruin_wall', 'ruin_floor', 'ruin_tower', 'ruin_arch', 'ruin_pillar', 'rubble', 'ruin_seal', 'brazier_old', 'ivy', 'magic_wisps', 'brambles'];
@@ -89,12 +96,24 @@ export function buildRuin(region: RegionDef, ctx: BuildContext): void {
 
 // ───────────────────────── Mauern ─────────────────────────
 
+/** Mauerkern eines Abschnitts (Breite cl, Rahmen +Z = quer): spart Öffnungen aus, bleibt hinter den Quadern verborgen */
+function core(R: RC, cx: number, cz: number, yaw: number, cl: number, base: number, top: number, dep: number, s0: number, holes: WallHole[]): void {
+  const { acc, lm } = R, c = Math.cos(yaw), s = Math.sin(yaw);
+  const part = (x0: number, x1: number, y0: number, y1: number): void => { if (x1 - x0 > 0.02 && y1 - y0 > 0.05) { const m = (x0 + x1) / 2; acc.box(lm.stone, x1 - x0, y1 - y0, dep, P(cx + c * m, (y0 + y1) / 2, cz - s * m, yaw), { color: '#8f897b', s: 2.4, detail: 'core' }); } };
+  const h = holes.find((q) => q.s + q.w / 2 > s0 - cl / 2 && q.s - q.w / 2 < s0 + cl / 2), a = -cl / 2 - 0.01, b = cl / 2 + 0.01;
+  if (!h) return part(a, b, base, top);
+  part(a, b, base, Math.min(top, h.y0));
+  part(a, b, h.y1, top);
+  part(a, h.s - h.w / 2 - s0 - 0.03, h.y0, Math.min(top, h.y1));
+  part(h.s + h.w / 2 - s0 + 0.03, b, h.y0, Math.min(top, h.y1));
+}
+
 function ruinWall(R: RC, p: PropDef): void {
   const pts = p.points ?? [];
   const H = p.scale ?? 3;
   const th = 1.1;
   const rnd = mulberry32(hashString(JSON.stringify(pts)));
-  const { acc, lm } = R;
+  const { env } = R;
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
     const len = Math.hypot(bx - ax, bz - az);
@@ -106,47 +125,39 @@ function ruinWall(R: RC, p: PropDef): void {
     const n = Math.max(2, Math.round(total / 0.7));
     const cl = total / n;
     let gmin = Infinity;
+    // hohe Mauern tragen ein Spitzbogenfenster
+    const win = H >= 3.6 && n > 10 ? Math.floor(n * 0.68) : -1, holes: WallHole[] = [], prof: { top: number; g: number; base: number }[] = [];
+    const pos = (s: number): [number, number] => [ax + ux * (s - e), az + uz * (s - e)];
     for (let k = 0; k < n; k++) {
       const sm = -e + (k + 0.5) * cl;
       const cx = ax + ux * sm, cz = az + uz * sm;
       const g0 = R.ground(cx - ux * cl / 2, cz - uz * cl / 2), g1 = R.ground(cx + ux * cl / 2, cz + uz * cl / 2), gc = R.ground(cx, cz);
       const base = Math.min(g0, g1, gc) - 0.45;
       gmin = Math.min(gmin, base + 0.45);
-      const dEnd = Math.min(sm, len - sm);
-      const taper = 0.4 + 0.6 * smoothstep(-0.5, 2.4, dEnd);
+      const taper = 0.4 + 0.6 * smoothstep(-0.5, 2.4, Math.min(sm, len - sm));
       const nv = R.noise.noise2(cx * 0.32, cz * 0.32);
-      let h = H * taper * (0.66 + 0.34 * nv) + (rnd() - 0.5) * 0.4;
-      h = Math.max(0.45, h);
-      const top = gc + h;
-      // kaum Tiefenversatz: sonst blitzen die Seitenflächen als helle Striche zwischen den Abschnitten
-      const dep = th * (0.99 + rnd() * 0.01);
-      const col = shade(STONE, 0.88 + rnd() * 0.16);
-      acc.box(lm.stone, cl + 0.02, top - base, dep, P(cx, (base + top) / 2, cz, yaw), { color: col, s: 2.4 });
-      R.chunks.push({ x: cx, z: cz, yaw, len: cl, top, base, th: dep });
-      // gezackte Aufsätze
-      if (rnd() < 0.45 && h > 1) {
-        const bl = 0.25 + rnd() * 0.3, bh = 0.18 + rnd() * 0.35;
-        const off = (rnd() - 0.5) * (cl - bl);
-        acc.box(lm.stone, bl, bh, dep * 0.75, P(cx + ux * off, top + bh / 2, cz + uz * off, yaw), { color: shade(col, 0.95), s: 2.4 });
-        if (rnd() < 0.35) acc.box(lm.plain, bl * 0.8, 0.05, dep * 0.6, P(cx + ux * off, top + bh + 0.015, cz + uz * off, yaw), { color: MOSS[k % 4] });
-      }
-      // Moospolster (unregelmäßig, nicht auf jedem Stein)
-      if (rnd() < 0.42) {
-        const ml = cl * (0.5 + rnd() * 0.45), md = dep * (0.55 + rnd() * 0.4);
-        const mo = (rnd() - 0.5) * (cl - ml), mz = (rnd() - 0.5) * (dep - md);
-        acc.box(lm.plain, ml, 0.05, md, P(cx + ux * mo - uz * mz, top + 0.015, cz + uz * mo + ux * mz, yaw), { color: MOSS[Math.floor(rnd() * 4)] });
-      }
-      if (rnd() < 0.3) acc.box(lm.plain, cl * 0.8, 0.35 + rnd() * 0.4, 0.06, P(cx, gc + 0.2, cz + (rnd() < 0.5 ? 1 : -1) * 0.0, yaw, 0, 0), { color: '#4e6a34' });
-      // herabgefallene Steine
-      if (rnd() < 0.4) {
-        const side = rnd() < 0.5 ? 1 : -1;
-        const nx = -uz * side, nz = ux * side;
-        const d = th / 2 + 0.25 + rnd() * 0.5;
-        const sx = cx + nx * d, sz = cz + nz * d;
-        const s = 0.22 + rnd() * 0.25;
-        acc.box(lm.stone, s * 1.4, s, s, P(sx, R.ground(sx, sz) + s * 0.3, sz, rnd() * 3, (rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.4), { color: shade(STONE, 0.85 + rnd() * 0.15), s: 2 });
+      let h = Math.max(0.45, H * taper * (0.66 + 0.34 * nv) + (rnd() - 0.5) * 0.55);
+      if (win >= 0 && Math.abs(k - win) < 2) h = Math.max(h, 3.45 - 0.5 * Math.abs(k - win));
+      prof.push({ top: gc + h, g: gc, base });
+    }
+    const y0 = gmin - 0.35;
+    if (win >= 0) holes.push({ s: (win + 0.5) * cl, w: cl, y0: courseTop(y0, prof[win].g + 1.2), y1: courseTop(y0, prof[win].g + 2.75) });
+    const lerp = (s: number, f: 'top' | 'g'): number => { const q = Math.min(n - 1, Math.max(0, s / cl - 0.5)), a = Math.floor(q), b = Math.min(n - 1, a + 1); return f === 'top' ? prof[Math.round(q)].top * 0.6 + (prof[a][f] + (prof[b][f] - prof[a][f]) * (q - a)) * 0.4 : prof[a][f] + (prof[b][f] - prof[a][f]) * (q - a); };
+    const anchor = { x: (ax + bx) / 2, z: (az + bz) / 2 }, kit = new Kit(R.ctx.sink, undefined, undefined, anchor);
+    blockWall(kit, env, { L: total, th, y0, seed: `mauer|${ax}|${az}`, at: (s) => { const [x, z] = pos(s); return { x, z, ry: yaw }; }, top: (s) => lerp(s, 'top'), ground: (s) => lerp(s, 'g'), holes });
+    for (let k = 0; k < n; k++) {
+      const [cx, cz] = pos((k + 0.5) * cl), q = prof[k], top = Math.min(...[-0.5, 0, 0.5].map((d) => courseTop(y0, lerp((k + 0.5 + d) * cl, 'top')))) - 0.33;
+      core(R, cx, cz, yaw, cl, q.base, top, th - 0.13, (k + 0.5) * cl, holes);
+      R.chunks.push({ x: cx, z: cz, yaw, len: cl, top: q.top, base: q.base, th });
+      // herabgefallene Steine und Bewuchs am Fuß
+      for (const side of [-1, 1]) {
+        const nx = uz * -side, nz = ux * side, d = th / 2 + 0.2 + rnd() * 0.6, sx = cx + nx * d, sz = cz + nz * d, w = rnd();
+        if (w < 0.24) kit.geo(blockGeo([0.5, 0.42, 0.36][k % 3], 0.28, 0.32, k % 5, RUIN_TONES[k % 5], 1, 0.6, 1), env.b2.rockVC, sx, R.ground(sx, sz) + 0.07, sz, 1, 1, 1, { keepColors: true, ry: rnd() * 6, rx: (rnd() - 0.5) * 0.7, rz: (rnd() - 0.5) * 0.7 });
+        else if (w < 0.4) kit.geo(fernGeo(k % 3), env.b2.leaf, sx, R.ground(sx, sz) - 0.02, sz, 0.8, 0.8, 0.8, { keepColors: true, ry: rnd() * 6 });
+        else if (w < 0.6) { const mx = cx + nx * (th / 2 + 0.08), mz = cz + nz * (th / 2 + 0.08); kit.geo(moundGeo(0.42, 0.24, 0.14, 1, 81 + (k % 3)), env.VC, mx, R.ground(mx, mz) - 0.03, mz, 1, 1, 1, { keepColors: true, ry: yaw }); }
       }
     }
+    for (const h of holes) { const [x, z] = pos(h.s); windowDressing(kit.at(x, 0, z, yaw), env, h, th, true); }
     R.ctx.colliders.push({ kind: 'box', x: (ax + bx) / 2, z: (az + bz) / 2, hw: len / 2, hd: th / 2, rot: yaw, y0: gmin - 0.5, y1: gmin + H, tag: 'wall' });
   }
 }
@@ -154,33 +165,39 @@ function ruinWall(R: RC, p: PropDef): void {
 // ───────────────────────── Turm ─────────────────────────
 
 function ruinTower(R: RC, p: PropDef): void {
-  const { acc, lm } = R;
+  const { env } = R;
   const sc = p.scale ?? 1;
-  const Rr = 3.0 * sc, th = 0.95, n = 22;
+  const Rr = 3.0 * sc, th = 0.95, n = 22, rm = Rr - th / 2;
   const rnd = mulberry32(hashString('tower' + p.pos.join(',')));
   const ox = p.pos[0] - R.center[0], oz = p.pos[1] - R.center[1];
   const ol = Math.hypot(ox, oz) || 1;
   const out: Vec2 = [ox / ol, oz / ol];
   let gmin = Infinity;
+  const prof: { top: number; g: number; hgt: number }[] = [], L = Math.PI * 2 * rm, cl = L / n;
   for (let k = 0; k < n; k++) {
-    const a = ((k + 0.5) / n) * Math.PI * 2;
-    const dx = Math.sin(a), dz = Math.cos(a);
-    const rm = Rr - th / 2;
-    const x = p.pos[0] + dx * rm, z = p.pos[1] + dz * rm;
-    const g = R.ground(x, z);
+    const a = ((k + 0.5) / n) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+    const g = R.ground(p.pos[0] + dx * rm, p.pos[1] + dz * rm);
     gmin = Math.min(gmin, g);
-    const facing = dx * out[0] + dz * out[1];
-    const hgt = (1.0 + 6.8 * smoothstep(-0.35, 0.95, facing)) * (0.82 + rnd() * 0.3) * sc;
-    const w = (2 * Math.PI * Rr) / n + 0.08;
-    acc.box(lm.stone, w, hgt + 0.5, th, P(x, g - 0.5 + (hgt + 0.5) / 2, z, a), { color: shade(STONE, 0.86 + rnd() * 0.14), s: 2.4 });
-    R.chunks.push({ x, z, yaw: a, len: w, top: g + hgt, base: g - 0.5, th });
-    if (rnd() < 0.4) acc.box(lm.plain, w * 0.7, 0.05, th * 0.7, P(x, g + hgt + 0.015, z, a), { color: MOSS[k % 4] });
-    if (hgt > 4.5 && k % 4 === 0) {
-      acc.box(lm.dark, 0.14, 0.8, 0.04, P(p.pos[0] + dx * (Rr + 0.005), g + 3.4, p.pos[1] + dz * (Rr + 0.005), a), {});
-    }
-    // Gesimsband auf halber Höhe der hohen Seite
-    if (hgt > 3.6) acc.box(lm.stone, w, 0.22, th + 0.16, P(x, g + 3.0, z, a), { color: shade(STONE, 0.8), s: 1.6 });
+    const hgt = (1.0 + 6.8 * smoothstep(-0.35, 0.95, dx * out[0] + dz * out[1])) * (0.82 + rnd() * 0.3) * sc;
+    prof.push({ top: g + hgt, g, hgt });
   }
+  const y0 = gmin - 0.35, kit = new Kit(R.ctx.sink, undefined, undefined, { x: p.pos[0], z: p.pos[1] });
+  const lerp = (s: number, f: 'top' | 'g'): number => { const q = (s / cl - 0.5 + n) % n, a = Math.floor(q), b = (a + 1) % n; return prof[a][f] + (prof[b][f] - prof[a][f]) * (f === 'top' ? smoothstep(0.25, 0.75, q - a) : q - a); };
+  const holes: WallHole[] = [];
+  for (let k = 0; k < n; k++) if (prof[k].hgt > 4.5 && k % 4 === 0) holes.push({ s: (k + 0.5) * cl, w: 0.17, y0: courseTop(y0, prof[k].g + 2.9), y1: courseTop(y0, prof[k].g + 3.85) });
+  const at = (s: number): { x: number; z: number; ry: number } => { const a = s / rm; return { x: p.pos[0] + Math.sin(a) * rm, z: p.pos[1] + Math.cos(a) * rm, ry: a }; };
+  blockWall(kit, env, { L, th, y0, seed: 'turm' + p.pos.join(','), at, kOut: Rr / rm, kIn: (Rr - th) / rm, top: (s) => lerp(s, 'top'), ground: (s) => lerp(s, 'g'), holes });
+  for (let k = 0; k < n; k++) {
+    const s0 = (k + 0.5) * cl, q = at(s0), top = Math.min(...[-0.5, 0, 0.5].map((d) => courseTop(y0, lerp(s0 + d * cl, 'top')))) - 0.33;
+    core(R, q.x, q.z, q.ry, cl, prof[k].g - 0.5, top, th - 0.17, s0, holes);
+    R.chunks.push({ x: q.x, z: q.z, yaw: q.ry, len: cl, top: prof[k].top, base: prof[k].g - 0.5, th });
+    // Gesimsband auf halber Höhe der hohen Seite
+    if (prof[k].hgt > 5.6) for (const t of [-0.25, 0.25]) { const b = at(s0 + t * cl); kit.at(b.x, courseTop(y0, prof[k].g + 4.6) + 0.02, b.z, b.ry).geo(blockGeo(0.44, 0.17, 0.2, (k * 2 + (t > 0 ? 1 : 0)) % 5, '#d8d1c0', 0.8, 0.5, 1), env.b2.rockVC, 0, 0, th / 2 + 0.05, ((cl / 2) * (Rr / rm) * 1.03) / 0.44, 1, 1, { keepColors: true, detail: 'core' }); }
+  }
+  for (const h of holes) { const q = at(h.s); windowDressing(kit.at(q.x, 0, q.z, q.ry), env, h, th, false); }
+  // Reste der Wendeltreppe an der Innenwand
+  const a0 = Math.atan2(out[0], out[1]) - 1.35;
+  for (let i = 0; i < 11; i++) { const a = a0 + i * 0.235, r = Rr - th - 0.36, x = p.pos[0] + Math.sin(a) * r, z = p.pos[1] + Math.cos(a) * r; if (i !== 7) kit.geo(blockGeo(0.56, 0.2, 0.84, i % 5, RUIN_TONES[i % 5], 0.8, 0.4, 1), env.b2.rockVC, x, gmin + 0.12 + i * 0.235, z, 1, 1, 1, { keepColors: true, ry: a }); }
   // eingestürzte Seite: Schutthaufen nach innen
   const cx = p.pos[0] - out[0] * (Rr * 0.9), cz = p.pos[1] - out[1] * (Rr * 0.9);
   rubble(R, { type: 'rubble', pos: [cx, cz] }, 1.5 * sc, false);
@@ -191,47 +208,54 @@ function ruinTower(R: RC, p: PropDef): void {
 // ───────────────────────── Torbogen ─────────────────────────
 
 function ruinArch(R: RC, p: PropDef): void {
-  const { acc, lm } = R;
+  const { env } = R;
   const sc = p.scale ?? 1;
   const rot = p.rot ?? 0;
   const g = R.ground(p.pos[0], p.pos[1]);
   const r = 1.7 * sc, pw = 1.1 * sc, dep = 1.25 * sc, spring = 2.7 * sc;
   const rnd = mulberry32(hashString('arch' + p.pos.join(',')));
-  const so = (f = 1): PO => ({ color: shade('#b4ae9e', f * (0.9 + rnd() * 0.12)), s: 2 });
-  acc.in(P(p.pos[0], 0, p.pos[1], rot), () => {
+  const kit = new Kit(R.ctx.sink, undefined, undefined, { x: p.pos[0], z: p.pos[1] }).at(p.pos[0], g, p.pos[1], rot), S = env.b2.rockVC, KC = { keepColors: true, detail: 'core' } as const;
+  const tone = (f = 1): string => shade(['#dbd4c3', '#cdc6b5', '#e2dbca'][Math.floor(rnd() * 3)], f), ch = 0.386;
+  const cy = spring + 0.2, ro = r + 0.62 * sc, hx = r + pw;
+  for (const sx of [-1, 1]) {
+    const x = sx * (r + pw / 2);
+    // Pfeiler: abwechselnd Läufer und Binder, Sockelschräge, Kämpfergesims
+    kit.geo(blockGeo(pw + 0.16, 0.42, dep + 0.16, 2, tone(0.92), 0.8, 0.5, 2), S, x, 0.08, 0, 1, 1, 1, KC);
+    for (let i = 0; i * ch < spring - 0.05; i++) {
+      const y = i * ch + ch / 2;
+      if (i % 2) for (const q of [-1, 1]) kit.geo(blockGeo(pw / 2, ch, dep, i % 5, tone(), 0.6, 0, 1), S, x + (q * pw) / 4, y, 0, 0.985, 0.985, 0.985, KC);
+      else for (const q of [-1, 1]) kit.geo(blockGeo(pw, ch, dep / 2, (i + q + 5) % 5, tone(), 0.6, 0, 1), S, x, y, (q * dep) / 4, 0.99, 0.985, 0.985, KC);
+    }
+    kit.geo(blockGeo(pw + 0.12, 0.09, dep + 0.1, 1, tone(0.95), 0.6, 0, 2), S, x, spring + 0.05, 0, 1, 1, 1, KC);
+    kit.geo(blockGeo(pw + 0.24, 0.13, dep + 0.2, 3, tone(1.03), 0.8, 0.5, 2), S, x, spring + 0.145, 0, 1, 1, 1, KC);
+  }
+  // Keilsteine (einer fehlt, liegt am Boden)
+  const n = 11, da = Math.PI / n;
+  for (let i = 0; i < n; i++) {
+    if (i === 8) continue;
+    const a = Math.PI / 2 - (i + 0.5) * da, big = i === 5;
+    kit.geo(wedgeGeo(r, ro + (big ? 0.12 : 0), da * 0.985, dep + (big ? 0.12 : 0), i % 4, tone(big ? 1.08 : 1)), S, 0, cy, 0, 1, 1, 1, { ...KC, rz: a });
+  }
+  kit.at(1.65, R.ground(p.pos[0] + 1.65, p.pos[1] + 1.9) - g - 0.05, 1.9, 0.6, 1, 0.06, 0.05).geo(wedgeGeo(r, ro, da * 0.985, dep, 2, tone(0.95)), S, 0, ro, 0, 1, 1, 1, { ...KC, rz: Math.PI });
+  // Zwickelmauerwerk: Lagen stoßen an den Bogenrücken, Krone links höher und ausgebrochen
+  for (let i = 0; ; i++) {
+    const y0 = i * 0.33, y = y0 + 0.165, top = (x: number): number => (x < 0 ? 2.75 * sc + 0.62 * smoothstep(-0.9, -2.2, x) : x > r + 0.2 ? 2.35 * sc : 2.05 * sc) + 0.16 * Math.sin(x * 5);
+    if (y0 > 4) break;
+    const xe = Math.abs(y) < ro ? Math.sqrt(ro * ro - Math.min(ro, y0 + 0.05) ** 2) - 0.1 : 0;
     for (const sx of [-1, 1]) {
-      const x = sx * (r + pw / 2);
-      // Pfeiler aus Quadern mit Kämpfer
-      let y = g - 0.4;
-      let k = 0;
-      while (y < g + spring - 0.05) {
-        const bh = Math.min(0.42, g + spring - y);
-        acc.box(lm.ashlar, pw - (k % 2) * 0.06, bh - 0.015, dep - (k % 2) * 0.05, P(x, y + bh / 2, 0), so());
-        y += bh;
-        k++;
+      let a = xe;
+      while (a < hx - 0.03) {
+        let l = 0.44 + rnd() * 0.36;
+        if (hx - (a + l) < 0.3) l = hx - a;
+        const mx = sx * (a + l / 2), t = top(mx), crown = y0 + 0.5 > t;
+        a += l;
+        if (y0 + 0.17 > t) continue;
+        const q = l > 0.6 ? 0.68 : 0.48;
+        for (const z of [-1, 1]) if (!crown || rnd() > 0.12) kit.geo(blockGeo(q, 0.33, dep * 0.46, Math.floor(rnd() * 5), RUIN_TONES[Math.floor(rnd() * 5)], crown ? 1 : 0.6, crown ? 1 : 0, 1), S, mx, cy + y, z * dep * 0.233, (l - 0.006) / q, crown ? 0.92 + rnd() * 0.14 : 0.985, 1, { ...KC, ry: crown ? (rnd() - 0.5) * 0.06 : 0 });
+        if (crown && rnd() < 0.5) kit.geo(moundGeo(0.3, 0.3, 0.07, 1, 51 + (i % 3)), env.VC, mx, cy + y0 + 0.31, (rnd() - 0.5) * 0.4, 1, 1, 1, { keepColors: true });
       }
-      acc.box(lm.ashlar, pw + 0.18, 0.2, dep + 0.14, P(x, g + spring + 0.1, 0), so(0.92));
-      // Mauerwerk über dem Kämpfer (außen hoch, gezackt)
-      const hTop = g + spring + r + (sx < 0 ? 1.4 : 0.6) * sc;
-      // etwas schmaler als die Keilsteine: gleiche Tiefe ließ beide Flächen gegeneinander flimmern
-      acc.box(lm.stone, pw, hTop - (g + spring + 0.2), dep * 0.94, P(x, (hTop + g + spring + 0.2) / 2, 0), { color: STONE, s: 2.4 });
-      acc.box(lm.plain, pw + 0.04, 0.06, dep + 0.04, P(x, hTop + 0.02, 0), { color: MOSS[0] });
     }
-    // Keilsteine (einer fehlt, liegt am Boden)
-    const n = 11;
-    const rr = r + 0.3 * sc;
-    for (let i = 0; i < n; i++) {
-      if (i === 8) continue;
-      const a = Math.PI - ((i + 0.5) / n) * Math.PI;
-      const x = Math.cos(a) * rr, y = g + spring + 0.2 + Math.sin(a) * rr;
-      const big = i === 5 ? 1.15 : 1;
-      acc.box(lm.ashlar, ((Math.PI * rr) / n) * 0.96, 0.62 * sc * big, dep * big, P(x, y, 0, 0, 0, a - Math.PI / 2), so());
-    }
-    acc.box(lm.ashlar, 0.5, 0.6, dep, P(1.6, g + 0.3, 1.8, 0.6, 0.3, 1.2), so(0.9));
-    // Zwickelmauerwerk links über dem Bogen
-    acc.box(lm.stone, r * 0.9, 0.9 * sc, dep * 0.88, P(-r * 0.75, g + spring + r + 0.45, 0), { color: STONE, s: 2.4 });
-    acc.box(lm.plain, r * 0.9 + 0.04, 0.06, dep, P(-r * 0.75, g + spring + r + 0.92, 0), { color: MOSS[1] });
-  });
+  }
   const c = Math.cos(rot), s = Math.sin(rot);
   for (const sx of [-1, 1]) {
     const lx = sx * (r + pw / 2);
@@ -242,44 +266,24 @@ function ruinArch(R: RC, p: PropDef): void {
 // ───────────────────────── Säulen ─────────────────────────
 
 function ruinPillar(R: RC, p: PropDef): void {
-  const { acc, lm } = R;
+  const { env } = R;
   const sc = p.scale ?? 1;
   const v = (p.variant ?? 0) % 3;
   const x = p.pos[0], z = p.pos[1];
   const g = R.ground(x, z);
   const rnd = mulberry32(hashString('pillar' + p.pos.join(',')));
-  const col = '#c6bfb0';
-  const cr = 0.36 * sc;
-  acc.box(lm.ashlar, 1.0 * sc, 0.32, 1.0 * sc, P(x, g + 0.06, z, rnd()), { color: shade(col, 0.9), s: 1.4 });
-  acc.geo(lm.ashlar, cylGeo(cr + 0.08, cr + 0.12, 0.18, 14), P(x, g + 0.31, z), { color: col, s: 1.2 });
-  const shaftH = v === 0 ? 3.4 * sc : v === 1 ? 1.9 * sc : 0.6 * sc;
-  const lean = v === 0 ? 0.04 : 0;
-  // Trommeln
-  let y = g + 0.4;
-  let k = 0;
-  while (y < g + 0.4 + shaftH - 0.05) {
-    const h = Math.min(0.62, g + 0.4 + shaftH - y);
-    acc.geo(lm.ashlar, cylGeo(cr * (1 - k * 0.012), cr * (1 - k * 0.012 + 0.012), h - 0.02, 14), P(x + (y - g) * lean, y + h / 2, z, rnd(), 0, -lean), { color: shade(col, 0.92 + rnd() * 0.1), s: 1.2 });
-    y += h;
-    k++;
-  }
-  if (v === 0) {
-    const ty = g + 0.4 + shaftH;
-    acc.geo(lm.ashlar, cylGeo(cr + 0.16, cr, 0.28, 14), P(x + shaftH * lean, ty + 0.14, z), { color: col, s: 1.2 });
-    acc.box(lm.ashlar, 0.98 * sc, 0.22, 0.98 * sc, P(x + shaftH * lean, ty + 0.39, z, 0.2), { color: shade(col, 0.95), s: 1.4 });
-    acc.box(lm.plain, 0.9 * sc, 0.05, 0.9 * sc, P(x + shaftH * lean, ty + 0.52, z, 0.2), { color: MOSS[0] });
-  } else {
-    // Bruchkante + Moos
-    acc.geo(lm.plain, cylGeo(cr * 0.9, cr * 0.95, 0.05, 10), P(x, g + 0.4 + shaftH + 0.02, z), { color: MOSS[1] });
-    // umgestürzte Trommeln
-    const n = v === 1 ? 2 : 3;
-    const ang = rnd() * Math.PI * 2;
+  const shaftH = v === 0 ? 3.4 * sc : v === 1 ? 1.9 * sc : 0.6 * sc, cr = 0.36 * sc, col = '#ded8c9', KC = { keepColors: true } as const;
+  const kit = new Kit(R.ctx.sink, undefined, 'core', { x, z }), S = env.b2.rockVC;
+  ruinColumn(kit.at(x, g, z, rnd() * 3), env, v, sc, shaftH, v === 0 ? 0.03 : 0, rnd);
+  if (v !== 0) {
+    // umgestürzte Trommeln in einer Reihe, halb eingesunken; beim Stumpf liegt das Kapitell daneben
+    const ang = rnd() * Math.PI * 2, n = v === 1 ? 2 : 3;
     for (let i = 0; i < n; i++) {
-      const d = 1.0 + i * 0.68;
-      const fx = x + Math.sin(ang) * d, fz = z + Math.cos(ang) * d;
-      acc.geo(lm.ashlar, cylGeo(cr, cr, 0.6, 14), P(fx, R.ground(fx, fz) + cr * 0.85, fz, ang + (rnd() - 0.5) * 0.3, 0, Math.PI / 2), { color: shade(col, 0.9), s: 1.2 });
+      const d = 1.15 + i * 0.74, off = (rnd() - 0.5) * 0.2, fx = x + Math.sin(ang) * d + Math.cos(ang) * off, fz = z + Math.cos(ang) * d - Math.sin(ang) * off, yaw = ang + (rnd() - 0.5) * 0.35;
+      kit.at(fx, R.ground(fx, fz) + cr * 0.78, fz, yaw, 1, Math.PI / 2).geo(drumGeo(cr * 0.98, cr * 0.95, 0.6, i + 1, shade(col, 0.94), i === n - 1, 0.6), S, 0, -0.3, 0, 1, 1, 1, { ...KC, ry: rnd() * 6 });
+      kit.geo(moundGeo(0.42, 0.3, 0.12, 1, 81 + i), env.VC, fx, R.ground(fx, fz) - 0.03, fz, 1, 1, 1, { ...KC, ry: yaw });
     }
-    if (v === 2) acc.box(lm.ashlar, 0.95, 0.22, 0.95, P(x + Math.sin(ang + 1.4) * 1.3, R.ground(x, z) + 0.2, z + Math.cos(ang + 1.4) * 1.3, 0.5, 0.2, 0.1), { color: col, s: 1.4 });
+    if (v === 2) { const a = ang + 1.5, cx = x + Math.sin(a) * 1.35, cz = z + Math.cos(a) * 1.35; const q = kit.at(cx, R.ground(cx, cz) + 0.3, cz, 0.7, 1, 1.15, 0.3); leafCapital(q, S, cr * 0.87, 0.34, 0, -0.17, 0, col); q.geo(blockGeo(0.95, 0.16, 0.95, 2, shade(col, 0.95), 1, 0.2, 2), S, 0, 0.25, 0, 1, 1, 1, KC); }
   }
   R.ctx.colliders.push({ kind: 'circle', x, z, r: 0.5 * sc, y0: g, y1: g + 0.6 + shaftH, tag: 'wall' });
 }
@@ -287,52 +291,32 @@ function ruinPillar(R: RC, p: PropDef): void {
 // ───────────────────────── Schutt ─────────────────────────
 
 function rubble(R: RC, p: PropDef, sc: number, collide: boolean): void {
-  const { acc, lm } = R;
   const rnd = mulberry32(hashString('rubble' + p.pos.join(',')));
   const [x, z] = p.pos;
   const g = R.ground(x, z);
-  acc.geo(lm.plain, sphereGeo(1, 9, 5), PS(x, g - 0.15, z, 1.25 * sc, 0.45 * sc, 1.1 * sc, rnd() * 3), { color: '#6a6a50' });
-  const n = Math.round(11 * sc);
-  for (let i = 0; i < n; i++) {
-    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * 1.2 * sc;
-    const bx = x + Math.sin(a) * d, bz = z + Math.cos(a) * d;
-    const s = (0.22 + rnd() * 0.42) * Math.min(1.3, sc);
-    const h = (1 - d / (1.3 * sc)) * 0.45 * sc;
-    acc.box(rnd() < 0.5 ? lm.stone : lm.ashlar, s * (1 + rnd()), s * 0.7, s, P(bx, R.ground(bx, bz) + h + s * 0.2, bz, rnd() * 6, (rnd() - 0.5) * 0.7, (rnd() - 0.5) * 0.7), { color: shade(STONE, 0.82 + rnd() * 0.2), s: 1.6 });
-  }
-  for (let i = 0; i < 3; i++) acc.geo(lm.plain, icoGeo(0.18), P(x + (rnd() - 0.5) * 2 * sc, g + 0.1, z + (rnd() - 0.5) * 2 * sc, rnd() * 3), { color: MOSS[i % 3] });
+  rubblePile(new Kit(R.ctx.sink, undefined, undefined, { x, z }).at(x, g, z), R.env, sc, rnd, (dx, dz) => R.ground(x + dx, z + dz) - g);
   if (collide) R.ctx.colliders.push({ kind: 'circle', x, z, r: 0.85 * sc, y0: g, y1: g + 0.8 * sc, tag: 'rock', blocksView: false });
 }
 
 // ───────────────────────── Bodenplatten ─────────────────────────
 
 function ruinFloor(R: RC, p: PropDef): void {
-  const { acc, lm } = R;
   const size = p.scale ?? 20;
   const cell = 1.2;
   const n = Math.floor(size / cell);
   const rnd = mulberry32(hashString('floor' + p.pos.join(',')));
   const seal = R.seal;
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    const x = p.pos[0] - size / 2 + (i + 0.5) * cell + (rnd() - 0.5) * 0.06;
-    const z = p.pos[1] - size / 2 + (j + 0.5) * cell + (rnd() - 0.5) * 0.06;
+    const x = p.pos[0] - size / 2 + (i + 0.5) * cell, z = p.pos[1] - size / 2 + (j + 0.5) * cell;
     if (seal && Math.abs(x - seal[0]) < 2.4 && Math.abs(z - seal[1]) < 2.4) continue;
     // Verfall nimmt nach außen zu
     const dc = Math.max(Math.abs(x - p.pos[0]), Math.abs(z - p.pos[1])) / (size / 2);
-    if (rnd() < 0.12 + dc * 0.35) continue;
-    const g = R.ground(x, z);
-    const col = shade(mix('#b8b2a2', '#9a968a', rnd()), 1);
-    const tilt = () => (rnd() - 0.5) * 0.07;
-    const sink = rnd() * 0.06;
-    if (rnd() < 0.18) {
-      // gesprungene Platte
-      const h = cell / 2 - 0.04;
-      acc.box(lm.ashlar, cell - 0.06, 0.14, h, P(x, g + 0.02 - sink, z - h / 2 - 0.02, 0, tilt(), tilt()), { color: col, s: 1.2, skip: 8 });
-      acc.box(lm.ashlar, cell - 0.06, 0.14, h, P(x, g - 0.02 - sink, z + h / 2 + 0.02, 0, tilt() + 0.06, tilt()), { color: shade(col, 0.95), s: 1.2, skip: 8 });
-    } else {
-      acc.box(lm.ashlar, cell - 0.05, 0.14, cell - 0.05, P(x, g + 0.03 - sink, z, 0, tilt(), tilt()), { color: col, s: 1.2, skip: 8 });
-    }
-    if (rnd() < 0.15) acc.geo(lm.plain, icoGeo(0.14), PS(x + (rnd() - 0.5) * cell, g + 0.08, z + (rnd() - 0.5) * cell, 1.4, 0.4, 1.2), { color: MOSS[Math.floor(rnd() * 3)] });
+    if (rnd() < 0.08 + dc * dc * 0.42) continue;
+    // Platten liegen im Hang: Neigung folgt dem Gelände, Oberkante knapp über dem Gras
+    const h = cell / 2, gx = R.ground(x + h, z) - R.ground(x - h, z), gz = R.ground(x, z + h) - R.ground(x, z - h);
+    const y = (R.ground(x + h, z) + R.ground(x - h, z) + R.ground(x, z + h) + R.ground(x, z - h)) / 4;
+    const kit = new Kit(R.ctx.sink, undefined, 'core', { x: Math.round(x / 6) * 6, z: Math.round(z / 6) * 6 });
+    pavingCell(kit.at(x, y + 0.035 - rnd() * 0.03, z, 0, 1, -Math.atan2(gz, cell), Math.atan2(gx, cell)), R.env, cell, rnd);
   }
 }
 
@@ -341,8 +325,8 @@ function ruinFloor(R: RC, p: PropDef): void {
 let voidMat: THREE.MeshBasicMaterial | null = null;
 
 function ruinSeal(R: RC, p: PropDef): void {
-  const { acc, lm, ctx } = R;
-  const [x, z] = p.pos;
+  const { ctx, env } = R;
+  const [x, z] = p.pos, rnd = mulberry32(5511), kit = new Kit(ctx.sink, undefined, 'core', { x, z });
   let gmax = -Infinity, gmin = Infinity;
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
     const g = R.ground(x + i * 0.8, z + j * 0.8);
@@ -352,11 +336,7 @@ function ruinSeal(R: RC, p: PropDef): void {
   const curbTop = gmax + 0.34;
   const inner = 1.1, outer = 1.75;
   // Stufen-Einfassung (statisch)
-  const so: PO = { color: '#aaa496', s: 1.4 };
-  acc.boxY(lm.ashlar, x, gmin - 0.3, curbTop, z - (inner + outer) / 2, outer * 2, outer - inner, so);
-  acc.boxY(lm.ashlar, x, gmin - 0.3, curbTop, z + (inner + outer) / 2, outer * 2, outer - inner, so);
-  acc.boxY(lm.ashlar, x - (inner + outer) / 2, gmin - 0.3, curbTop, z, outer - inner, inner * 2, so);
-  acc.boxY(lm.ashlar, x + (inner + outer) / 2, gmin - 0.3, curbTop, z, outer - inner, inner * 2, so);
+  for (let q = 0; q < 4; q++) { const kk = kit.at(x, 0, z, (q * Math.PI) / 2).at(0, 0, (inner + outer) / 2); curbRow(kk, env, -outer, inner, gmin - 0.3, curbTop, outer - inner, '#d3cdbe', rnd); }
   // begehbar: Einfassung (immer), Platte (geschlossen) bzw. Öffnung mit Stufen (offen)
   const sg = `seal:${x.toFixed(1)},${z.toFixed(1)}`;
   const ring: [number, number, number, number][] = [
@@ -382,7 +362,7 @@ function ruinSeal(R: RC, p: PropDef): void {
       const len = 2 * (outer + (k - 1) * 0.42) + 0.84;
       const cx = x + nx * (d0 + d1) / 2, cz = z + nz * (d0 + d1) / 2;
       const w = nx !== 0 ? d1 - d0 : len, d = nx !== 0 ? len : d1 - d0;
-      acc.boxY(lm.ashlar, cx, gside - 0.3, top, cz, w, d, { color: shade('#a8a294', 0.95 - k * 0.04), s: 1.4 });
+      curbRow(kit.at(cx, 0, cz, nx !== 0 ? Math.PI / 2 : 0), env, -len / 2, len / 2, gside - 0.3, top, d1 - d0 + 0.02, shade('#cbc5b6', 1 - k * 0.03), rnd);
       ctx.walk.push({ x: cx, z: cz, hw: w / 2, hd: d / 2, rot: 0, top, tag: 'step', group: sg });
     }
   }
@@ -394,64 +374,36 @@ function ruinSeal(R: RC, p: PropDef): void {
     const z1 = z + inner - k * 0.36;
     ctx.walk.push({ x, z: z1 - 0.18, hw: inner - 0.05, hd: 0.18, rot: 0, top: yt, tag: 'step', group: sg, handle: 'ruin.seal.open' });
   }
-  // eingeritzter Ring auf der Einfassung
-  for (let k = 0; k < 4; k++) {
-    acc.in(P(x, 0, z, (k * Math.PI) / 2), () => {
-      for (let m = -2; m <= 2; m++) acc.boxAt(lm.plain, m * 0.55, curbTop + 0.003, (inner + outer) / 2, 0.22, 0.008, 0.05, { color: '#4a463e' }, m * 0.5);
-    });
-  }
+  // eingelassene Bronzestifte auf der Einfassung
+  for (let q = 0; q < 4; q++) for (let m = -2; m <= 2; m++) kit.at(x, 0, z, (q * Math.PI) / 2).withDetail('fine').part(GEO.sphere(10, 6), env.b2.metal, m * 0.55, curbTop, (inner + outer) / 2, 0.035, 0.012, 0.035, { color: '#8f7645', cast: false });
   const parent = new THREE.Group();
   parent.name = 'ruin.seal';
   ctx.root.add(parent);
   if (p.id) ctx.handles[p.id] = parent;
 
   // geschlossen: runenverzierte Platte
-  const closed = new Acc(null);
-  closed.boxY(lm.ashlar, x, curbTop - 0.02, curbTop + 0.2, z, inner * 2 + 0.3, inner * 2 + 0.3, { color: '#b8b2a4', s: 1.2 });
-  const yT = curbTop + 0.205;
-  const carve: PO = { color: '#3e3a32' };
-  // Kreis + drei Runen im Dreieck
-  const n = 28;
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2;
-    closed.boxAt(lm.ashlar, x + Math.sin(a) * 0.95, yT, z + Math.cos(a) * 0.95, (2 * Math.PI * 0.95) / n + 0.012, 0.006, 0.06, carve, a);
-    closed.boxAt(lm.ashlar, x + Math.sin(a) * 0.62, yT, z + Math.cos(a) * 0.62, (2 * Math.PI * 0.62) / n + 0.012, 0.006, 0.04, carve, a);
-  }
-  const syms: [string, number][] = [['moon', 0], ['river', (2 * Math.PI) / 3], ['oak', (4 * Math.PI) / 3]];
-  for (const [sym, a] of syms) {
-    const gs = symbolGeos(sym);
-    for (const g of gs) closed.geo(lm.ashlar, g, new THREE.Matrix4().compose(new THREE.Vector3(x + Math.sin(a + Math.PI) * 0.36, yT + 0.001, z + Math.cos(a + Math.PI) * 0.36), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a)), new THREE.Vector3(0.62, 0.62, 0.62)), carve);
-  }
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2 + 0.3;
-    closed.boxAt(lm.ashlar, x + Math.sin(a) * 0.78, yT, z + Math.cos(a) * 0.78, 0.04, 0.006, 0.2, carve, a + 0.6);
-  }
-  // Ringgriffe
-  for (const sx of [-1, 1]) closed.geo(lm.ashlar, new THREE.TorusGeometry(0.1, 0.02, 5, 12), P(x + sx * 1.05, yT + 0.01, z, Math.PI / 2, Math.PI / 2), { color: '#3a3836' });
-  const gClosed = closed.toGroup('ruin.seal.closed');
+  const lid = (k: Kit): void => sealLid(k, env, inner * 2 + 0.3, ['moon', 'river', 'oak'].map(symbolGeos), (q, i) => runeStrokes(q, env.b2.metal, i, 0, 0, 0, 0.17, '#8f7645'));
+  const kitGroup = (name: string, build: (k: Kit) => void): THREE.Group => { const sink = new GeometrySink(); build(new Kit(sink)); const g = sink.build(); g.name = name; return g; };
+  const gClosed = kitGroup('ruin.seal.closed', (k) => lid(k.at(x, curbTop + 0.2, z)));
   gClosed.visible = true;
   parent.add(gClosed);
   ctx.handles['ruin.seal.closed'] = gClosed;
 
   // offen: dunkle Öffnung mit Treppe, Platte beiseitegeschoben
-  const open = new Acc(null);
   if (!voidMat) voidMat = new THREE.MeshBasicMaterial({ color: 0x030303, name: 'b1.void' });
-  open.boxY(voidMat, x, gmax + 0.005, gmax + 0.015, z, inner * 2, inner * 2, { cast: false });
-  // Innenwände der Öffnung dunkel abgesetzt
-  for (const [dx, dz, w, d] of [[0, -inner + 0.01, inner * 2, 0.02], [0, inner - 0.01, inner * 2, 0.02], [-inner + 0.01, 0, 0.02, inner * 2], [inner - 0.01, 0, 0.02, inner * 2]] as [number, number, number, number][]) {
-    open.boxY(lm.stone, x + dx, gmax, curbTop - 0.02, z + dz, w, d, { color: '#5a564e', s: 1.2 });
-  }
-  // Stufen von Süden (+z) nach Norden hinab
-  const nSteps = 3;
-  for (let k = 0; k < nSteps; k++) {
-    const yt = curbTop - 0.16 - k * 0.15;
-    if (yt < gmax + 0.03) break;
-    const z1 = z + inner - k * 0.36, z0 = z1 - 0.36;
-    open.boxY(lm.ashlar, x, gmax, yt, (z0 + z1) / 2, inner * 2 - 0.1, 0.36, { color: shade('#a09a8c', 1 - k * 0.15), s: 1 });
-  }
-  // beiseitegeschobene Platte
-  open.box(lm.ashlar, inner * 2 + 0.3, 0.22, inner * 2 + 0.3, P(x + 2.75, gmax + 0.25, z + 0.3, 0.35, 0.05, -0.12), { color: '#b8b2a4', s: 1.2 });
-  const gOpen = open.toGroup('ruin.seal.open');
+  const dark = voidMat;
+  const gOpen = kitGroup('ruin.seal.open', (k) => {
+    k.boxB(dark, inner * 2, 0.01, inner * 2, x, gmax + 0.005, z, { cast: false });
+    // Innenwände der Öffnung, Stufen von Süden (+z) nach Norden hinab
+    for (let q = 0; q < 4; q++) curbRow(k.at(x, 0, z, (q * Math.PI) / 2).at(0, 0, inner - 0.01), env, -inner, inner, gmax, curbTop - 0.02, 0.06, '#8d877a', rnd);
+    for (let i = 0; i < 3; i++) {
+      const yt = curbTop - 0.16 - i * 0.15;
+      if (yt < gmax + 0.03) break;
+      curbRow(k.at(x, 0, z + inner - i * 0.36 - 0.18), env, -inner + 0.05, inner - 0.05, gmax, yt, 0.36, shade('#c4bdae', 1 - i * 0.15), rnd);
+    }
+    // beiseitegeschobene Platte
+    lid(k.at(x + 2.75, gmax + 0.36, z + 0.3, 0.35, 1, 0.05, -0.12));
+  });
   gOpen.visible = false;
   parent.add(gOpen);
   ctx.handles['ruin.seal.open'] = gOpen;
@@ -460,17 +412,10 @@ function ruinSeal(R: RC, p: PropDef): void {
 // ───────────────────────── Feuerschale ─────────────────────────
 
 function brazier(R: RC, p: PropDef): void {
-  const { acc, lm } = R;
   const [x, z] = p.pos;
   const g = R.ground(x, z);
   const sc = p.scale ?? 1;
-  acc.box(lm.ashlar, 0.6 * sc, 0.2, 0.6 * sc, P(x, g + 0.05, z, 0.3), { color: '#a8a294', s: 1 });
-  acc.geo(lm.ashlar, cylGeo(0.17 * sc, 0.22 * sc, 0.75 * sc, 8), P(x, g + 0.15 + 0.375 * sc, z), { color: '#b0aa9c', s: 1 });
-  const pts: THREE.Vector2[] = [[0, 0], [0.18, 0.02], [0.36, 0.12], [0.44, 0.3], [0.46, 0.32], [0.4, 0.3], [0.32, 0.16], [0.16, 0.08], [0, 0.07]].map(([a, b]) => new THREE.Vector2(a * sc, b * sc));
-  acc.geo(lm.metal, new THREE.LatheGeometry(pts, 12), P(x, g + 0.15 + 0.75 * sc, z), { color: '#4a3a30' });
-  acc.geo(lm.plain, cylGeo(0.36 * sc, 0.36 * sc, 0.02, 10), P(x, g + 0.15 + 0.75 * sc + 0.2 * sc, z), { color: '#3a3632' });
-  const rnd = mulberry32(hashString('brz' + x));
-  for (let i = 0; i < 4; i++) acc.box(lm.plain, 0.32, 0.05, 0.05, P(x + (rnd() - 0.5) * 0.3, g + 0.15 + 0.97 * sc, z + (rnd() - 0.5) * 0.3, rnd() * 3, 0, (rnd() - 0.5) * 0.3), { color: '#1e1a16' });
+  oldBrazier(new Kit(R.ctx.sink, undefined, undefined, { x, z }).at(x, g, z, 0.3), R.env, sc, mulberry32(hashString('brz' + x)));
   R.ctx.colliders.push({ kind: 'circle', x, z, r: 0.4 * sc, y0: g, y1: g + 1.2 * sc, tag: 'prop' });
 }
 
@@ -620,8 +565,13 @@ function brambles(R: RC, p: PropDef): void {
   const vineCols = ['#3a3a1e', '#4a3e22', '#2e3a1c', '#43361e', '#3a2e1c'];
   // Grundbüsche (dichtes Laub unten)
   for (let k = 0; k < 16; k++) {
-    const bx = (rnd() - 0.5) * W, bz = (rnd() - 0.5) * Dp;
-    dyn.geo(lm.plain, icoGeo(0.35, 1), PS(bx, 0.15 + rnd() * 0.3, bz, 1.2 + rnd() * 0.6, 0.7 + rnd() * 0.5, 1 + rnd() * 0.4, rnd() * 6), { color: mix('#25381a', '#34482a', rnd()) });
+    const bx = (rnd() - 0.5) * W, bz = (rnd() - 0.5) * Dp, by = 0.12 + rnd() * 0.2, r = 0.36 + rnd() * 0.16;
+    dyn.geo(lm.plain, icoGeo(0.35, 1), PS(bx, by - 0.12, bz, r * 1.5, r * 1.3, r * 1.4, rnd() * 6), { color: '#1c2912' });
+    for (let i = 0; i < 58; i++) {
+      const a = rnd() * Math.PI * 2, el = rnd() ** 0.8 * 1.85 - 0.35, n = new THREE.Vector3(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)), q = r * (0.92 + rnd() * 0.3);
+      const right = new THREE.Vector3(-Math.sin(a), (rnd() - 0.5) * 0.7, Math.cos(a)).normalize(), up = new THREE.Vector3().crossVectors(right, n).addScaledVector(n, 0.35).normalize();
+      leafQuad(dyn, lm.leaf, [bx + n.x * q, by + n.y * q, bz + n.z * q], right, up, 0.2 + rnd() * 0.13, mix(el > 0.7 ? '#4f7030' : '#2c4520', el > 0.7 ? '#7c9a48' : '#4a6a2c', rnd()), rnd() * 6);
+    }
   }
   for (let v = 0; v < 64; v++) {
     const sx = (rnd() - 0.5) * W, sz = (rnd() - 0.5) * Dp;
@@ -763,13 +713,16 @@ function runeStone(R: RC, sp: SpecialDef): void {
   const zf = 0.242;
   const sym = sp.variant ?? 'moon';
   const geos = symbolGeos(sym);
-  for (const gg of geos) dyn.geo(lm.plain, gg, P(0, 1.08, zf), { color: '#2a2722' });
-  // Runenleisten
-  for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) {
-    const yy = 0.35 + k * 0.2;
-    dyn.boxAt(lm.plain, sx * 0.31 * (1 - 0.2 * ((yy + 0.35) / 2.2)), yy, zf - 0.005, 0.025, 0.11, 0.01, { color: '#3a3630' }, 0, 0, (k % 3 - 1) * 0.5);
+  for (const gg of geos) {
+    dyn.geo(lm.plain, gg, P(0.007, 1.071, zf - 0.002), { color: '#c9c2b2' });
+    dyn.geo(lm.plain, gg, P(0, 1.08, zf), { color: '#2a2722' });
   }
+  dyn.geo(lm.plain, new THREE.RingGeometry(0.355, 0.375, 40), P(0, 1.08, zf - 0.001), { color: '#3a352c' });
   const body = dyn.toGroup('stone');
+  // Runenleisten an den Rändern
+  const rs = new GeometrySink(), rk = new Kit(rs);
+  for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) { const yy = 0.32 + k * 0.23; runeStrokes(rk, R.env.b2.rockVC, k + (sx > 0 ? 3 : 0), sx * 0.31 * (1 - 0.2 * ((yy + 0.35) / 2.2)), yy, zf - 0.008, 0.13, '#4a443a'); }
+  body.add(rs.build());
   group.add(body);
   const merged = mergeGeometries(geos.map((q) => q.clone()), false);
   if (merged) {

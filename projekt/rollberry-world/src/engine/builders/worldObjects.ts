@@ -7,6 +7,16 @@ import { createItemModel, updateItemMaterials } from './itemModel';
 import { buildDndSpecial, buildTraps, chestPadlock } from './dndObjects';
 import { parseDungeon, type DungeonGrid } from '../../world/dungeon';
 import * as TX from './b2_tex';
+import { partEnv } from './dnd_parts';
+import { featherGeo } from './dungeon_parts';
+import { chestBody, chestLid, curledSheet } from './furniture_extras';
+import { discBoard } from './furniture_parts';
+import { mushroomGeo, openBookGeo, turnedGeo } from './goods';
+import { barrelAt, crateAt } from './outdoor_build';
+import { haystackGeo, headstoneGeo, moundGeo, netGeo, strawTuftGeo } from './outdoor_parts';
+import { blockGeo } from './rock_parts';
+import { fernGeo, stumpGeo } from './wild_parts';
+import { barkLidGeo, barrier, bronzeStand, sarcophagusBody, sarcophagusLid, signPost, templePedestal, wallTablet } from './world_parts';
 
 /**
  * Teil B2 – Weltobjekte eines Bereichs: Truhen (handle = chest.id, Kind 'lid'), Aufsammelobjekte
@@ -55,6 +65,7 @@ function buildChest(ctx: BuildContext, ch: ChestDef, ground: (x: number, z: numb
   const b2 = b2mats(mats);
   const W = mats.vertexColorWood;
   const M = b2.metal;
+  const env = partEnv(mats);
   const [x, z] = ch.pos;
   const model = ch.model ?? 'chest';
   const stump = /stumpf/i.test(ch.name);
@@ -80,18 +91,13 @@ function buildChest(ctx: BuildContext, ch: ChestDef, ground: (x: number, z: numb
   let h = 0.7;
 
   if (stump) {
-    // hohler Baumstumpf mit Wurzelansätzen, Deckel = bemooste Rindenplatte
-    const bark = '#6a5440';
-    k.geo(GEO.lathe('stump', lp(0.62, 0, 0.5, 0.12, 0.42, 0.3, 0.4, 0.62, 0.36, 0.66, 0.3, 0.62, 0.28, 0.4)), W, 0, 0, 0, 1, 1, 1, { color: bark });
-    k.cylB(b2.soot, 0.29, 0.02, 0, 0.58, 0, { seg: 12 });
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + rnd() * 0.4;
-      k.rod(W, Math.cos(a) * 0.35, 0.2, Math.sin(a) * 0.35, Math.cos(a) * 0.8, -0.05, Math.sin(a) * 0.8, 0.09, { color: shade(bark, 0.9), seg: 6 });
-    }
-    k.sphere(b2.leaf, 0.2, 0.06, 0.15, 0.25, 0.6, 0.12, { color: '#5a7a3a' });
-    pivot.position.set(0, 0.64, -0.36);
-    lk.cylB(W, 0.38, 0.06, 0, 0, 0.36, { color: '#7a6450', seg: 10 });
-    lk.sphere(b2.leaf, 0.3, 0.05, 0.28, 0.02, 0.07, 0.34, { color: '#4e7034', w: 8, h: 4 });
+    // hohler Baumstumpf mit Wurzelanläufen, Deckel = bemooste Rindenplatte
+    k.geo(stumpGeo(0.36, 0.62, 3, true), W, 0, 0, 0, 1, 1, 1, { keepColors: true });
+    k.cylB(b2.soot, 0.25, 0.01, 0, 0.42, 0, { seg: 16, cast: false });
+    for (let i = 0; i < 3; i++) k.geo(fernGeo(i), b2.leaf, Math.cos(i * 2 + 0.7) * 0.48, 0, Math.sin(i * 2 + 0.7) * 0.44, 0.6, 0.6, 0.6, { keepColors: true, ry: i * 2.2 });
+    for (let i = 0; i < 4; i++) k.withDetail('fine').geo(mushroomGeo('#b3643a', '#e2d6bc', false), mats.vertexColor, 0.36 + 0.05 * (i % 2), 0.02 + i * 0.004, 0.16 - i * 0.09, 0.4, 0.4, 0.4, { keepColors: true, ry: i });
+    pivot.position.set(0, 0.62, -0.36);
+    lk.geo(barkLidGeo(), W, 0, 0, 0.36, 1, 1, 1, { keepColors: true });
     pivot.userData = { mode: 'hinge', openRotX: -1.6 };
     hw = hd = 0.5;
     h = 0.7;
@@ -99,110 +105,61 @@ function buildChest(ctx: BuildContext, ch: ChestDef, ground: (x: number, z: numb
     const iron = /eisen/i.test(ch.name);
     const old = /verwittert/i.test(ch.name);
     const wood = old ? '#8a7a64' : iron ? '#7a5032' : pick3(rnd, ['#a8744a', '#9a6a42', '#b07c50']);
-    const metal = old ? '#5a4a3a' : '#4a4c50';
+    const look = { iron, interior: true, metal: old ? '#6a4a34' : '#45474a', lock: old ? '#8a6a3a' : '#b48d40' };
     const Wd = 0.95;
     const D = 0.56;
     const H = 0.44;
-    k.boxB(W, Wd, H, D, 0, 0, 0, { color: wood });
-    k.boxB(b2.soot, Wd - 0.1, 0.004, D - 0.1, 0, H, 0, { cast: false });
-    for (const sx of [-1, 1]) {
-      k.boxB(M, 0.06, H + 0.01, D + 0.02, sx * (Wd / 2 - 0.12), -0.005, 0, { color: metal });
-      k.boxB(M, 0.03, 0.08, D + 0.02, sx * (Wd / 2 - 0.01), H - 0.08, 0, { color: metal });
-      k.part(GEO.torus(0.18, 4, 10, Math.PI), M, sx * (Wd / 2 + 0.01), H * 0.62, 0, 0.06, 0.06, 0.06, { ry: Math.PI / 2, rz: Math.PI, color: metal });
-    }
-    if (iron) for (const yy of [0.06, H - 0.06]) k.boxB(M, Wd + 0.02, 0.04, D + 0.02, 0, yy - 0.02, 0, { color: metal });
-    k.boxB(b2.metal, 0.14, 0.16, 0.03, 0, H - 0.2, D / 2 + 0.005, { color: '#b08a3a' });
-    k.boxB(b2.unlit, 0.02, 0.05, 0.01, 0, H - 0.17, D / 2 + 0.02, { color: '#140c06' });
+    chestBody(k, env, Wd, H, D, wood, look);
     pivot.position.set(0, H, -D / 2);
-    const lidDome = 0.15;
-    lk.boxB(W, Wd, 0.06, D, 0, 0, D / 2, { color: shade(wood, 0.95) });
-    lk.part(halfCyl(), W, 0, 0.06, D / 2, lidDome, Wd, D / 2, { rz: Math.PI / 2, color: wood });
-    for (const sx of [-1, 1]) lk.part(halfCyl(), M, sx * (Wd / 2 - 0.12), 0.06, D / 2, lidDome + 0.012, 0.065, D / 2 + 0.012, { rz: Math.PI / 2, color: metal });
-    if (iron) lk.part(halfCyl(), M, 0, 0.06, D / 2, lidDome + 0.012, 0.065, D / 2 + 0.012, { rz: Math.PI / 2, color: metal });
-    lk.boxB(M, 0.1, 0.1, 0.025, 0, -0.04, D + 0.005, { color: '#b08a3a' });
-    if (old) lk.sphere(b2.leaf, 0.25, 0.04, 0.18, 0.15, 0.17, D / 2, { color: '#5a7a3a', w: 8, h: 4 });
+    chestLid(lk.at(0, 0, D / 2), env, Wd, D, shade(wood, 1.03), look);
+    if (old) {
+      for (const [mx, mz, s] of [[0.2, 0.1, 1], [-0.28, -0.05, 0.7]]) lk.geo(moundGeo(0.2, 0.13, 0.035, 1, 31), mats.vertexColor, mx, 0.055 + Math.sqrt(1 - ((mz * 2) / D) ** 2) * 0.15, D / 2 + mz, s, s, s, { keepColors: true, rx: mz * 2.2 });
+      for (let i = 0; i < 4; i++) k.geo(strawTuftGeo(i), b2.leaf, -0.45 + i * 0.31, -0.02, 0.32, 0.9, 1.1, 0.9, { color: '#6e8a3c', ry: i * 1.7 });
+    }
     pivot.userData = { mode: 'hinge', openRotX: -1.25 };
     hw = Wd / 2 + 0.03;
     hd = D / 2 + 0.03;
     h = H + 0.22;
   } else if (model === 'crate') {
     const wood = drift ? '#9a948a' : '#b8925e';
-    const slat = drift ? '#7a766c' : '#8a6438';
     const S = 0.72;
+    const B = 0.64;
     const H = 0.62;
-    k.boxB(W, S - 0.04, H - 0.02, S - 0.04, 0, 0, 0, { color: wood });
-    k.boxB(b2.soot, S - 0.12, 0.004, S - 0.12, 0, H - 0.02, 0, { cast: false });
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) k.boxB(W, 0.07, H, 0.07, (sx * (S - 0.07)) / 2, 0, (sz * (S - 0.07)) / 2, { color: slat });
-      k.boxB(W, S, 0.06, 0.03, 0, 0.04, (sx * S) / 2, { color: slat });
-      k.boxB(W, 0.03, 0.06, S, (sx * S) / 2, 0.04, 0, { color: slat });
-      k.rod(W, -S / 2 + 0.05, 0.08, (sx * S) / 2, S / 2 - 0.05, H - 0.06, (sx * S) / 2, 0.05, { d: 0.025, color: slat });
-    }
+    crateAt(env, k, 0, 0, 0, B, 0, wood, true);
     if (drift) {
-      k.sphere(b2.leaf, 0.3, 0.05, 0.08, 0.1, 0.05, S / 2, { color: '#4a6a3a' });
-      k.part(GEO.torus(0.12, 4, 12), W, -0.15, H * 0.6, S / 2 + 0.03, 0.12, 0.12, 0.12, { color: '#b89a6a' });
-    }
-    pivot.position.set(0, H - 0.02, -S / 2);
-    lk.boxB(W, S, 0.05, S, 0, 0, S / 2, { color: shade(wood, 1.05) });
-    for (const t of [0.12, 0.6]) lk.boxB(W, S + 0.01, 0.025, 0.07, 0, 0.05, t, { color: slat });
-    if (!drift) lk.sphere(mats.vertexColor, 0.18, 0.04, 0.16, -0.1, 0.07, S * 0.5, { color: '#d8c080' });
+      // angespült: Tang, Netzrest mit Korken, Seepocken
+      k.geo(netGeo(0.7, 0.5, 9, 7), mats.vertexColor, 0.08, B * 0.98, B / 2 + 0.02, 1, 1, 1, { keepColors: true, rx: 0.12 });
+      for (let i = 0; i < 5; i++) k.geo(featherGeo(0.3 + i * 0.03, '#4c6236', '#2e4326'), mats.vertexColor, -0.3 + i * 0.13, 0.02, B / 2 + 0.05, 1, 1, 1, { keepColors: true, rx: 1.2 + i * 0.1, ry: i - 2 });
+      for (let i = 0; i < 9; i++) k.withDetail('fine').part(GEO.cyl(7, 0.45), mats.vertexColor, -0.29 + rnd() * 0.2, 0.05 + rnd() * 0.22, B / 2 + 0.012, 0.014, 0.014, 0.014, { rx: Math.PI / 2, color: '#d9d2c2' });
+    } else for (let i = 0; i < 6; i++) k.geo(strawTuftGeo(i), b2.strawVC, -0.18 + (i % 3) * 0.18, B - 0.16, -0.1 + Math.floor(i / 3) * 0.2, 1.1, 0.7, 1.1, { color: '#dcc27c', ry: i * 1.3 });
+    pivot.position.set(0, B, -B / 2);
+    for (let i = 0; i < 4; i++) lk.boxB(W, B + 0.03, 0.024, (B + 0.03) / 4 - 0.006, 0, 0, (i + 0.5) * ((B + 0.03) / 4) - 0.015, { color: shade(wood, 0.92 + ((i * 3) % 4) * 0.06) });
+    for (const t of [0.1, B - 0.1]) lk.boxB(W, B - 0.02, 0.022, 0.06, 0, 0.023, t, { color: shade(wood, 0.72) });
+    for (const sx of [-1, 1]) for (const t of [0.1, B - 0.1]) lk.withDetail('fine').sphere(M, 0.01, 0.006, 0.01, sx * (B / 2 - 0.05), 0.046, t, { color: '#4a4640', w: 6, h: 4 });
     pivot.userData = { mode: 'hinge', openRotX: -1.35 };
     hw = hd = S / 2 + 0.02;
     h = H + 0.05;
   } else if (model === 'barrel') {
     const R = 0.32;
     const H = 0.92;
-    k.geo(GEO.lathe('barrelChest', lp(0, 0, 0.27, 0, 0.32, 0.46, 0.27, 0.92, 0, 0.92), 16), W, 0, 0, 0, 1, 1, 1, { color: '#9a6a40' });
-    k.cylB(b2.soot, 0.24, 0.004, 0, H, 0, { seg: 14, cast: false });
-    for (const yy of [0.1, 0.32, 0.6, 0.82]) {
-      const rr = 0.27 + 0.05 * Math.sin((yy / H) * Math.PI) + 0.006;
-      k.cyl(M, rr, 0.035, 0, yy, 0, { seg: 16, open: true, color: '#3e3c3a' });
-    }
-    pivot.position.set(0, H, -0.27);
-    lk.cylB(W, 0.265, 0.035, 0, 0, 0.27, { seg: 16, color: '#8a5c36' });
-    lk.boxB(W, 0.42, 0.03, 0.06, 0, 0.035, 0.27, { color: '#6a4626' });
-    lk.part(GEO.torus(0.2, 4, 10, Math.PI), M, 0, 0.065, 0.42, 0.04, 0.04, 0.04, { color: '#3e3c3a' });
+    barrelAt(env, k, 0, 0, 0, { open: true, scale: 1.02, color: '#a06c42' });
+    pivot.position.set(0, H, -0.25);
+    lk.cylB(W, 0.24, 0.016, 0, -0.012, 0.25, { seg: 20, color: '#5c3c24' });
+    for (let i = 0; i < 4; i++) lk.geo(discBoard(0.252, 4, i), W, 0, 0.008, 0.25, 1, 1, 1, { color: shade('#96653c', 0.9 + (i % 2) * 0.14) });
+    lk.boxB(W, 0.4, 0.026, 0.055, 0, 0.012, 0.25, { color: '#6a4626' });
+    lk.part(GEO.torus(0.16, 6, 16), M, 0, 0.044, 0.25, 0.045, 0.045, 0.045, { rx: Math.PI / 2 - 0.25, color: '#4a4844' });
     pivot.userData = { mode: 'hinge', openRotX: -1.5 };
     hw = hd = R;
     h = H;
   } else {
     // Sarkophag: lange Achse entlang lokal Z, Kopfende −Z
-    const S = b2.ashlarVC;
     const stone = '#b8b0a2';
     const Wd = 1.1;
     const L = 2.3;
     const H = 0.82;
-    k.boxB(S, Wd + 0.3, 0.16, L + 0.3, 0, 0, 0, { color: shade(stone, 0.82) });
-    // hohler Trog: Wände, Boden, dunkles Inneres mit verhülltem Leichnam
-    const wt = 0.13;
-    for (const sx of [-1, 1]) k.boxB(S, wt, H - 0.16, L, sx * (Wd / 2 - wt / 2), 0.16, 0, { color: stone });
-    for (const sz of [-1, 1]) k.boxB(S, Wd - 2 * wt, H - 0.16, wt, 0, 0.16, sz * (L / 2 - wt / 2), { color: stone });
-    k.boxB(S, Wd - 2 * wt, 0.3, L - 2 * wt, 0, 0.16, 0, { color: shade(stone, 0.5) });
-    k.boxB(b2.soot, Wd - 2 * wt - 0.01, 0.01, L - 2 * wt - 0.01, 0, 0.46, 0, { cast: false });
-    k.sphere(b2.fabricVC, 0.3, 0.12, 0.85, 0, 0.5, 0.12, { color: '#8a8070' });
-    k.sphere(b2.fabricVC, 0.13, 0.11, 0.15, 0, 0.53, -0.8, { color: '#9a907e' });
-    k.sphere(b2.fabricVC, 0.22, 0.1, 0.3, 0, 0.53, -0.45, { color: '#8a8070' });
-    k.boxB(S, Wd + 0.06, 0.08, L + 0.06, 0, 0.16, 0, { color: shade(stone, 0.9) });
-    k.boxB(S, Wd + 0.06, 0.06, L + 0.06, 0, H - 0.06, 0, { color: shade(stone, 0.9) });
-    for (const sx of [-1, 1]) {
-      for (let i = 0; i < 3; i++) {
-        const zz = -0.7 + i * 0.7;
-        k.boxB(S, 0.03, 0.36, 0.5, sx * (Wd / 2 + 0.005), 0.3, zz, { color: shade(stone, 0.78) });
-        k.boxB(b2.unlit, 0.01, 0.12, 0.12, sx * (Wd / 2 + 0.02), 0.42, zz, { color: '#4a7ac0', rx: Math.PI / 4 });
-      }
-    }
-    // Lid
+    sarcophagusBody(k, env, Wd, L, H, stone);
     pivot.position.set(0, H, 0);
-    lk.boxB(S, Wd + 0.12, 0.14, L + 0.12, 0, 0, 0, { color: shade(stone, 1.05) });
-    lk.boxB(S, Wd - 0.1, 0.05, L - 0.1, 0, 0.14, 0, { color: stone });
-    // liegende Wächterfigur (stilisiert)
-    lk.sphere(S, 0.13, 0.11, 0.14, 0, 0.24, -0.82, { color: shade(stone, 1.02) });
-    lk.box(S, 0.42, 0.12, 0.9, 0, 0.24, -0.15, { color: shade(stone, 1.02) });
-    lk.box(S, 0.32, 0.1, 0.6, 0, 0.23, 0.55, { color: shade(stone, 1.0) });
-    lk.box(S, 0.08, 0.06, 0.95, 0, 0.32, 0.0, { color: shade(stone, 0.9) });
-    lk.box(S, 0.24, 0.05, 0.05, 0, 0.32, -0.42, { color: shade(stone, 0.9) });
-    // Sternsymbol (leuchtet schwach)
-    for (let i = 0; i < 4; i++) lk.box(b2.unlit, 0.02, 0.01, 0.2, 0, 0.36, -0.38, { ry: (i * Math.PI) / 4, color: '#6aa8ff' });
+    sarcophagusLid(lk, env, Wd, L, stone);
     pivot.userData = { mode: 'slide', openOffset: new THREE.Vector3(0.62, 0.02, 0.35), openRotY: 0.28, openRotX: -0.0 };
     // leuchtender Runenkreis am Boden (statisch)
     new Kit(ctx.sink).at(x, y + 0.012, z, ch.rot).box(b2.runeCircle, 3.6, 0.002, 3.6, 0, 0, 0, { uv: 'keep', cast: false, recv: false });
@@ -215,7 +172,7 @@ function buildChest(ctx: BuildContext, ch: ChestDef, ground: (x: number, z: numb
   pivot.add(finishGroup(lidSink));
   group.add(pivot);
   // Vorhängeschloss (Kind 'lock'), solange die Truhe verschlossen ist (World.syncState blendet es aus)
-  if (ch.lock && !stump) chestPadlock(group, mats, model === 'barrel' ? 0.32 : hd - 0.03, model === 'chest' ? h - 0.14 : h - 0.05);
+  if (ch.lock && !stump) chestPadlock(group, mats, model === 'barrel' ? 0.32 : model === 'crate' ? 0.32 : hd - 0.03, model === 'chest' ? h - 0.14 : h - 0.05);
   ctx.root.add(group);
   ctx.handles[ch.id] = group;
   const tag = interior ? 'furniture' : 'prop';
@@ -227,10 +184,6 @@ function buildChest(ctx: BuildContext, ch: ChestDef, ground: (x: number, z: numb
 
 function pick3(rnd: () => number, a: string[]): string {
   return a[Math.floor(rnd() * a.length) % a.length];
-}
-
-function halfCyl(): THREE.BufferGeometry {
-  return GEO.custom('halfcyl', () => new THREE.CylinderGeometry(1, 1, 1, 12, 1, false, 0, Math.PI));
 }
 
 // ───────────────────────────── Aufsammelobjekte ─────────────────────────────
@@ -318,13 +271,13 @@ function buildSupport(ctx: BuildContext, region: RegionDef, x: number, z: number
   const nearHay = region.props.some((pr) => pr.type === 'hay_bale' && Math.hypot(pr.pos[0] - x, pr.pos[1] - z) < 3.5);
   const k = new Kit(ctx.sink).at(x, gy, z, hashUnit(seed) * 3);
   if (nearHay) {
-    k.part(GEO.hemi(12, 5), b2.strawVC, 0, -0.05, 0, 0.75, h + 0.05, 0.65, { color: '#e0c880', uvScale: 1.2 });
-    k.part(GEO.hemi(10, 4), b2.strawVC, 0.35, -0.05, 0.3, 0.45, h * 0.6, 0.4, { color: '#d8bc70', uvScale: 1.2 });
+    k.geo(haystackGeo(1), b2.strawVC, 0, -0.04, 0, 0.72, (h + 0.1) / 1.7, 0.66, { keepColors: true, uvScale: 1.2 });
+    for (let i = 0; i < 5; i++) k.geo(strawTuftGeo(i), b2.strawVC, Math.cos(i * 1.3) * 0.66, 0, Math.sin(i * 1.3) * 0.6, 1.3, 1, 1.3, { color: '#d8bc70', ry: i });
     ctx.colliders.push(circleCol(x, z, 0.7, gy, gy + h, 'prop'));
   } else {
     const W = ctx.mats.vertexColorWood;
-    k.boxB(W, 0.6, h, 0.6, 0, 0, 0, { color: '#b08a5a' });
-    k.boxB(W, 0.62, 0.05, 0.62, 0, h - 0.05, 0, { color: '#8a6438' });
+    if (h > 0.35) crateAt(partEnv(ctx.mats), k.at(0, 0, 0, 0, h / 0.6), 0, 0, 0, 0.6, 0, '#b08a5a');
+    else { k.boxB(W, 0.6, h - 0.04, 0.6, 0, 0, 0, { color: '#8a6438' }); for (let i = 0; i < 4; i++) k.boxB(W, 0.62, 0.035, 0.148, 0, h - 0.035, -0.23 + i * 0.154, { color: shade('#b08a5a', 0.9 + (i % 3) * 0.08) }); }
     ctx.colliders.push(boxCol(x, z, 0.3, 0.3, 0, gy, gy + h, 'prop'));
   }
 }
@@ -334,6 +287,7 @@ function buildSupport(ctx: BuildContext, region: RegionDef, x: number, z: number
 function buildReadable(ctx: BuildContext, region: RegionDef, r: ReadableDef, ground: (x: number, z: number) => number, interior: boolean, areaId: string): void {
   const mats = ctx.mats;
   const b2 = b2mats(mats);
+  const env = partEnv(mats);
   const W = mats.vertexColorWood;
   const [x, z] = r.pos;
   const g0 = ground(x, z);
@@ -348,38 +302,19 @@ function buildReadable(ctx: BuildContext, region: RegionDef, r: ReadableDef, gro
     case 'sign':
     case 'board': {
       if (/meilenstein/i.test(r.title)) {
-        const S = b2.rockVC;
-        k.boxB(S, 0.5, 0.75, 0.28, 0, -0.1, 0, { color: '#d8d0c0' });
-        k.part(halfCyl(), S, 0, 0.65, 0, 0.25, 0.28, 0.25, { rz: Math.PI / 2, ry: Math.PI / 2, color: '#d8d0c0' });
-        k.box(b2.engraved, 0.38, 0.4, 0.01, 0, 0.42, 0.142, { uv: 'keep' });
-        k.sphere(b2.leaf, 0.2, 0.06, 0.16, 0.1, 0.02, 0.1, { color: '#5a7a3a' });
+        k.geo(headstoneGeo('round', '#d2cabb'), b2.rockVC, 0, 0, 0, 0.92, 1.06, 1.8, { keepColors: true });
+        k.box(b2.engraved, 0.38, 0.4, 0.008, 0, 0.44, 0.147, { uv: 'keep', cast: false });
+        for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.3; k.geo(blockGeo(0.17, 0.12, 0.13, i, '#a8a092', 1, 0.7), b2.rockVC, Math.cos(a) * 0.33, 0.01, Math.sin(a) * 0.22, 1, 1, 1, { keepColors: true, ry: a * 2, rz: 0.15 }); }
         ctx.colliders.push(circleCol(x, z, 0.32, g0, g0 + 0.9, tag, r.id));
       } else if (/bronze|plakette/i.test(r.title)) {
-        const S = b2.ashlarVC;
-        k.boxB(S, 0.6, 0.12, 0.4, 0, -0.05, 0, { color: '#b0a898' });
-        k.boxB(S, 0.46, 0.95, 0.26, 0, 0.05, 0, { color: '#c8c0b2', rx: 0 });
-        k.boxB(S, 0.52, 0.08, 0.3, 0, 1.0, 0, { color: '#b0a898' });
-        k.box(b2.brass, 0.36, 0.42, 0.02, 0, 0.62, 0.135, { color: '#c09040' });
-        k.box(b2.metal, 0.3, 0.02, 0.022, 0, 0.74, 0.137, { color: '#5a4020' });
-        k.box(b2.metal, 0.3, 0.02, 0.022, 0, 0.66, 0.137, { color: '#5a4020' });
-        k.box(b2.metal, 0.26, 0.02, 0.022, 0, 0.58, 0.137, { color: '#5a4020' });
-        k.box(b2.metal, 0.3, 0.02, 0.022, 0, 0.5, 0.137, { color: '#5a4020' });
+        bronzeStand(k, env);
         ctx.colliders.push(boxCol(x, z, 0.3, 0.2, r.rot, g0, g0 + 1.1, tag, r.id));
       } else {
         const warn = /warn|gesperrt/i.test(r.title + r.text.slice(0, 30));
-        k.boxB(W, 0.11, 1.75, 0.11, 0, -0.25, -0.04, { color: WOOD.dark });
-        k.box(b2.signText, 0.8, 0.46, 0.045, 0, 1.18, 0.04, { uv: 'keep' });
-        k.box(W, 0.88, 0.05, 0.06, 0, 1.43, 0.04, { color: WOOD.dark });
-        k.box(W, 0.88, 0.05, 0.06, 0, 0.93, 0.04, { color: WOOD.dark });
-        k.part(GEO.cyl(4, 0), W, 0, 1.58, -0.04, 0.12, 0.14, 0.12, { ry: Math.PI / 4, color: WOOD.black });
+        signPost(k, env, r.id);
         if (warn) {
           // Absperrbock daneben
-          const bk = k.at(0.95, 0, 0.4, 0.3);
-          for (const s of [-1, 1]) {
-            bk.rod(W, s * 0.8, 0, -0.25, s * 0.8, 0.85, 0, 0.07, { color: WOOD.dark });
-            bk.rod(W, s * 0.8, 0, 0.25, s * 0.8, 0.85, 0, 0.07, { color: WOOD.dark });
-          }
-          for (let i = 0; i < 6; i++) bk.box(W, 0.29, 0.14, 0.05, -0.72 + i * 0.29, 0.82, 0.02, { color: i % 2 ? '#e8e0d0' : '#a83a2a' });
+          barrier(k.at(0.95, 0, 0.4, 0.3), env);
           const [bx, bz] = rotXZ(x, z, r.rot, 0.95, 0.4);
           ctx.colliders.push(boxCol(bx, bz, 0.9, 0.3, r.rot + 0.3, g0, g0 + 0.95, tag));
         }
@@ -395,19 +330,15 @@ function buildReadable(ctx: BuildContext, region: RegionDef, r: ReadableDef, gro
           const [px, pz] = rotXZ(x, z, r.rot, 0, 0.3);
           group.userData.offset = [px - x, pz - z];
         }
-        k.box(b2.ashlarVC, 0.95, 0.68, 0.1, 0, 0, 0.05, { color: '#a8a296' });
-        k.box(b2.engraved, 0.8, 0.54, 0.012, 0, 0, 0.105, { uv: 'keep' });
-        k.box(b2.ashlarVC, 1.05, 0.08, 0.14, 0, -0.38, 0.07, { color: '#8a857a' });
-        k.box(b2.ashlarVC, 1.05, 0.08, 0.14, 0, 0.38, 0.07, { color: '#8a857a' });
+        wallTablet(k, env);
         ctx.colliders.push(boxCol(...rotXZ(x, z, r.rot, 0, 0.07), 0.5, 0.08, r.rot, y - 0.4, y + 0.4, tag, r.id));
       } else {
         // freistehende Stele, leicht geneigt, bemoost
+        k.boxB(b2.rockVC, 1.14, 0.14, 0.44, 0, -0.08, 0, { color: '#9c968a' });
         const kk = k.at(0, 0, 0, 0, 1, -0.05, 0.03);
-        kk.boxB(b2.rockVC, 0.95, 1.1, 0.24, 0, -0.15, 0, { color: '#c8c4b8' });
-        kk.part(halfCyl(), b2.rockVC, 0, 0.95, 0, 0.3, 0.24, 0.475, { rz: Math.PI / 2, ry: Math.PI / 2, color: '#c8c4b8' });
-        kk.box(b2.engraved, 0.78, 0.8, 0.012, 0, 0.55, 0.122, { uv: 'keep' });
-        kk.geo(rockGeo(410, 0, 0.3), b2.leaf, -0.18, 1.12, 0.02, 0.28, 0.05, 0.15, { color: '#5a7a3a' });
-        kk.sphere(b2.leaf, 0.3, 0.08, 0.2, 0.25, 0.0, 0.12, { color: '#4e6e34' });
+        kk.geo(headstoneGeo('tablet', '#c4bfb2'), b2.rockVC, 0, -0.08, 0, 1.08, 0.95, 1.15, { keepColors: true });
+        kk.box(b2.engraved, 0.76, 0.78, 0.008, 0, 0.56, 0.117, { uv: 'keep', cast: false });
+        for (const [mx, mz, s] of [[-0.42, 0.2, 1], [0.46, 0.12, 1.3], [0.05, -0.24, 1.1]]) k.geo(moundGeo(0.2, 0.15, 0.08, 1, 33), mats.vertexColor, mx, 0.03, mz, s, 1, s, { keepColors: true });
         ctx.colliders.push(boxCol(x, z, 0.5, 0.15, r.rot, g0, g0 + 1.3, tag, r.id));
         y = g0;
       }
@@ -418,9 +349,10 @@ function buildReadable(ctx: BuildContext, region: RegionDef, r: ReadableDef, gro
       const lectern = interiorDef?.furniture.find((f) => f.type === 'lectern' && Math.hypot(f.pos[0] - x, f.pos[1] - z) < 0.45);
       if ((r.y ?? 0) < 0.3 && !lectern) {
         // eigenes Buchpult
-        k.cylB(W, 0.05, 0.9, 0, 0, 0, { color: WOOD.dark, seg: 8 });
-        k.boxB(W, 0.4, 0.04, 0.4, 0, 0, 0, { color: WOOD.dark });
-        k.at(0, 0.92, 0, 0, 1, 0.3).boxB(W, 0.5, 0.04, 0.4, 0, 0, 0, { color: WOOD.mid });
+        k.geo(turnedGeo([[0.19, 0], [0.19, 0.03], [0.14, 0.05], [0.055, 0.08], [0.045, 0.14], [0.062, 0.3], [0.05, 0.5], [0.036, 0.68], [0.05, 0.72], [0.036, 0.76], [0.044, 0.85], [0.08, 0.92]], 16, WOOD.dark), W, 0, 0, 0, 1, 1, 1, { keepColors: true });
+        const lt = k.at(0, 0.92, 0, 0, 1, 0.3);
+        lt.boxB(W, 0.54, 0.03, 0.42, 0, 0, 0, { color: WOOD.mid });
+        lt.boxB(W, 0.54, 0.035, 0.022, 0, 0.02, 0.2, { color: WOOD.dark });
         openBook(k.at(0, 0.97, 0, 0, 1, 0.3), b2);
         ctx.colliders.push(circleCol(x, z, 0.25, g0, g0 + 1.0, tag, r.id));
       } else if (lectern) {
@@ -437,8 +369,9 @@ function buildReadable(ctx: BuildContext, region: RegionDef, r: ReadableDef, gro
     case 'letter':
     default: {
       y = interior ? snapToSurface(ctx, x, z, y) : y;
-      k.boxB(b2.paper, 0.22, 0.004, 0.3, 0, 0, 0, { uv: 'keep', ry: 0.2 });
-      k.cylB(b2.gloss, 0.02, 0.008, 0.05, 0.004, 0.08, { color: '#a01a1a', seg: 10 });
+      k.geo(curledSheet(), b2.paper, 0, 0.001, 0, 1, 1, 1, { uv: 'keep', ry: 0.2 });
+      k.geo(turnedGeo([[0.02, 0], [0.021, 0.004], [0.017, 0.007], [0.012, 0.005], [0, 0.005]], 14, '#a01a1a'), b2.gloss, 0.05, 0.004, 0.08, 1.1, 1, 1, { keepColors: true });
+      for (const a of [0.35, -0.3]) k.boxB(b2.fabricVC, 0.011, 0.001, 0.055, 0.05 + a * 0.03, 0.004, 0.108, { ry: a, color: '#8a2222', cast: false });
       ctx.colliders.push(circleCol(x, z, 0.15, y - 0.05, y + 0.05, tag, r.id));
     }
   }
@@ -451,11 +384,8 @@ function buildReadable(ctx: BuildContext, region: RegionDef, r: ReadableDef, gro
 }
 
 function openBook(k: Kit, b2: ReturnType<typeof b2mats>): void {
-  k.boxB(b2.fabricVC, 0.46, 0.014, 0.32, 0, 0, 0, { color: '#5a2a1a' });
-  for (const s of [-1, 1]) {
-    k.boxB(b2.paper, 0.21, 0.03, 0.29, s * 0.108, 0.012, 0, { uv: 'keep', rz: s * -0.07 });
-  }
-  k.box(b2.fabricVC, 0.01, 0.002, 0.2, 0.02, 0.05, 0.1, { color: '#a02020', rz: 0.3 });
+  k.geo(openBookGeo('#5e2a1c'), b2.gloss, 0, 0, 0, 1.03, 1, 1.03, { keepColors: true });
+  k.boxB(b2.fabricVC, 0.011, 0.0015, 0.24, 0.012, 0.041, 0.07, { color: '#a02020', rx: 0.02, rz: 0.1, cast: false });
 }
 
 // ───────────────────────────── Sonderobjekte ─────────────────────────────
@@ -469,18 +399,7 @@ function buildSpecial(ctx: BuildContext, s: SpecialDef, ground: (x: number, z: n
     case 'brambles':
       return; // Modelle von Teil B1
     case 'pedestal': {
-      const b2 = b2mats(ctx.mats);
-      const k = new Kit(ctx.sink).at(x, gy, z, s.rot ?? 0);
-      const S = b2.ashlarVC;
-      const stone = '#d8d0c0';
-      k.cylB(S, 0.42, 0.12, 0, 0, 0, { seg: 8, color: shade(stone, 0.85) });
-      k.cylB(S, 0.34, 0.1, 0, 0.12, 0, { seg: 8, color: shade(stone, 0.92) });
-      k.cylB(S, 0.22, 0.62, 0, 0.22, 0, { seg: 8, color: stone, top: 0.85 });
-      k.cylB(S, 0.32, 0.1, 0, 0.84, 0, { seg: 8, color: shade(stone, 0.92) });
-      k.cylB(b2mats(ctx.mats).gold, 0.325, 0.025, 0, 0.88, 0, { seg: 8 });
-      // Kissen
-      k.part(GEO.sphere(10, 6), b2.fabricVC, 0, 0.96, 0, 0.24, 0.06, 0.2, { color: '#2a3a7a' });
-      for (const [dx, dz] of [[-0.2, -0.16], [0.2, -0.16], [-0.2, 0.16], [0.2, 0.16]]) k.sphere(b2mats(ctx.mats).gold, 0.02, 0.03, 0.02, dx, 0.96, dz);
+      templePedestal(new Kit(ctx.sink).at(x, gy, z, s.rot ?? 0), partEnv(ctx.mats));
       const marker = new THREE.Object3D();
       marker.name = s.id;
       marker.position.set(x, gy, z);
@@ -516,4 +435,3 @@ function buildSpecial(ctx: BuildContext, s: SpecialDef, ground: (x: number, z: n
   }
 }
 
-void rockGeo;

@@ -485,6 +485,8 @@ export interface B2Mats {
   map: THREE.MeshStandardMaterial;
   /** gravierte Steininschrift (UV keep) */
   engraved: THREE.MeshStandardMaterial;
+  /** Schichtkerben, durchsichtige Auflage auf Stein (UV keep) */
+  tally: THREE.MeshStandardMaterial;
   /** Teppiche (UV keep) */
   rug: (v: number) => THREE.MeshStandardMaterial;
   /** Buntglasfenster (leuchtend, UV keep) */
@@ -505,6 +507,8 @@ export interface B2Mats {
   rock: THREE.MeshStandardMaterial;
   /** Naturstein/verwitterter Stein mit Vertex-Farben (Findlinge, Menhire, Grabsteine) */
   rockVC: THREE.MeshStandardMaterial;
+  /** festgetretene Erde mit Steinchen, Tönung per Vertex-Farbe */
+  earthVC: THREE.MeshStandardMaterial;
   /** Runenkreis am Boden (additiv, UV keep) */
   runeCircle: THREE.MeshBasicMaterial;
   /** Öffnung ins Dunkle (Treppenschacht) */
@@ -537,6 +541,7 @@ export function b2mats(mats: MaterialLibrary): B2Mats {
   const stainedT = TX.stainedGlassTexture();
   const runeT = TX.runeTexture();
   const webT = TX.cobwebTexture();
+  const earthT = TX.earthTextures();
   const shaftT = TX.shaftTexture();
   const jetT = TX.jetTexture();
   m = {
@@ -563,6 +568,7 @@ export function b2mats(mats: MaterialLibrary): B2Mats {
     signText: std({ map: sign, roughness: 0.85 }),
     map: std({ map: mapT, roughness: 0.9 }),
     engraved: std({ map: TX.engravedTexture(), roughness: 0.92 }),
+    tally: std({ map: TX.tallyTexture(), roughness: 0.95, transparent: true, depthWrite: false }),
     rug(v: number) {
       const key = ((v % 3) + 3) % 3;
       let r = rugMats.get(key);
@@ -581,6 +587,7 @@ export function b2mats(mats: MaterialLibrary): B2Mats {
     soot: std({ color: '#1c1714', roughness: 1 }),
     // Fels aus der Bibliothek (gleiche Texturen wie im Bau-Atlas; dort im Hintergrund erzeugt)
     rock: std({ map: mats.rockPair.map, bumpMap: mats.rockPair.bump, bumpScale: 2.2, color: '#8a857c', roughness: 0.96 }),
+    earthVC: std({ vertexColors: true, map: earthT.map, bumpMap: earthT.bump, bumpScale: 1.6, roughness: 0.97 }),
     rockVC: std({ vertexColors: true, map: mats.rockPair.map, bumpMap: mats.rockPair.bump, bumpScale: 1.8, roughness: 0.95 }),
     runeCircle: new THREE.MeshBasicMaterial({ map: TX.runeCircleTexture(), color: '#6aa8ff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
     void: new THREE.MeshBasicMaterial({ color: '#0a0806' }),

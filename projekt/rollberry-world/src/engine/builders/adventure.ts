@@ -4,7 +4,14 @@ import type { PropDef, RegionDef, Vec2 } from '../../data/types';
 import { sharedNoise } from '../../core/noise';
 import { MINE_ENTRANCE_BOXES, segmentBox } from '../../world/footprints';
 import { addFire, useEmbers } from './b2_fx';
-import { GEO, Kit, boxCol, circleCol, hashUnit, mossy, rngFor, rockGeo, rotXZ, shade, WOOD } from './b2_kit';
+import { GEO, Kit, boxCol, circleCol, hashUnit, rngFor, rotXZ, shade } from './b2_kit';
+import { brokenStakeGeo, campFire, crudeRack, goblinTent, mineCrags, mineFrame, pickaxeGeo, spoilGeo, spoilRocks, wolfDen } from './camp_parts';
+import { crudeStakeGeo, ironGate, lashingGeo, minePost, ragGeo, skullAt } from './dungeon_parts';
+import { bucketAt } from './furniture_parts';
+import { crateAt } from './outdoor_build';
+import { logGeo, moundGeo, poleGeo } from './outdoor_parts';
+import { cragGeo } from './rock_parts';
+import { fernGeo, padlockAt } from './wild_parts';
 import { bonePile, bonesScatter, mineCart, partEnv, pawPrint, railTrack, rubbleCluster, skullTotem, sleepingFur, type PartEnv } from './dnd_parts';
 import type { BuildContext, SinkDetail } from './sink';
 import { GeometrySink } from './sink';
@@ -36,6 +43,8 @@ interface Frame {
 }
 
 type Builder = (p: PropDef, e: Env) => void;
+
+const KC = { keepColors: true } as const;
 
 export const ADVENTURE_PROP_TYPES = [
   'wolf_den', 'trampled_ground', 'bone_pile', 'paw_prints', 'log_fallen', 'log_seat', 'campfire_lit', 'goblin_tent', 'palisade',
@@ -101,7 +110,7 @@ const DECAL_COLORS: [string, string][] = [
 ];
 
 function groundDecal(e: Env, cx: number, cz: number, radius: number, variant: number, seed: number): void {
-  const step = 0.6;
+  const step = 0.45;
   const n = Math.ceil((radius * 2) / step);
   const pos: number[] = [];
   const colr: number[] = [];
@@ -139,7 +148,7 @@ function flushDecals(e: Env): void {
   if (!decalMat) {
     decalMat = new THREE.MeshStandardMaterial({
       vertexColors: true, transparent: true, depthWrite: false, roughness: 0.97,
-      map: e.b2.rockVC.map ?? null, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      map: e.b2.earthVC.map ?? null, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
   }
   for (const g of e.decals) {
@@ -163,42 +172,13 @@ function flushDecals(e: Env): void {
   e.ctx.root.add(m);
 }
 
-// ───────────────────────────── Bauteile ─────────────────────────────
-
-/** Felsmasse, oben bemoost */
-function rockMass(k: Kit, e: Env, x: number, y: number, z: number, sx: number, sy: number, sz: number, seed: number, color: string, moss = true, ry = 0): void {
-  const g = rockGeo(seed, 1, 0.22);
-  k.geo(moss ? mossy(g, color, sx, sy, sz) : g, e.b2.rockVC, x, y, z, sx, sy, sz, { color, ry, uvScale: 2.2, keepColors: moss });
-}
-
-/** Spitzpfahl (Palisade) */
-function stake(k: Kit, e: Env, x: number, z: number, h: number, r: number, lean: number, ry: number, color: string): void {
-  const kk = k.at(x, 0, z, ry, 1, lean, 0);
-  kk.cylB(e.W, r, h, 0, -0.3, 0, { seg: 7, color });
-  kk.cone(e.W, r, 0.32, 0, h - 0.3 + 0.16, 0, { seg: 7, color: shade(color, 1.15) });
-}
-
 // ───────────────────────────── Builder ─────────────────────────────
 
 const BUILDERS: Record<string, Builder> = {
   wolf_den(p, e) {
     const f = frame(p, e, 2.5, 0.4);
     const { rnd } = f;
-    const k = f.k.at(0, 0, 0, 0, 1.15);
-    const c1 = '#aca596';
-    // Felsnase: Hauptblock hinten, Flanken, überhängender Deckstein über dem Höhlenloch (lokal +Z = Öffnung)
-    rockMass(k, e, 0, 1.3, -0.9, 2.9, 2.3, 2.3, 4401, c1);
-    rockMass(k, e, -2.0, 0.7, 0.4, 1.5, 1.4, 1.6, 4405, shade(c1, 0.92));
-    rockMass(k, e, 2.0, 0.6, 0.3, 1.4, 1.2, 1.5, 4409, shade(c1, 1.05));
-    rockMass(k, e, 0.1, 2.3, 0.7, 1.9, 0.7, 1.3, 4413, shade(c1, 0.97));
-    // Höhlenloch: dunkle Öffnung mit Erdschwelle
-    k.part(GEO.custom('denHole', () => new THREE.CircleGeometry(1, 16, 0, Math.PI)), e.b2.void, 0, 0.35, 1.45, 0.85, 1.05, 1, {});
-    k.part(GEO.hemi(10, 3), e.b2.leaf, 0, 0.32, 1.7, 1.2, 0.18, 0.8, { color: '#5a4a34' });
-    // Wurzeln und Gestrüpp
-    for (let i = 0; i < 5; i++) {
-      const a = -1.2 + i * 0.6;
-      k.rod(e.W, Math.sin(a) * 1.6, 2.4, 1.0 + Math.cos(a) * 0.2, Math.sin(a) * 1.9, 1.5, 1.6, 0.04, { seg: 4, color: '#5a4430' });
-    }
+    wolfDen(f.k.at(0, 0, 0, 0, 1.15), e, rnd);
     bonesScatter(f.k.at(0.4, 0.42, 2.8), e, rnd, 8, 0.6, true);
     ccol(e, f, 3.3, 3.8, 'rock');
   },
@@ -234,49 +214,34 @@ const BUILDERS: Record<string, Builder> = {
     const f = frame(p, e, 1.5, 0.05);
     const { k, rnd } = f;
     const L = 4.2;
-    k.cyl(e.W, 0.32, L, 0, 0.3, 0, { rx: Math.PI / 2, seg: 10, color: '#5e4a36', top: 0.85 });
-    k.cylB(e.W, 0.3, 0.02, 0, 0.3, L / 2, { rx: Math.PI / 2, seg: 10, color: '#a88a62' });
-    for (let i = 0; i < 4; i++) {
-      const z = -L / 2 + 0.5 + i * 1.0;
-      const a = rnd() * Math.PI;
-      k.rod(e.W, 0, 0.45, z, Math.cos(a) * 0.9, 0.5 + Math.sin(a) * 0.5, z + 0.3, 0.05, { seg: 4, color: '#5a4632' });
+    k.geo(logGeo(5, 14), e.W, 0, 0.3, 0, 0.32, 0.32, L, KC);
+    // Aststümpfe und ein liegengebliebener Ast
+    for (let i = 0; i < 5; i++) {
+      const z = -L / 2 + 0.6 + i * 0.72, a = 0.3 + ((i * 2.4) % 2.5), l = i === 3 ? 1.0 : 0.22 + rnd() * 0.3, c = Math.cos(a), s = Math.sin(a);
+      k.geo(poleGeo([[c * 0.24, 0.3 + s * 0.24, z], [c * (0.3 + l * 0.5), 0.3 + s * (0.3 + l * 0.45), z + l * 0.2], [c * (0.3 + l), 0.3 + s * (0.3 + l * 0.7), z + l * 0.45]], 0.055, i === 3 ? 0.016 : 0.036, i, '#6a5440', 7), e.W, 0, 0, 0, 1, 1, 1, KC);
     }
-    k.geo(rockGeo(4471, 0, 0.25), e.b2.leaf, 0.05, 0.55, 0.2, 0.3, 0.1, 1.4, { color: '#4e6a38' });
+    // Moos, Baumschwämme, Farn, Pilze
+    k.geo(moundGeo(0.24, 1.15, 0.07, 1, 41), e.VC, 0.03, 0.575, 0.15, 1, 1, 1, KC);
+    k.geo(moundGeo(0.2, 0.5, 0.05, 1, 42), e.VC, -0.05, 0.585, -1.45, 1, 1, 1, KC);
+    for (let i = 0; i < 6; i++) k.part(GEO.hemi(10, 4), e.VC, 0.3, 0.2 + (i % 3) * 0.09, 0.6 + i * 0.14, 0.085 - (i % 3) * 0.018, 0.022, 0.07, { color: shade('#c08a52', 0.85 + (i % 3) * 0.16), rz: -0.15 });
+    for (const [x, z, a] of [[0.46, -0.9, 0.4], [-0.45, 0.6, 2.4], [-0.42, -1.5, 4.0]]) k.geo(fernGeo(Math.floor(a) % 3), e.b2.leaf, x, 0.0, z, 0.8, 0.8, 0.8, { ...KC, ry: a });
     col(e, f, 0, 0, 0.35, 2.1, 0.7, 'prop', undefined, false);
   },
 
   /** Sitzklotz am Lagerfeuer: 45 cm hoher Stammabschnitt mit hellen Jahresringen (ohne Kollision – darauf sitzt jemand) */
   log_seat(p, e) {
     const f = frame(p, e, 0.5);
-    const { k, rnd } = f;
-    k.cylB(e.W, 0.23, 0.45, 0, 0, 0, { seg: 10, color: '#5e4a36', ry: rnd() * 3 });
-    k.cylB(e.W, 0.215, 0.012, 0, 0.445, 0, { seg: 10, color: '#b89a6c' });
-    k.cylB(e.W, 0.12, 0.004, 0.02, 0.458, -0.01, { seg: 8, color: '#a2845a' });
-    k.cylB(e.W, 0.04, 0.004, 0.02, 0.463, -0.01, { seg: 6, color: '#8a6c46' });
+    f.k.geo(logGeo(3, 4), e.W, 0, 0.225, 0, 0.225, 0.225, 0.452, { ...KC, rx: Math.PI / 2, ry: f.rnd() * 3 });
+    f.k.geo(moundGeo(0.36, 0.34, 0.05, 0.7, 43), e.VC, 0, -0.01, 0, 1, 1, 1, KC);
   },
 
   campfire_lit(p, e) {
     const f = frame(p, e, 0.8);
     const { k, rnd } = f;
-    for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * Math.PI * 2;
-      k.geo(rockGeo(4500 + i, 0, 0.3), e.b2.rockVC, Math.cos(a) * 0.62, 0.07, Math.sin(a) * 0.62, 0.17, 0.14, 0.15, { color: shade('#8a8478', 0.75 + rnd() * 0.3) });
-    }
-    k.cylB(e.VC, 0.55, 0.03, 0, -0.01, 0, { color: '#2a2622', seg: 14 });
-    for (let i = 0; i < 5; i++) k.cyl(e.W, 0.06, 0.7, 0, 0.12, 0, { rz: Math.PI / 2 - 0.35, ry: i * 1.25 + rnd() * 0.3, color: i % 2 ? '#3a2a1e' : '#4a3626', seg: 6 });
-    k.part(GEO.hemi(10, 3), e.b2.ember('#ff7a2a', 2.6), 0, 0.02, 0, 0.36, 0.1, 0.36, {});
+    campFire(k, e, rnd);
+    k.part(GEO.hemi(10, 3), e.b2.ember('#ff7a2a', 2.6), 0, 0.02, 0, 0.3, 0.07, 0.3, {});
     useEmbers(e.ctx);
     addFire(e.ctx, k.point(0, 0.12, 0), 1.05, '#ff8a2a', 1.1, 91);
-    // Bratspieß mit Fleisch
-    for (const sx of [-1, 1]) {
-      k.rod(e.W, sx * 0.85, 0, -0.05, sx * 0.8, 1.15, 0, 0.04, { seg: 5, color: '#5a4430' });
-      k.rod(e.W, sx * 0.8, 1.0, 0, sx * 0.92, 1.25, 0, 0.03, { seg: 4, color: '#5a4430' });
-    }
-    k.rod(e.b2.metal, -1.0, 1.12, 0, 1.0, 1.12, 0, 0.02, { seg: 5, color: '#3a3836' });
-    k.sphere(e.VC, 0.22, 0.14, 0.14, 0.05, 1.08, 0, { color: '#6a3a22' });
-    // Sitzsteine/-stämme
-    k.cyl(e.W, 0.18, 1.3, -1.7, 0.18, 0.6, { rz: Math.PI / 2, ry: 0.5, color: '#6a5440', seg: 8 });
-    k.geo(rockGeo(4520, 1, 0.25), e.b2.rockVC, 1.6, 0.25, -0.9, 0.4, 0.3, 0.35, { color: '#8a8478' });
     const fire = k.point(0, 0.7, 0);
     e.ctx.lights.push({ pos: fire, color: 0xff8a3a, intensity: 3.2, distance: 14, kind: 'fire', flicker: true });
     e.ctx.smoke.push({ pos: k.point(0, 1.2, 0), scale: 1.3 });
@@ -287,46 +252,7 @@ const BUILDERS: Record<string, Builder> = {
     const f = frame(p, e, 1.3, 0.05);
     const { k, rnd } = f;
     const v = p.variant ?? 0;
-    const hides = ['#6a5a46', '#5a4a3a', '#7a6852', '#4e4236'];
-    const R = 1.45;
-    const H = 2.15;
-    const poles = v === 1 ? 4 : 6;
-    // Stangen
-    for (let i = 0; i < poles; i++) {
-      const a = (i / poles) * Math.PI * 2 + 0.3;
-      k.rod(e.W, Math.cos(a) * R, -0.05, Math.sin(a) * R, Math.cos(a) * -0.18, H + 0.35, Math.sin(a) * -0.18, 0.045, { seg: 5, color: '#5a4630' });
-    }
-    // Häute (Paneele zwischen den Stangen), vorne offen
-    const panels = 8;
-    for (let i = 0; i < panels; i++) {
-      const a0 = (i / panels) * Math.PI * 2;
-      const a1 = ((i + 1) / panels) * Math.PI * 2;
-      const mid = (a0 + a1) / 2;
-      // Öffnung bei lokal +Z (a = π/2)
-      if (Math.abs(Math.atan2(Math.sin(mid - Math.PI / 2), Math.cos(mid - Math.PI / 2))) < 0.45) continue;
-      const g = new THREE.BufferGeometry();
-      const r0 = R * (0.98 + rnd() * 0.06);
-      const pts = [Math.cos(a0) * r0, 0.05, Math.sin(a0) * r0, Math.cos(a1) * r0, 0.05, Math.sin(a1) * r0, 0, H, 0];
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
-      g.computeVertexNormals();
-      k.geo(g, e.b2.fabricVC, 0, 0, 0, 1, 1, 1, { uv: 'keep', color: shade(hides[(i + v) % hides.length], 0.85 + rnd() * 0.25) });
-    }
-    // Flicken, Zeltöffnung (dunkel), Knochenschmuck
-    k.part(GEO.custom('tentDoor', () => new THREE.CircleGeometry(1, 10, 0, Math.PI)), e.b2.void, 0, 0.02, R * 0.62, 0.5, 1.2, 1, { rx: -0.42 });
-    for (let i = 0; i < 4; i++) k.box(e.b2.fabricVC, 0.35, 0.3, 0.02, (rnd() - 0.5) * 1.6, 0.5 + rnd() * 0.8, -R * 0.55, { color: shade('#8a7458', 0.8 + rnd() * 0.3), ry: rnd() - 0.5, rx: 0.5 });
-    if (v === 2) {
-      k.sphere(e.VC, 0.1, 0.09, 0.11, 0, H + 0.42, 0, { color: '#d8ccb0' });
-      for (const sx of [-1, 1]) k.sphere(e.b2.void, 0.022, 0.022, 0.012, sx * 0.04, H + 0.44, 0.1, {});
-    }
-    for (let i = 0; i < 3; i++) k.cyl(e.VC, 0.012, 0.12, -0.3 + i * 0.3, H - 0.6, R * 0.35, { seg: 4, color: '#d8ccb0', rz: 0.4 });
-    // Abspannleinen und Heringe
-    for (const a of [0.9, 2.2, 4.0, 5.3]) {
-      const x = Math.cos(a) * (R + 0.9);
-      const z = Math.sin(a) * (R + 0.9);
-      k.rod(e.VC, Math.cos(a) * R * 0.6, H * 0.55, Math.sin(a) * R * 0.6, x, 0.05, z, 0.008, { seg: 3, color: '#a08a60' });
-      k.cylB(e.W, 0.025, 0.18, x, -0.05, z, { seg: 4, color: '#5a4630' });
-    }
+    goblinTent(k, e, v, rnd);
     sleepingFur(k.at(0.2, 0.02, 0.1, 0.4, 0.8), e, rnd, v);
     ccol(e, f, 1.55, 2.3);
   },
@@ -336,25 +262,30 @@ const BUILDERS: Record<string, Builder> = {
     if (pts.length < 2) return;
     const rnd = rngFor(`palisade|${pts[0]}|${p.variant ?? 0}`);
     const k = new Kit(e.ctx.sink);
-    const colors = ['#6a5238', '#5e4834', '#735a3e'];
+    const colors = ['#745a3e', '#675039', '#7d6344'];
     for (let i = 0; i + 1 < pts.length; i++) {
       const [ax, az] = pts[i];
       const [bx, bz] = pts[i + 1];
       const len = Math.hypot(bx - ax, bz - az);
-      const yaw = Math.atan2(bx - ax, bz - az);
-      for (let t = 0; t <= len; t += 0.34) {
-        const x = ax + ((bx - ax) * t) / len;
-        const z = az + ((bz - az) * t) / len;
-        const broken = rnd() < 0.18;
-        const h = broken ? 0.7 + rnd() * 0.5 : 1.6 + rnd() * 0.6;
-        const lean = (rnd() - 0.5) * (broken ? 0.4 : 0.12);
-        stake(k.at(0, e.h(x, z), 0), e, x, z, h, 0.11 + rnd() * 0.03, lean, yaw, colors[Math.floor(rnd() * 3)]);
+      const yaw = Math.atan2(bx - ax, bz - az), nx = Math.cos(yaw), nz = -Math.sin(yaw);
+      const n = Math.floor(len / 0.3), railY = [0.55, 1.22];
+      for (let q = 0; q <= n; q++) {
+        const t = (q / Math.max(1, n)) * len, side = (q % 2 ? 1 : -1) * 0.02;
+        const x = ax + ((bx - ax) * t) / len + nx * side, z = az + ((bz - az) * t) / len + nz * side, y = e.h(x, z);
+        const broken = rnd() < 0.15, r = [0.105, 0.118, 0.13][Math.floor(rnd() * 3)], seed = Math.floor(rnd() * 6), tone = colors[Math.floor(rnd() * 3)];
+        const h = broken ? 0.7 + Math.floor(rnd() * 5) * 0.1 : 1.7 + Math.floor(rnd() * 7) * 0.1;
+        const o = { ...KC, ry: yaw + rnd() * 3, rx: (rnd() - 0.5) * (broken ? 0.3 : 0.1), rz: (rnd() - 0.5) * 0.08 };
+        k.geo(broken ? brokenStakeGeo(h, r, seed % 3, tone) : crudeStakeGeo(h, r, seed, tone), e.W, x, y, z, 1, 1, 1, o);
+        // Bindung an den Querstangen, hier und da ein Schädel oder Lappen
+        if (q % 3 === 1) for (const ry of railY) if (h > ry) k.geo(lashingGeo(r + 0.012, 4), e.VC, x + nx * 0.04, y + ry, z + nz * 0.04, 1.15, 1, 1.15, KC);
+        if (!broken && rnd() < 0.09) skullAt(k, e, x, y + h - 0.13, z, yaw + Math.PI / 2, 1.15, rnd() < 0.4);
+        else if (!broken && rnd() < 0.08) k.geo(ragGeo(seed, '#6d2f22'), e.b2.fabricVC, x + nx * 0.13, y + 1.25, z + nz * 0.13, 0.8, 0.8, 0.8, { ...KC, ry: yaw + Math.PI / 2, rx: Math.PI / 2 });
       }
-      // Querlatten (Bindung)
-      for (const y of [0.55, 1.25]) {
-        const ya = e.h(ax, az) + y;
-        const yb = e.h(bx, bz) + y;
-        k.rod(e.W, ax, ya, az, bx, yb, bz, 0.05, { seg: 5, color: '#4e3c2a' });
+      // Querstangen folgen dem Gelände, zu beiden Seiten versetzt
+      for (const [j, ry] of railY.entries()) {
+        const s = j ? 1 : -1, m = Math.max(2, Math.ceil(len / 1.2)), path: [number, number, number][] = [];
+        for (let q = 0; q <= m; q++) { const t = q / m, x = ax + (bx - ax) * t + nx * s * 0.13, z = az + (bz - az) * t + nz * s * 0.13; path.push([x, e.h(x, z) + ry + (q % 2 ? 0.025 : -0.015), z]); }
+        k.geo(poleGeo(path, 0.05, 0.038, i * 3 + j, '#5f4932', 8), e.W, 0, 0, 0, 1, 1, 1, KC);
       }
       const c = segmentBox(pts[i], pts[i + 1], 0.4, Math.min(e.h(ax, az), e.h(bx, bz)) - 0.5, Math.max(e.h(ax, az), e.h(bx, bz)) + 2.0, { tag: 'fence', blocksView: false }, 0.2, 0.2);
       if (c) e.ctx.colliders.push(c);
@@ -363,27 +294,7 @@ const BUILDERS: Record<string, Builder> = {
 
   weapon_rack_crude(p, e) {
     const f = frame(p, e, 0.8);
-    const { k, rnd } = f;
-    for (const sx of [-1, 1]) {
-      k.rod(e.W, sx * 0.75, -0.1, 0, sx * 0.72, 1.45, 0, 0.06, { seg: 5, color: '#5a4630' });
-      k.rod(e.W, sx * 0.72, 1.3, 0, sx * 0.86, 1.62, 0, 0.035, { seg: 4, color: '#5a4630' });
-    }
-    k.rod(e.W, -0.9, 1.4, 0, 0.9, 1.42, 0, 0.04, { seg: 5, color: '#4e3c2a' });
-    // Speere, Krummsäbel, Axt, Schild
-    for (let i = 0; i < 4; i++) {
-      const x = -0.6 + i * 0.32;
-      k.rod(e.W, x, 0.0, 0.3, x + 0.05, 1.9, -0.05, 0.022, { seg: 5, color: '#7a5a3a' });
-      k.cone(e.b2.metal, 0.035, 0.18, x + 0.055, 1.98, -0.07, { seg: 4, color: '#8a8c90', rx: -0.18 });
-    }
-    for (let i = 0; i < 2; i++) {
-      const kk = k.at(0.3 + i * 0.28, 1.35, 0.06, 0, 1, 0, Math.PI);
-      kk.boxB(e.b2.metal, 0.05, 0.75, 0.012, 0, 0, 0, { color: '#9aa0a8', rz: 0.15 });
-      kk.boxB(e.VC, 0.04, 0.16, 0.03, 0, -0.16, 0, { color: '#3a2414' });
-    }
-    const sk = k.at(-0.5, 0.45, 0.32, 0.2, 1, -1.25);
-    sk.cylB(e.W, 0.32, 0.04, 0, 0, 0, { seg: 12, color: '#5a3a26' });
-    sk.part(GEO.torus(0.06, 4, 16), e.b2.metal, 0, 0.03, 0, 0.32, 0.32, 0.32, { rx: Math.PI / 2, color: '#4a4846' });
-    void rnd;
+    crudeRack(f.k, e);
     col(e, f, 0, 0, 0.8, 0.25, 1.6);
   },
 
@@ -405,16 +316,7 @@ const BUILDERS: Record<string, Builder> = {
     const y0 = e.h(gx, gz);
     const k = new Kit(e.ctx.sink).at(gx, y0, gz, rot);
     const rnd = rngFor('mine_entrance');
-    const rock = '#b0a898';
-    const T = '#5e4630';
-    // Felsflanken und Fels über dem Mundloch (sinken tief ins Gelände)
-    rockMass(k, e, -4.3, 1.2, -1.7, 3.0, 3.4, 2.7, 4601, rock);
-    rockMass(k, e, -6.4, 0.4, -0.9, 1.8, 1.6, 2.0, 4605, shade(rock, 0.93));
-    rockMass(k, e, 4.6, 1.0, -1.5, 3.1, 3.0, 2.6, 4609, shade(rock, 1.04));
-    rockMass(k, e, 6.6, 0.2, -0.5, 1.6, 1.3, 1.7, 4613, shade(rock, 0.96));
-    rockMass(k, e, 0, 4.1, -2.2, 3.6, 1.8, 2.8, 4617, shade(rock, 0.98));
-    rockMass(k, e, -1.8, 3.4, -0.9, 1.4, 0.9, 1.1, 4621, rock, false);
-    rockMass(k, e, 2.0, 3.3, -0.8, 1.5, 0.9, 1.1, 4625, rock, false);
+    mineCrags(k, e);
     // Stollen hinter dem Tor: Fels innen, Türstöcke, Gleise ins Dunkel
     // Kurzer Stollenmund (1,2 m) mit dunkler Fläche direkt dahinter, damit der Hang nicht durchscheint
     const tw = 2.5;
@@ -425,28 +327,16 @@ const BUILDERS: Record<string, Builder> = {
     k.boxB(e.b2.rockVC, tw + 0.8, 0.4, td, 0, th, -td / 2, { color: '#5e5a52' });
     k.boxB(e.VC, tw, 0.04, td, 0, -0.02, -td / 2, { color: '#4a4036' });
     k.box(e.b2.void, tw + 0.4, th + 0.3, 0.05, 0, th / 2, -td + 0.02, {});
-    for (const sx of [-1, 1]) k.boxB(e.W, 0.2, th - 0.2, 0.2, sx * (tw / 2 - 0.1), 0, -0.75, { color: shade(T, 0.8) });
-    k.boxB(e.W, tw + 0.1, 0.2, 0.22, 0, th - 0.22, -0.75, { color: shade(T, 0.75) });
-    railTrack(k, e, [new THREE.Vector3(0, 0.02, -td + 0.08), new THREE.Vector3(0, 0.02, 0.3)], rnd);
-    // Holzrahmen (Türstock) mit Streben, Schild
     for (const sx of [-1, 1]) {
-      k.boxB(e.W, 0.34, 3.35, 0.34, sx * 1.42, -0.3, 0.05, { color: T });
-      k.rod(e.W, sx * 1.42, 2.3, 0.05, sx * 0.9, 2.95, 0.05, 0.14, { d: 0.14, color: shade(T, 0.9) });
-      k.boxB(e.b2.rockVC, 0.7, 0.3, 0.7, sx * 1.42, -0.25, 0.05, { color: '#7a746a' });
+      k.geo(cragGeo(90 + sx, 0.34, 0.75, 0.6, '#7d766a', 0, 6, 0.6), e.b2.rockVC, sx * (tw / 2 + 0.12), 0.55, -0.6, 1, 1, 1, { ...KC, uvScale: 1.4 });
+      k.geo(cragGeo(93 + sx, 0.3, 0.8, 0.6, '#716a5f', 0, 6, 0.6), e.b2.rockVC, sx * (tw / 2 + 0.12), 1.9, -0.65, 1, 1, 1, { ...KC, uvScale: 1.4 });
+      minePost(k.at(sx * (tw / 2 - 0.14), 0, -0.75), e, th - 0.2, 0.115, 3 + sx, '#5a452f');
     }
-    k.boxB(e.W, 3.6, 0.38, 0.42, 0, 2.95, 0.05, { color: shade(T, 0.85) });
-    k.boxB(e.W, 3.2, 0.12, 0.5, 0, 3.33, 0.0, { color: WOOD.dark });
-    const sign = k.at(0, 2.45, 0.26);
-    sign.boxB(e.W, 1.5, 0.42, 0.05, 0, 0, 0, { color: '#8a6a48' });
-    sign.box(e.b2.signText, 1.3, 0.3, 0.01, 0, 0.21, 0.03, { uv: 'keep' });
-    for (const sx of [-1, 1]) sign.rod(e.b2.metal, sx * 0.6, 0.42, 0.02, sx * 0.6, 0.5, 0.0, 0.012, { seg: 3, color: '#3a3836' });
-    // Grubenlampe am Rahmen (nachts) und Schlägel-und-Eisen-Zeichen
-    const lamp = k.at(1.8, 2.1, 0.3);
-    lamp.cylB(e.b2.metal, 0.08, 0.04, 0, 0, 0, { seg: 6, color: '#3a3836' });
-    lamp.cylB(e.mats.lanternGlass, 0.065, 0.16, 0, 0.04, 0, { seg: 6 });
-    lamp.cylB(e.b2.metal, 0.09, 0.08, 0, 0.2, 0, { seg: 6, top: 0.3, color: '#3a3836' });
-    e.ctx.lights.push({ pos: lamp.point(0, 0.12, 0.1), color: 0xffb860, intensity: 1.8, distance: 9, kind: 'lantern', nightOnly: true, flicker: true });
-    for (const s of [-1, 1]) k.rod(e.b2.metal, -0.25 * s, 3.62, 0.3, 0.25 * s, 4.02, 0.3, 0.05, { d: 0.03, color: '#3a3836' });
+    k.geo(poleGeo([[-tw / 2 - 0.08, th - 0.1, -0.75], [0, th - 0.125, -0.75], [tw / 2 + 0.08, th - 0.1, -0.75]], 0.125, 0.115, 5, '#54402c', 10), e.W, 0, 0, 0, 1, 1, 1, KC);
+    for (let i = 0; i < 8; i++) k.boxB(e.W, 0.29, 0.035, td - 0.1, -tw / 2 + 0.16 + i * 0.31, th + 0.02, -td / 2, { color: shade('#4c3a28', 0.8 + ((i * 3) % 4) * 0.1) });
+    railTrack(k, e, [new THREE.Vector3(0, 0.02, -td + 0.08), new THREE.Vector3(0, 0.02, 0.3)], rnd);
+    mineFrame(k, e, e.mats.lanternGlass);
+    e.ctx.lights.push({ pos: k.at(1.8, 2.1, 0.3).point(0, 0.12, 0.1), color: 0xffb860, intensity: 1.8, distance: 9, kind: 'lantern', nightOnly: true, flicker: true });
     // Gittertor (Handle `portal.mine.gate`; Scharnier links, öffnet nach innen)
     const gate = new THREE.Group();
     gate.name = 'portal.mine.gate';
@@ -460,24 +350,16 @@ const BUILDERS: Record<string, Builder> = {
     const w = 2.44;
     const gh = 2.75;
     const rust = '#5a4232';
-    lk.boxB(e.b2.metal, w, 0.07, 0.06, w / 2, 0.05, 0, { color: rust });
-    lk.boxB(e.b2.metal, w, 0.07, 0.06, w / 2, gh - 0.07, 0, { color: rust });
-    lk.boxB(e.b2.metal, w, 0.05, 0.05, w / 2, gh * 0.45, 0, { color: rust });
-    for (const xx of [0.03, w - 0.03]) lk.boxB(e.b2.metal, 0.07, gh, 0.07, xx, 0, 0, { color: rust });
-    const bars = 16;
-    for (let i = 1; i < bars; i++) {
-      lk.cylB(e.b2.metal, 0.018, gh, (i * w) / bars, 0, 0, { seg: 5, color: shade(rust, 0.9 + (i % 3) * 0.08) });
-      lk.cone(e.b2.metal, 0.03, 0.1, (i * w) / bars, gh + 0.05, 0, { seg: 4, color: rust });
-    }
+    ironGate(lk, e, w, gh, 16, true, rust, false);
     // Riegel und Vorhängeschloss (Kind 'lock', ausgeblendet nach dem Aufschließen)
-    lk.boxB(e.b2.metal, 0.4, 0.07, 0.05, w - 0.15, 1.1, 0.06, { color: '#3a3430' });
+    lk.boxB(e.b2.metal, 0.44, 0.055, 0.03, w - 0.15, 1.1, 0.055, { color: '#38322e' });
+    for (const x of [w - 0.3, w - 0.02]) lk.boxB(e.b2.metal, 0.03, 0.12, 0.05, x, 1.068, 0.055, { color: '#6a625a' });
     leaf.add(ls.build());
     const lock = new THREE.Group();
     lock.name = 'lock';
     const lks = new GeometrySink();
     const lkk = new Kit(lks);
-    lkk.boxB(e.b2.metal, 0.11, 0.13, 0.05, w - 0.1, 0.92, 0.1, { color: '#4a4440' });
-    lkk.part(GEO.torus(0.18, 4, 10, Math.PI), e.b2.metal, w - 0.1, 1.05, 0.1, 0.045, 0.06, 0.045, { color: '#5a5450' });
+    padlockAt(lkk, e, w - 0.1, 0.96, 0.1, 1.15);
     lock.add(lks.build());
     leaf.add(lock);
     gate.add(leaf);
@@ -498,9 +380,11 @@ const BUILDERS: Record<string, Builder> = {
       e.ctx.handles[p.id] = m;
     }
     // Werkzeug am Eingang
-    const tk = k.at(-2.1, 0, 1.0, 0.4);
-    tk.rod(e.W, 0, 0.02, 0, 0.1, 1.0, -0.35, 0.022, { seg: 5, color: '#6a4a30' });
-    tk.part(GEO.cone(6), e.b2.metal, 0.12, 1.0, -0.38, 0.03, 0.3, 0.035, { rz: Math.PI / 2, color: '#5a5654' });
+    k.geo(pickaxeGeo(), e.b2.metal, -1.78, 0, 0.95, 1.05, 1.05, 1.05, { ...KC, rx: -0.42, ry: 0.35 });
+    k.geo(pickaxeGeo(), e.b2.metal, -2.0, 0, 1.0, 1, 1, 1, { ...KC, rx: -0.45, ry: 0.1 });
+    bucketAt(e, k, -1.95, 0, 1.45, true, 1);
+    crateAt(e, k, 2.25, 0, 0.95, 0.5, 0.35, '#8a6a48');
+    for (let i = 0; i < 2; i++) k.geo(logGeo(6 + i, 6), e.W, 2.95, 0.13 + i * 0.02, 1.85 + i * 0.28, 0.125, 0.125, 1.8, { ...KC, ry: 1.35 + i * 0.12 });
     rubbleCluster(k.at(-2.6, 0, 1.3), e, rnd, 12, 0.8, '#7d776e', 0.22);
     rubbleCluster(k.at(2.9, 0, 1.4), e, rnd, 10, 0.7, '#7d776e', 0.2);
   },
@@ -539,13 +423,8 @@ const BUILDERS: Record<string, Builder> = {
   spoil_heap(p, e) {
     const f = frame(p, e, 2.0, 0.3);
     const { k, rnd } = f;
-    k.geo(rockGeo(4701, 2, 0.12), e.b2.rockVC, 0, 0.3, 0, 2.7, 2.1, 2.3, { color: '#a49c8c', uvScale: 1.6 });
-    k.geo(rockGeo(4703, 1, 0.18), e.b2.rockVC, 0.3, 1.7, -0.2, 1.4, 0.9, 1.2, { color: '#968e80', uvScale: 1.6 });
-    rubbleCluster(k.at(0, 1.9, 0), e, rnd, 14, 1.2, '#b0a898', 0.3);
-    rubbleCluster(k.at(1.8, 0.2, 1.4), e, rnd, 10, 1.0, '#9c9486', 0.26);
-    rubbleCluster(k.at(-1.9, 0.2, 1.0), e, rnd, 10, 1.0, '#9c9486', 0.26);
-    // Bretter oben am Ende des Gleises
-    for (let i = 0; i < 3; i++) k.boxB(e.W, 1.2, 0.05, 0.2, -0.5 + i * 0.3, 2.35, -0.8 + i * 0.1, { color: '#5a4632', ry: 0.3 + i * 0.2 });
+    k.geo(spoilGeo(), e.b2.earthVC, 0, 0.05, 0, 1, 1, 1, { ...KC, uvScale: 1.4 });
+    spoilRocks(k, e, rnd);
     ccol(e, f, 2.6, 2.3, 'rock', false);
   },
 };

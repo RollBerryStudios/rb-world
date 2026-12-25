@@ -596,56 +596,99 @@ export function engravedTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Rauer Fels (Gruft/Höhle): Farbe + Relief */
-export function rockTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
-  const S = 256;
-  const draw = (bump: boolean) => (ctx: CanvasRenderingContext2D, w: number, h: number) => {
-    const rnd = mulberry32(bump ? 1301 : 1300);
-    const r2 = mulberry32(1302);
-    ctx.fillStyle = bump ? '#808080' : '#b4aea4';
-    ctx.fillRect(0, 0, w, h);
-    // weiche Flecken (Schichten)
-    for (let i = 0; i < 70; i++) {
-      const x = r2() * w;
-      const y = r2() * h;
-      const rr = 15 + r2() * 45;
-      const v = r2();
-      for (const [ox, oy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
-        const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rr);
-        const c = bump ? (v < 0.5 ? 'rgba(40,40,40,0.35)' : 'rgba(210,210,210,0.35)') : v < 0.5 ? 'rgba(70,64,56,0.22)' : 'rgba(230,222,205,0.22)';
-        g.addColorStop(0, c);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-      }
-    }
-    // Körnung
-    for (let i = 0; i < 5000; i++) {
-      const v = rnd();
-      ctx.fillStyle = v < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.08)';
-      ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2);
-    }
-    // Risse
-    const c3 = mulberry32(1303);
-    ctx.strokeStyle = bump ? 'rgba(0,0,0,0.6)' : 'rgba(40,34,28,0.3)';
-    for (let i = 0; i < 10; i++) {
-      ctx.lineWidth = 0.8 + c3() * 0.8;
-      let x = c3() * w;
-      let y = c3() * h;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      const n = 4 + Math.floor(c3() * 6);
-      for (let j = 0; j < n; j++) {
-        x += (c3() - 0.5) * 40;
-        y += (c3() - 0.3) * 30;
-        ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    }
+/**
+ * Rauer Fels (Stollen, Findlinge, behauener Stein): Bruchflächen aus gekippten Zellen, Bankung, Körnung und
+ * streckenweise Risse. Farbe und Relief stammen aus derselben Höhenkarte, alles nahtlos gekachelt.
+ */
+function rockHeight(S: number): { h: Float32Array; tint: Float32Array; shade: Float32Array } {
+  const h = new Float32Array(S * S), tint = new Float32Array(S * S), shade = new Float32Array(S * S);
+  const lattice = (seed: number, f: number): ((u: number, v: number) => number) => {
+    const r = mulberry32(seed), g = Float32Array.from({ length: f * f }, () => r());
+    const s = (t: number): number => t * t * (3 - 2 * t), at = (i: number, j: number): number => g[(((i % f) + f) % f) + f * (((j % f) + f) % f)];
+    return (u, v) => {
+      const x = u * f, y = v * f, X = Math.floor(x), Y = Math.floor(y), a = s(x - X), b = s(y - Y);
+      return (at(X, Y) * (1 - a) + at(X + 1, Y) * a) * (1 - b) + (at(X, Y + 1) * (1 - a) + at(X + 1, Y + 1) * a) * b;
+    };
   };
-  const map = make('rock', S, S, draw(false), true, true);
-  const bump = make('rockBump', S, S, draw(true), false, true);
-  return { map, bump };
+  const n4 = lattice(11, 4), n9 = lattice(12, 9), n22 = lattice(13, 22), n60 = lattice(14, 60), n128 = lattice(15, 128), n240 = lattice(19, 240), c6 = lattice(16, 6), w7 = lattice(17, 7);
+  // Bruchzellen: je Zelle eine leicht gekippte Fläche; die oberste gewinnt – das gibt scharfe, zusammenhängende Kanten
+  const F = 5, rc = mulberry32(18);
+  const cells = Array.from({ length: F * F }, () => ({ x: rc(), y: rc(), tx: (rc() - 0.5) * 1.5, ty: (rc() - 0.5) * 1.5, h: rc() * 0.3, c: rc() }));
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const u = i / S, v = j / S;
+    const x = (u + (n9(u, v) - 0.5) * 0.06) * F, y = (v + (n9(v, u) - 0.5) * 0.06) * F, X = Math.floor(x), Y = Math.floor(y);
+    let best = -9, second = -9, id = 0;
+    for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) {
+      const c = cells[(((X + p) % F) + F) % F + F * ((((Y + q) % F) + F) % F)], dx = x - X - p - c.x, dy = y - Y - q - c.y;
+      const k = c.h + c.tx * dx * 0.35 + c.ty * dy * 0.35 - (dx * dx + dy * dy) * 0.55;
+      if (k > best) { second = best; best = k; id = c.c; } else if (k > second) second = k;
+    }
+    const edge = Math.min(1, (best - second) * 7);
+    const bed = 0.5 + 0.5 * Math.sin((v + (w7(u, v) - 0.5) * 0.16) * Math.PI * 2 * 9);
+    const grain = n22(u, v) * 0.34 + n60(u, v) * 0.28 + n128(u, v) * 0.22 + n240(u, v) * 0.16;
+    const part = Math.min(1, Math.max(0, (n4(v, u) - 0.52) * 6));
+    const crack = 1 - (1 - Math.min(1, Math.abs(c6(u, v) - 0.5 + (n22(u, v) - 0.5) * 0.09) * 26)) * 0.8 * part;
+    const o = j * S + i;
+    const raw = 0.2 + best * 0.42 + grain * 0.42 + bed * 0.08;
+    h[o] = Math.min(1, Math.max(0, raw * (0.62 + 0.38 * edge) * crack));
+    // in der Farbe treten die Bruchkanten zurück: sonst liest sich das Muster als Pflaster
+    shade[o] = Math.min(1, Math.max(0, raw * (0.86 + 0.14 * edge) * (0.45 + 0.55 * crack)));
+    tint[o] = n4(u, v) * 0.6 + id * 0.4;
+  }
+  return { h, tint, shade };
+}
+
+export function rockTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const S = 512;
+  const { h, tint, shade } = rockHeight(S);
+  const draw = (bump: boolean) => (ctx: CanvasRenderingContext2D) => {
+    const img = ctx.createImageData(S, S), d = img.data;
+    for (let i = 0; i < S * S; i++) {
+      const q = h[i], t = tint[i] - 0.5, l = 0.6 + 0.62 * shade[i];
+      d[i * 4] = bump ? q * 255 : Math.min(255, 180 * l * (1 + 0.16 * t));
+      d[i * 4 + 1] = bump ? q * 255 : Math.min(255, 174 * l * (1 + 0.03 * t));
+      d[i * 4 + 2] = bump ? q * 255 : Math.min(255, 164 * l * (1 - 0.14 * t));
+      d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  };
+  return { map: make('rock', S, S, draw(false), true, true), bump: make('rockBump', S, S, draw(true), false, true) };
+}
+
+/** Festgetretene Erde: krümelig, mit eingetretenen Steinchen und flachen Mulden (nahtlos) */
+export function earthTextures(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const S = 256, rnd = mulberry32(2207), H = new Float32Array(S * S), T = new Float32Array(S * S);
+  for (const [f, a] of [[5, 0.22], [13, 0.16], [31, 0.2], [70, 0.24], [128, 0.24]] as const) {
+    const g = Float32Array.from({ length: f * f }, () => rnd());
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const x = (i / S) * f, y = (j / S) * f, X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y, p = u * u * (3 - 2 * u), q = v * v * (3 - 2 * v);
+      const X1 = (X + 1) % f, Y1 = (Y + 1) % f;
+      H[j * S + i] += a * ((g[Y * f + X] * (1 - p) + g[Y * f + X1] * p) * (1 - q) + (g[Y1 * f + X] * (1 - p) + g[Y1 * f + X1] * p) * q);
+    }
+  }
+  // Steinchen: gewölbte, unrunde Scheiben mit Schattenkante
+  for (let n = 0; n < 210; n++) {
+    const cx = rnd() * S, cy = rnd() * S, r = 1.4 + rnd() * rnd() * 7, el = 0.6 + rnd() * 0.4, an = rnd() * 3.14, tone = 0.12 + rnd() * 0.5, R = Math.ceil(r + 2), ca = Math.cos(an), sa = Math.sin(an);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const lx = dx * ca + dy * sa, ly = (dy * ca - dx * sa) / el, d = Math.hypot(lx, ly) / r;
+      if (d > 1.25) continue;
+      const o = ((((cy | 0) + dy) % S) + S) % S * S + ((((cx | 0) + dx) % S) + S) % S;
+      if (d > 1) H[o] *= 0.72;
+      else { H[o] = 0.5 + 0.36 * Math.sqrt(1 - d * d) + (H[o] - 0.5) * 0.25; T[o] = tone; }
+    }
+  }
+  const draw = (bump: boolean) => (ctx: CanvasRenderingContext2D) => {
+    const img = ctx.createImageData(S, S), d = img.data;
+    for (let i = 0; i < S * S; i++) {
+      const q = H[i], t = T[i], l = 0.5 + 0.72 * q;
+      d[i * 4] = bump ? q * 255 : Math.min(255, (178 - 6 * t) * l);
+      d[i * 4 + 1] = bump ? q * 255 : Math.min(255, (164 + 14 * t) * l);
+      d[i * 4 + 2] = bump ? q * 255 : Math.min(255, (144 + 34 * t) * l);
+      d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  };
+  return { map: make('earth', S, S, draw(false), true, true), bump: make('earthBump', S, S, draw(true), false, true) };
 }
 
 /** Funkelstern (additiv) */
@@ -675,5 +718,94 @@ export function sparkleTexture(): THREE.CanvasTexture {
       ctx.lineTo(cx + dx * len, cy + dy * len);
       ctx.stroke();
     }
+  });
+}
+
+/** Blick aus dem Mundloch: Himmel, ferne Hügel, Waldrand und heller Weg (unscharf, leicht überstrahlt) */
+export function mineBackdropTexture(): THREE.CanvasTexture {
+  return make('mineBackdrop', 256, 320, (ctx, w, h) => {
+    const rnd = mulberry32(4711);
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.6);
+    sky.addColorStop(0, '#a9cbea');
+    sky.addColorStop(0.7, '#dcebf4');
+    sky.addColorStop(1, '#f4f1e2');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+    const blob = (x: number, y: number, r: number, c: string): void => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, c);
+      g.addColorStop(0.6, c);
+      g.addColorStop(1, c.replace(/[\d.]+\)$/, '0)'));
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    for (let i = 0; i < 26; i++) blob(rnd() * w, h * (0.14 + rnd() * 0.24), 10 + rnd() * 20, 'rgba(255,255,255,0.35)');
+    const ridge = (y: number, amp: number, c: string, ph: number): void => {
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 4) ctx.lineTo(x, y + amp * Math.sin(x * 0.021 + ph) + amp * 0.5 * Math.sin(x * 0.053 + ph * 2));
+      ctx.lineTo(w, h);
+      ctx.fill();
+    };
+    ridge(h * 0.5, 11, '#a8bfc6', 1);
+    ridge(h * 0.55, 9, '#8dac98', 2.4);
+    // Waldrand: Kronen von hinten nach vorn, oben von der Sonne aufgehellt
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 26; i++) {
+      const x = (i / 25) * w + (rnd() - 0.5) * 12, d = Math.abs(x / w - 0.5) * 2, y = h * (0.61 + row * 0.028) - d * d * h * 0.13 * (0.6 + rnd() * 0.6), r = 12 + rnd() * 9 + d * 8;
+      blob(x, y, r, ['rgba(92,128,84,0.9)', 'rgba(74,112,62,0.92)', 'rgba(62,98,48,0.95)'][row]);
+      blob(x - r * 0.2, y - r * 0.35, r * 0.55, 'rgba(158,186,104,0.5)');
+    }
+    const grass = ctx.createLinearGradient(0, h * 0.64, 0, h);
+    grass.addColorStop(0, '#93ab62');
+    grass.addColorStop(1, '#6f8a48');
+    ctx.fillStyle = grass;
+    ctx.fillRect(0, h * 0.67, w, h * 0.33);
+    ctx.fillStyle = '#cdb88f';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.2, h);
+    ctx.bezierCurveTo(w * 0.36, h * 0.85, w * 0.42, h * 0.76, w * 0.5, h * 0.67);
+    ctx.lineTo(w * 0.535, h * 0.67);
+    ctx.bezierCurveTo(w * 0.53, h * 0.77, w * 0.6, h * 0.86, w * 0.82, h);
+    ctx.fill();
+    for (let i = 0; i < 260; i++) { ctx.fillStyle = `rgba(${90 + rnd() * 90},${120 + rnd() * 70},60,0.35)`; const y = h * (0.69 + rnd() * 0.31); ctx.fillRect(rnd() * w, y, 1.5, 3 + ((y / h) - 0.68) * 14); }
+    // Überstrahlung durch das an Dunkelheit gewöhnte Auge
+    const g = ctx.createRadialGradient(w / 2, h * 0.45, 10, w / 2, h * 0.45, h * 0.6);
+    g.addColorStop(0, 'rgba(255,252,240,0.2)');
+    g.addColorStop(1, 'rgba(255,252,240,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+}
+
+/** Schichtkerben der Sippe Silberader (durchsichtig bis auf die Schläge): zwölf Reihen, Zeichen, Runenzeile */
+export function tallyTexture(): THREE.CanvasTexture {
+  return make('tally', 1024, 768, (ctx, w, h) => {
+    const rnd = mulberry32(1207);
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineCap = 'round';
+    // jeder Schlag: dunkle Rille, daneben helle Kante (Licht von links oben)
+    const cut = (x0: number, y0: number, x1: number, y1: number, lw: number, a: number): void => {
+      for (const [d, c] of [[lw * 0.55, `rgba(226,216,196,${a * 0.6})`], [0, `rgba(30,25,20,${a})`]] as const) {
+        ctx.strokeStyle = c;
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(x0 + d, y0 + d);
+        ctx.quadraticCurveTo((x0 + x1) / 2 + d + (rnd() - 0.5) * lw, (y0 + y1) / 2 + d, x1 + d, y1 + d);
+        ctx.stroke();
+      }
+    };
+    for (let r = 0; r < 12; r++) {
+      const y = 44 + r * 50, last = r === 11;
+      for (let i = 0; i < 30; i++) {
+        const f = last ? 1 - i * 0.024 : 1, x = 44 + i * 29, t = (rnd() - 0.5) * 9 * (last ? 0.5 : 1);
+        cut(x - t, y - 15 * f, x + t, y + 15 * f, last ? 4.5 * f : 6, last ? 0.3 + 0.45 * f : 0.85);
+      }
+      cut(936, y + 2, 974, y + 2, 5, 0.85);
+      cut(942, y + 4, 940, y + 18, 4, 0.85);
+      cut(968, y + 4, 970, y + 18, 4, 0.85);
+    }
+    const R = [[0, 0, 0, 1, 0, 0, 1, 0.3], [0, 0, 0, 1, 1, 0, 1, 1, 0, 0.35, 1, 0.65], [0.5, 0, 0.5, 1, 0.5, 0, 0, 0.35, 0.5, 0, 1, 0.35], [0, 0, 1, 1, 1, 0, 0, 1], [0, 0, 0, 1, 0, 0.1, 1, 0.4, 0, 0.4, 1, 0.7], [0.5, 0, 0, 0.5, 0, 0.5, 0.5, 1, 0.5, 1, 1, 0.5, 1, 0.5, 0.5, 0]];
+    for (let i = 0; i < 22; i++) { const g = R[(i * 5 + (i >> 2)) % R.length]; for (let j = 0; j < g.length; j += 4) cut(50 + i * 42 + g[j] * 22, 672 + g[j + 1] * 52, 50 + i * 42 + g[j + 2] * 22, 672 + g[j + 3] * 52, 6, 0.9); }
   });
 }
