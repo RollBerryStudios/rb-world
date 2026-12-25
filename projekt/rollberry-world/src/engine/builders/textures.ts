@@ -281,9 +281,9 @@ export function roofTileTexture(): TexturePair {
         continue;
       }
       const id = ((tr % rows) + rows) % rows * cols + tc;
-      const v = 0.84 + 0.26 * tV[id];
-      const warm = (tWarm[id] - 0.5) * 0.14;
-      const burnt = tBurnt[id] > 0.9 ? 0.86 : 1;
+      const v = 0.76 + 0.36 * tV[id];
+      const warm = (tWarm[id] - 0.5) * 0.26;
+      const burnt = tBurnt[id] > 0.86 ? 0.72 : 1;
       const curve = 0.84 + 0.16 * Math.cos((lx / hw) * Math.PI * 0.5);
       const f = v * burnt * curve * shadow * (0.9 + 0.2 * surf[i]) * (0.97 + 0.06 * n);
       col.set(i, Math.min(1, (0.9 + warm) * f), 0.86 * f, (0.84 - warm * 0.8) * f);

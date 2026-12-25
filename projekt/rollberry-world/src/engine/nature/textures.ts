@@ -313,63 +313,97 @@ export function furrowTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Weizen-Karte (Halme + Ähren, Alpha) */
-export function wheatTexture(): THREE.CanvasTexture {
+/** Weizen-Karte (Halme, Blätter, nickende Ähren mit Grannen; Alpha). Hinten dunkle, vorn helle Halme */
+export function wheatTexture(): THREE.DataTexture {
   return cached('wheat', () => {
-    const W = 128, H = 256;
+    const W = 512, H = 512;
     const rnd = mulberry32(909);
     const [c, x] = makeCanvas(W, H);
     x.clearRect(0, 0, W, H);
-    for (let i = 0; i < 34; i++) {
-      const bx = 6 + rnd() * (W - 12);
-      const top = 14 + rnd() * 70;
-      const lean = (rnd() - 0.5) * 22;
-      const tone = 0.8 + rnd() * 0.25;
-      const stalk = `rgb(${(196 * tone) | 0},${(160 * tone) | 0},${(82 * tone) | 0})`;
-      x.strokeStyle = stalk;
-      x.lineWidth = 1.6;
+    x.lineCap = 'round';
+    const N = 30;
+    for (let i = 0; i < N; i++) {
+      const depth = i / (N - 1);
+      const tone = 0.58 + depth * 0.42 + (rnd() - 0.5) * 0.1;
+      const rgb = (r: number, g: number, b: number, a = 1) => `rgba(${Math.min(255, r * tone) | 0},${Math.min(255, g * tone) | 0},${Math.min(255, b * tone) | 0},${a})`;
+      const bx = 26 + rnd() * (W - 52);
+      const top = 44 + rnd() * 120 + (1 - depth) * 20;
+      const lean = (rnd() - 0.5) * 60;
+      const tx = Math.max(22, Math.min(W - 22, bx + lean));
+      // Halm
+      x.strokeStyle = rgb(206, 168, 88);
+      x.lineWidth = 3.6;
       x.beginPath();
-      x.moveTo(bx, H);
-      x.quadraticCurveTo(bx + lean * 0.3, (H + top) / 2, bx + lean, top + 26);
+      x.moveTo(bx, H + 4);
+      x.quadraticCurveTo(bx + lean * 0.15, (H + top) / 2, tx, top + 62);
       x.stroke();
-      // Ähre
-      const ex = bx + lean, ey = top;
-      const ang = Math.atan2(lean, H - top) * 0.6;
-      x.save();
-      x.translate(ex, ey + 14);
-      x.rotate(ang);
-      for (let k = 0; k < 7; k++) {
-        const yy = -k * 3.6;
-        const g = `rgb(${(232 * tone) | 0},${(190 * tone) | 0},${(98 * tone) | 0})`;
-        x.fillStyle = g;
+      // schmales, abknickendes Blatt
+      if (rnd() < 0.75) {
+        const ly = H * (0.5 + rnd() * 0.3), s = rnd() < 0.5 ? -1 : 1, l = 34 + rnd() * 40;
+        const lx = bx + (tx - bx) * 0.25;
+        x.fillStyle = rgb(186, 158, 78);
         x.beginPath();
-        x.ellipse(-2.2, yy, 2.3, 3.4, -0.35, 0, Math.PI * 2);
-        x.fill();
-        x.beginPath();
-        x.ellipse(2.2, yy - 1.2, 2.3, 3.4, 0.35, 0, Math.PI * 2);
+        x.moveTo(lx, ly + 5);
+        x.quadraticCurveTo(lx + s * l * 0.4, ly - 44, lx + s * l, ly - 14);
+        x.quadraticCurveTo(lx + s * l * 0.4, ly - 32, lx, ly - 5);
         x.fill();
       }
-      // Grannen
-      x.strokeStyle = `rgba(240,214,140,0.8)`;
-      x.lineWidth = 0.7;
-      for (let k = 0; k < 6; k++) {
+      // Ähre: Körner in zwei Reihen, jedes mit Lichtkante
+      x.save();
+      x.translate(tx, top + 64);
+      x.rotate(Math.atan2(lean, H - top) * 0.9 + (rnd() - 0.5) * 0.25);
+      x.strokeStyle = rgb(246, 220, 148, 0.95);
+      x.lineWidth = 1.5;
+      for (let k = 0; k < 9; k++) {
+        const s = k % 2 ? 1 : -1;
         x.beginPath();
-        x.moveTo((rnd() - 0.5) * 4, -k * 3.6 - 2);
-        x.lineTo((rnd() - 0.5) * 12, -k * 3.6 - 14);
+        x.moveTo(s * 4, -k * 7);
+        x.lineTo(s * (9 + rnd() * 9), -k * 7 - 34 - rnd() * 12);
         x.stroke();
+      }
+      for (let k = 0; k < 9; k++) {
+        const yy = -k * 7, w = 5.6 * (1 - Math.abs(k - 3.4) * 0.07);
+        for (const s of [-1, 1]) {
+          x.fillStyle = rgb(170, 124, 52);
+          x.beginPath();
+          x.ellipse(s * 4.6, yy + (s > 0 ? -3 : 0), w, 8.4, s * 0.38, 0, Math.PI * 2);
+          x.fill();
+          x.fillStyle = rgb(238, 196, 104);
+          x.beginPath();
+          x.ellipse(s * 4.4 - 0.8, yy + (s > 0 ? -4 : -1), w * 0.72, 6.8, s * 0.38, 0, Math.PI * 2);
+          x.fill();
+        }
       }
       x.restore();
     }
-    // dunklere Basis
-    const g = x.createLinearGradient(0, H * 0.55, 0, H);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(60,46,20,0.55)');
+    // dunklere, grünlich-braune Basis
+    const g = x.createLinearGradient(0, H * 0.4, 0, H);
+    g.addColorStop(0, 'rgba(70,54,20,0)');
+    g.addColorStop(1, 'rgba(58,46,18,0.72)');
     x.globalCompositeOperation = 'source-atop';
     x.fillStyle = g;
     x.fillRect(0, 0, W, H);
-    x.globalCompositeOperation = 'source-over';
-    const t = canvasTex(c, true, false);
+    // als Datentextur: durchsichtige Bildpunkte behalten Strohfarbe (eine Leinwand verlöre sie und gäbe Säume)
+    const d = x.getImageData(0, 0, W, H).data;
+    const out = new Uint8Array(W * H * 4);
+    for (let j = 0; j < H; j++) {
+      const v = j / H;
+      const bg = [196 - 96 * v, 156 - 78 * v, 78 - 44 * v];
+      for (let i = 0; i < W; i++) {
+        const a = (j * W + i) * 4, b = ((H - 1 - j) * W + i) * 4;
+        const f = Math.min(1, d[a + 3] / 128);
+        for (let k = 0; k < 3; k++) out[b + k] = bg[k] + (d[a + k] - bg[k]) * f;
+        out[b + 3] = d[a + 3];
+      }
+    }
+    const t = new THREE.DataTexture(out, W, H, THREE.RGBAFormat);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.needsUpdate = true;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.anisotropy = 4;
     return t;
   });
 }

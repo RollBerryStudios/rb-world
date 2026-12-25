@@ -198,7 +198,8 @@ function createTerrainMaterial(q: Quality, detailTex: THREE.DataTexture, mean: T
       .replace('#include <project_vertex>', '#include <project_vertex>\nvTerrD = length(mvPosition.xyz);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${TERRAIN_FRAG_HEAD}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${TERRAIN_FRAG_DETAIL}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${TERRAIN_FRAG_DETAIL}`)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.35;'); // Anteil der Umgebungsverdeckung
   };
   mat.customProgramCacheKey = () => `nature-terrain-${DETAIL[cur].scales}`;
   apply(q);

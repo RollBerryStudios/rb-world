@@ -107,8 +107,8 @@ export function createMaterialLibrary(quality: 'low' | 'medium' | 'high' = 'high
   const glowCache = new Map<string, THREE.MeshStandardMaterial>();
 
   const roofs = {
-    red: withTex(tex.tiles, '#b0503a', 0.85, 1.2),
-    brown: withTex(tex.tiles, '#7a5040', 0.88, 1.2),
+    red: withTex(tex.tiles, '#ae5b45', 0.85, 1.2),
+    brown: withTex(tex.tiles, '#8a5f4c', 0.88, 1.2),
     moss: withTex(tex.tiles, '#7a6a48', 0.92, 1.2),
     slate: withTex(tex.slate, '#9aa2ac', 0.7, 1.0),
     thatch: withTex(tex.thatch, '#d8c090', 0.95, 1.5),
@@ -134,7 +134,7 @@ export function createMaterialLibrary(quality: 'low' | 'medium' | 'high' = 'high
     stoneWall: withTex(tex.stone, '#d8d2c8', 0.92, 1.4),
     stoneDark: withTex(tex.stone, '#9a948c', 0.95, 1.6),
     ashlar: withTex(tex.ashlar, '#e0dad0', 0.88, 0.9),
-    timber: withTex(tex.grain, '#4a3220', 0.85, 0.5),
+    timber: withTex(tex.grain, '#76543a', 0.85, 0.5),
     wood: withTex(tex.grain, '#8a6440', 0.8, 0.4),
     woodLight: withTex(tex.grain, '#b89468', 0.8, 0.4),
     planks(tint) {

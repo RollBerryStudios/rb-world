@@ -33,6 +33,7 @@ import { buildTerrain } from './terrain';
 import { fernTexture, wheatTexture } from './textures';
 import { natureUniforms, type Quality } from './uniforms';
 import { createVegMaterials, type VegMaterials, type VegOptions } from './vegmat';
+import { LEAF_ALPHA, leafAtlas, leafTexture } from './leaves';
 import { buildRiver } from './water';
 
 export interface NatureArea extends BuiltArea {
@@ -65,8 +66,8 @@ function rangesFor(p: QualityProfile): Record<string, number> {
  * Stufe (Figuren-Detailreichweite ≥ 14 m, d. h. „Hoch“); sonst 0 = nie. Schatten wirft weiter die volle Form.
  */
 export const treeFine = (p: QualityProfile) => (p.characterDetailDistance >= 14 ? Math.round(p.treeLod0 * 0.45) : 0);
-/** Bäume als Impostor bis hierhin (m); dahinter deckt der Nebel ohnehin alles (Nebelende ≤ 400 m) */
-export const treeFar = (p: QualityProfile) => Math.min(400, p.drawDistance * 0.55);
+/** Bäume als Impostor bis hierhin (m); dahinter liegt fast nur noch Dunst (und das Gelände endet) */
+export const treeFar = (p: QualityProfile) => Math.min(480, p.drawDistance * 0.55);
 /** Bis hierhin werfen Bäume den Schatten der vollen Form, dahinter den der vereinfachten (m) */
 export const treeShadowNear = (p: QualityProfile) => Math.round(p.treeLod0 * 0.65);
 /** Boden-Aufkleber (Wege, Platz, Felder) bis (m) */
@@ -152,14 +153,16 @@ export function* buildNatureSteps(region: RegionDef, hf: Heightfield, avoid: Col
   const P0 = qualityProfile(quality);
   const R = rangesFor(P0);
   const fadeFor = (range: number) => ({ center: camPos, near: range * 0.72, far: range * 0.97 });
-  const treeMats = createVegMaterials({ key: 'tree', amp: 0.2, freq: 0.85, flutter: 0.035, tint: true, translucency: 0.3 }, {});
+  // Laub, Nadeln und Borke liegen in einem Atlas: ein Material für alle Bäume (Alpha-Test, keine Sortierung)
+  const leafMap = { map: leafTexture(), alphaTest: LEAF_ALPHA, side: THREE.DoubleSide };
+  const treeMats = createVegMaterials({ key: 'tree', amp: 0.2, freq: 0.85, flutter: 0.045, tint: true, noFlip: true, translucency: 0.3 }, leafMap);
   const layers: ScatterLayer[] = [];
   const small: SmallLayer[] = [];
 
   // Bäume: feine Form (nur Hoch, nah) → volle Form → vereinfachte Form → Impostor (Atlas aus der feinen Form,
   // ohne WebGL gerastert)
   const species: Species[] = ['oak', 'fir', 'birch'];
-  const atlas = buildImpostorAtlas(species.flatMap((sp) => trees[sp].map((t) => t.fine)));
+  const atlas = buildImpostorAtlas(species.flatMap((sp) => trees[sp].map((t) => t.fine)), 128, 256, 4, leafAtlas());
   yield 0.85;
   const impostorMat = createImpostorMaterial(atlas, 0.3);
   const treeLayers: ScatterLayer[] = [];
@@ -224,7 +227,7 @@ export function* buildNatureSteps(region: RegionDef, hf: Heightfield, avoid: Col
   placed.bushes.forEach((items, i) => {
     if (!items.length) return;
     const range = R.bush;
-    const mats = createVegMaterials({ key: `bush${i}`, amp: 0.06, freq: 1.1, flutter: 0.02, tint: true, translucency: 0.25, fade: fadeFor(range) }, {});
+    const mats = createVegMaterials({ key: `bush${i}`, amp: 0.06, freq: 1.1, flutter: 0.025, tint: true, noFlip: true, translucency: 0.25, fade: fadeFor(range) }, leafMap);
     const far = bushGeometry(i + 1, 0);
     const layer = new ScatterLayer(
       `bush${i}`,
@@ -255,7 +258,7 @@ export function* buildNatureSteps(region: RegionDef, hf: Heightfield, avoid: Col
   addSmall('mushroom', placed.mushrooms, mushroomGeometry(1), { amp: 0, tint: true }, {}, false, 'mush');
   addSmall('reed', placed.reeds, reedGeometry(1), { amp: 0.14, freq: 1.2, tint: true, noFlip: true }, { side: THREE.DoubleSide }, false, 'reed');
   addSmall('stump', placed.stumps, stumpGeometry(1), { amp: 0 }, {}, true, 'stump');
-  addSmall('wheat', placed.wheat, wheatGeometry(), { amp: 0.12, freq: 1.25, tint: true, noFlip: true }, { map: wheatTexture(), alphaTest: 0.45, side: THREE.DoubleSide }, false, 'crop');
+  addSmall('wheat', placed.wheat, wheatGeometry(), { amp: 0.12, freq: 1.25, tint: true, noFlip: true, clearView: 2.6, ao: 0.3 }, { map: wheatTexture(), alphaTest: 0.4, side: THREE.DoubleSide }, false, 'crop');
   addSmall('cabbage', placed.cabbage, cabbageGeometry(1), { amp: 0.02, tint: true }, { side: THREE.DoubleSide }, false, 'veg');
   addSmall('leafy', placed.leafy, leafyGeometry(1), { amp: 0.05, tint: true, noFlip: true }, { side: THREE.DoubleSide }, false, 'veg');
   addSmall('herb', placed.herbs, herbGeometry(1), { amp: 0.05, tint: true, noFlip: true }, { side: THREE.DoubleSide }, false, 'veg');

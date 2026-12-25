@@ -31,8 +31,6 @@ export interface LocalMats {
   dark: THREE.MeshStandardMaterial;
   /** Stroh (natürlicher, weniger gesättigt als das gemeinsame Strohdach) */
   thatch: THREE.MeshStandardMaterial;
-  /** Fernkulisse (Berge, Burg) – ohne Textur, Vertex-Farben, flach schattiert */
-  far: THREE.MeshStandardMaterial;
   /** Irrlicht-Halo (Sprite-Textur) */
   wispTex: THREE.CanvasTexture;
   /** UV-Rechteck [u0,v0,u1,v1] eines Schildsymbols im Atlas */
@@ -71,7 +69,6 @@ export function localMats(mats: MaterialLibrary): LocalMats {
       map: leafTex, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.8, name: 'b1.leaf',
     }),
     dark: new THREE.MeshStandardMaterial({ color: '#16110c', roughness: 1, name: 'b1.dark' }),
-    far: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, name: 'b1.far' }),
     thatch: (() => {
       const m = mats.roof('thatch').clone();
       m.color.set('#ad9f86');

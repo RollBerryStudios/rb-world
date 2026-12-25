@@ -32,6 +32,10 @@ export interface VegOptions {
    * werden bis `maxScale` vergrößert (gleiche Bedeckung mit weniger Büscheln). Uniform `uThin` = (near, maxScale).
    */
   thin?: { near: number; maxScale: number };
+  /** Anteil der Umgebungsverdeckung im Bild (1 = voll); steht im Alphakanal, siehe post/index.ts */
+  ao?: number;
+  /** direkt vor der Kamera (m) wegschrumpfen, damit keine Karte das Bild verdeckt */
+  clearView?: number;
 }
 
 export interface VegMaterials {
@@ -74,6 +78,7 @@ function patchVertex(src: string, o: VegOptions, withColor: boolean): string {
            transformed *= smoothstep(aRand - 0.07, aRand, vegDen) * min(uThin.y, inversesqrt(max(vegDen, 0.04)));`
         : ''
     }
+    ${o.clearView && withColor ? `transformed *= smoothstep(${(o.clearView * 0.45).toFixed(2)}, ${o.clearView.toFixed(2)}, distance(vegO.xz, cameraPosition.xz) + max(0.0, cameraPosition.y - vegO.y - 1.4));` : ''}
     float vegPh = dot(vegO.xz, vec2(0.173, 0.131));
     float vegGust = 0.6 + 0.4 * sin(uTime * 0.37 + vegO.x * 0.023 + vegO.z * 0.017);
     float vegW = uWind * vegGust;
@@ -102,6 +107,31 @@ function patchVertex(src: string, o: VegOptions, withColor: boolean): string {
   return out;
 }
 
+/**
+ * Lichtanpassung für Laub im Fragment-Shader: `noFlip` behält die (runden) Normalen auch auf Kartenrückseiten,
+ * `translucency` lässt einen Anteil des direkten Lichts von hinten durchscheinen.
+ */
+export function leafFragment(src: string, noFlip: boolean, translucency: number): string {
+  let out = src;
+  if (noFlip) {
+    out = out.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\nnormal = normalize(vNormal);\n#endif');
+  }
+  if (translucency > 0) {
+    out = out.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        {
+          vec3 tl = directionalLights[0].direction;
+          float back = max(-dot(normal, tl), 0.0);
+          reflectedLight.indirectDiffuse += directionalLights[0].color * back * ${translucency.toFixed(3)} * BRDF_Lambert(diffuseColor.rgb);
+        }
+        #endif`,
+    );
+  }
+  return out;
+}
+
 export function createVegMaterials(o: VegOptions, params: THREE.MeshLambertMaterialParameters): VegMaterials {
   const U = natureUniforms;
   const fadeUniform = o.fade ? { value: new THREE.Vector2(o.fade.near, o.fade.far) } : undefined;
@@ -117,32 +147,14 @@ export function createVegMaterials(o: VegOptions, params: THREE.MeshLambertMater
     }
     if (thinUniform) sh.uniforms.uThin = thinUniform;
   };
-  const key = `veg-${o.key}-${o.amp}-${o.freq ?? 0}-${o.flutter ?? 0}-${o.tint ? 1 : 0}-${o.fade ? 1 : 0}-${o.noFlip ? 1 : 0}-${o.translucency ?? 0}-${o.groundNormal ? 1 : 0}-${o.thin ? 1 : 0}`;
+  const key = `veg-${o.key}-${o.amp}-${o.freq ?? 0}-${o.flutter ?? 0}-${o.tint ? 1 : 0}-${o.fade ? 1 : 0}-${o.noFlip ? 1 : 0}-${o.translucency ?? 0}-${o.groundNormal ? 1 : 0}-${o.thin ? 1 : 0}-${o.clearView ?? 0}-${o.ao ?? 1}`;
 
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...params });
   material.onBeforeCompile = (sh) => {
     bind(sh);
     sh.vertexShader = patchVertex(sh.vertexShader, o, true);
-    if (o.noFlip) {
-      sh.fragmentShader = sh.fragmentShader.replace(
-        '#include <normal_fragment_begin>',
-        '#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\nnormal = normalize(vNormal);\n#endif',
-      );
-    }
-    if (o.translucency) {
-      // weiche Lichtumhüllung: Rückseiten erhalten einen Anteil des direkten Lichts
-      sh.fragmentShader = sh.fragmentShader.replace(
-        '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
-        #if NUM_DIR_LIGHTS > 0
-        {
-          vec3 tl = directionalLights[0].direction;
-          float back = max(-dot(normal, tl), 0.0);
-          reflectedLight.indirectDiffuse += directionalLights[0].color * back * ${o.translucency.toFixed(3)} * BRDF_Lambert(diffuseColor.rgb);
-        }
-        #endif`,
-      );
-    }
+    sh.fragmentShader = leafFragment(sh.fragmentShader, !!o.noFlip, o.translucency ?? 0);
+    if (o.ao !== undefined) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${o.ao.toFixed(2)};`);
   };
   material.customProgramCacheKey = () => key;
 

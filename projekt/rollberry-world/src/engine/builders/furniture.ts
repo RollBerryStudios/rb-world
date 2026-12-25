@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { foliageGeometry, foliageMaterial } from '../nature/trees';
 import type { InteriorDef, InteriorFurniture, RegionDef } from '../../data/types';
 import type { BuildContext } from './sink';
 import type { MaterialLibrary } from './materials';
@@ -960,11 +961,12 @@ const BUILDERS: Record<string, Builder> = {
     k.geo(GEO.lathe('pot', lp(0, 0, 0.15, 0, 0.2, 0.3, 0.22, 0.32, 0.22, 0.36, 0.19, 0.35, 0.17, 0.05, 0, 0.05), 14), e.b2.gloss, 0, 0, 0, 1, 1, 1, { color: '#b8643a' });
     k.cylB(e.VC, 0.19, 0.02, 0, 0.3, 0, { color: '#3a2a1e', seg: 12 });
     if (v === 0) {
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        k.geo(rockGeo(120 + i, 1, 0.2), e.b2.leaf, Math.cos(a) * 0.12, 0.5 + rnd() * 0.15, Math.sin(a) * 0.12, 0.17, 0.15, 0.17, { color: shade('#4e7a36', 0.85 + rnd() * 0.3) });
+      const clumps: [number, number, number, number][] = [[0, 0.74, 0, 0.17]];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        clumps.push([Math.cos(a) * 0.13, 0.5 + rnd() * 0.12, Math.sin(a) * 0.13, 0.15]);
       }
-      k.geo(rockGeo(130, 1, 0.2), e.b2.leaf, 0, 0.7, 0, 0.18, 0.16, 0.18, { color: '#5a8a3e' });
+      k.geo(foliageGeometry({ seed: 120, clumps, palette: 'bush', leaf: 'small', cards: 7, size: 1.9 }), foliageMaterial(), 0, 0, 0, 1, 1, 1, { uv: 'keep', keepColors: true });
     } else {
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + rnd();

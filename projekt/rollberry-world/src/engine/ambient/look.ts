@@ -143,6 +143,7 @@ export class WeatherLook {
     }
     const cu = this.cloudU;
     if (cu) {
+      if (cu.uCover) cu.uCover.value = 0.3 + 0.7 * Math.max(cloud, overcast);
       if (cu.uOpacity) cu.uOpacity.value = Math.min(1, cu.uOpacity.value + overcast * 0.35);
       const lit = cu.uLit?.value as THREE.Color | undefined;
       const shade = cu.uShade?.value as THREE.Color | undefined;

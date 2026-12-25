@@ -644,6 +644,12 @@ export class Creator {
       const card = h('button', { class: `cr__race${active ? ' is-active' : ''}`, type: 'button', 'aria-pressed': active ? 'true' : 'false' });
       const emblemColor = r.skin.colors[Math.min(2, r.skin.colors.length - 1)];
       card.innerHTML = `<span class="cr__race-emblem" style="--c:${esc(emblemColor)}">${esc(r.name.charAt(0))}</span><span class="cr__race-text"><span class="cr__race-name${r.name.length > 12 ? ' cr__race-name--long' : ''}">${esc(r.name)}</span><span class="cr__race-trait">${esc(raceHeroLine(r.id))}</span></span>`;
+      // Gesicht des Volks über dem Anfangsbuchstaben (erscheint, sobald es aufgenommen ist)
+      const face = this.ctx.api.racePortrait?.(r.id);
+      if (face) {
+        face.className = 'cr__race-face';
+        card.firstElementChild?.appendChild(face);
+      }
       setRichTip(card, () => raceHeroTipHtml(r));
       card.addEventListener('click', () => this.setRace(r.id));
       grid.appendChild(card);

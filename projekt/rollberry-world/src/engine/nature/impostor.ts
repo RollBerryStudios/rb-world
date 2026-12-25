@@ -40,12 +40,23 @@ interface Cell {
   y1: number;
 }
 
-/** Rastert eine Geometrie (Ursprung am Fuß) von +z aus in eine Zelle cw×ch (Atlas-Pixel) */
-export function rasterImpostor(geo: THREE.BufferGeometry, cw: number, ch: number): Cell {
+/** Textur für den Rasterisierer: linearer Farbfaktor und Deckung je Texel (Zeile 0 = unten) */
+export interface RasterTexture {
+  size: number;
+  rgb: Float32Array;
+  a: Float32Array;
+}
+
+/**
+ * Rastert eine Geometrie (Ursprung am Fuß) von +z aus in eine Zelle cw×ch (Atlas-Pixel). Mit `tex` und einem
+ * `uv`-Attribut gelten Farbe und Alpha-Test der Textur (Laub-Karten).
+ */
+export function rasterImpostor(geo: THREE.BufferGeometry, cw: number, ch: number, tex: RasterTexture | null = null): Cell {
   const pos = geo.getAttribute('position');
   const nor = geo.getAttribute('normal');
   const col = geo.getAttribute('color');
   const veg = geo.getAttribute('aVeg');
+  const uv = tex ? geo.getAttribute('uv') : null;
   const index = geo.index;
   if (!geo.boundingBox) geo.computeBoundingBox();
   const bb = geo.boundingBox!;
@@ -90,6 +101,14 @@ export function rasterImpostor(geo: THREE.BufferGeometry, cw: number, ch: number
         const z = w0 * P[2] + w1 * P[5] + w2 * P[8];
         const p = py * W + px;
         if (z <= depth[p]) continue;
+        let ti = -1;
+        if (tex && uv) {
+          const u = uv.getX(ids[0]) * w0 + uv.getX(ids[1]) * w1 + uv.getX(ids[2]) * w2;
+          const v = uv.getY(ids[0]) * w0 + uv.getY(ids[1]) * w1 + uv.getY(ids[2]) * w2;
+          const N = tex.size;
+          ti = Math.max(0, Math.min(N - 1, Math.floor(v * N))) * N + Math.max(0, Math.min(N - 1, Math.floor(u * N)));
+          if (tex.a[ti] < 0.5) continue;
+        }
         depth[p] = z;
         hit[p] = 1;
         let nx = 0, ny = 0, nz = 0, r = 0, g = 0, b = 0, m = 0;
@@ -103,6 +122,11 @@ export function rasterImpostor(geo: THREE.BufferGeometry, cw: number, ch: number
           g += col.getY(i) * w;
           b += col.getZ(i) * w;
           m += (veg ? veg.getY(i) : 0) * w;
+        }
+        if (tex && ti >= 0) {
+          r *= tex.rgb[ti * 3];
+          g *= tex.rgb[ti * 3 + 1];
+          b *= tex.rgb[ti * 3 + 2];
         }
         // Rückseiten aus Sicht der Kamera: Normale zur Kamera drehen (wie doppelseitige Beleuchtung)
         if (nz < 0) nz = -nz * 0.3;
@@ -189,14 +213,14 @@ function dilate(rgb: Float32Array, nrm: Float32Array, mask: Float32Array, cov: F
 }
 
 /** Atlas aus mehreren Baumgeometrien (Zellen cw×ch, `cols` Spalten) */
-export function buildImpostorAtlas(geos: THREE.BufferGeometry[], cw = 96, ch = 192, cols = 4): ImpostorAtlas {
+export function buildImpostorAtlas(geos: THREE.BufferGeometry[], cw = 96, ch = 192, cols = 4, tex: RasterTexture | null = null): ImpostorAtlas {
   const rows = Math.ceil(geos.length / cols);
   const AW = cw * cols, AH = ch * rows;
   const alb = new Uint8Array(AW * AH * 4);
   const nrm = new Uint8Array(AW * AH * 4);
   const geometries: THREE.BufferGeometry[] = [];
   geos.forEach((g, gi) => {
-    const cell = rasterImpostor(g, cw, ch);
+    const cell = rasterImpostor(g, cw, ch, tex);
     const cx = (gi % cols) * cw, cy = Math.floor(gi / cols) * ch;
     for (let y = 0; y < ch; y++) {
       for (let x = 0; x < cw; x++) {

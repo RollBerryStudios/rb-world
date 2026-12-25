@@ -7,7 +7,7 @@ import { MERCHANT_MAP } from './data/merchants';
 import { NPC_MAP, NPCS } from './data/npcs';
 import { QUEST_MAP, QUESTS, START_QUEST } from './data/quests';
 import { defaultAppearance, RACE_MAP, raceLabel } from './data/races';
-import type { Appearance, BuildingDef, EquipSlot, EquipmentMap, ItemStack, LockDef, PortalDef, ServiceKind, SpecialDef, TrapDef, WalkTrigger } from './data/types';
+import type { Appearance, BuildingDef, EquipSlot, EquipmentMap, ItemStack, LockDef, PortalDef, RaceId, ServiceKind, SpecialDef, TrapDef, WalkTrigger } from './data/types';
 import { toLocal as walkLocal } from './world/walk';
 import { OFFSTAGE_AREA, REGIONS, regionOfArea, START_REGION } from './data/world';
 import { EXTERIOR } from './data/world/eichenfurt/exterior';
@@ -152,6 +152,9 @@ const MAP_SERVICE_LABEL: Record<string, string> = {
 };
 
 const INTERACT_SCAN_R2 = 40 * 40;
+
+/** Völker, deren Gesicht in der Völkerwahl eine Frau zeigt (gemischtes Bild) */
+const RACE_FACE_F: ReadonlySet<RaceId> = new Set<RaceId>(['high_elf', 'halfling', 'half_elf', 'tiefling']);
 
 /** Leistungstest „Markt“: am Südrand des Marktplatzes, Blick über Brunnen und Stände nach Norden (x, z, Blickrichtung) */
 const MARKET_VIEW: [number, number, number] = [-3, 11, Math.PI * 0.94];
@@ -503,6 +506,7 @@ export class Game implements UIGameApi {
     if (this.mode === 'creator') {
       setCharacterGlintLight(1); // Studiolicht: volle Glanzlichter
       setCharacterFill(0, 0, 0);
+      this.captureRaceFace();
       this.graphics.render(this.studio.scene, this.graphics.camera, { post: false });
     } else {
       // Heldenvorschau: vor dem eigentlichen Bild aufnehmen, das den Puffer sofort wieder überschreibt
@@ -956,6 +960,39 @@ export class Game implements UIGameApi {
       this.portraitBust.height = 128;
     }
     return this.portraitBust;
+  }
+
+  /** Gesichter der Völkerwahl: werden in der Charaktererstellung nacheinander aufgenommen, eines je paar Bilder */
+  private raceFaces = new Map<RaceId, HTMLCanvasElement>();
+  private raceQueue: RaceId[] = [];
+  private raceWait = 0;
+
+  racePortrait(race: RaceId): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    let c = this.raceFaces.get(race);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = c.height = 112;
+      this.raceFaces.set(race, c);
+      this.raceQueue.push(race);
+    }
+    return c;
+  }
+
+  /** ein Gesicht aufnehmen (direkt vor dem eigentlichen Bild, das den Puffer überschreibt) */
+  private captureRaceFace(): void {
+    if (!this.raceQueue.length || !this.graphics.willDraw || ++this.raceWait < 4) return;
+    this.raceWait = 0;
+    const race = this.raceQueue.shift()!;
+    const out = this.raceFaces.get(race);
+    if (!out) return;
+    try {
+      const a = defaultAppearance(race, RACE_FACE_F.has(race) ? 'f' : 'm');
+      const src = this.graphics.renderer.domElement;
+      this.studio.snapshotOther(a, {}, src, (scene, cam) => this.graphics.renderAside(scene, cam), out);
+    } catch {
+      /* ohne Bild bleibt der Anfangsbuchstabe stehen */
+    }
   }
 
   /** Standbilder der Spielfigur auf der Studiobühne aufnehmen (einmal je Änderung von Aussehen oder Ausrüstung) */
@@ -2088,14 +2125,31 @@ export class Game implements UIGameApi {
     this.dialogCamNpc = n.def.id;
     const area = this.world.active;
     if (!n.model) return;
-    // Umstehende Figuren im Umkreis: Die Gesprächskamera weicht ihnen aus
-    const bystanders: { x: number; y: number; z: number }[] = [];
-    for (const o of this.npcs.inArea(n.area)) {
-      if (o === n || !o.model || Math.hypot(o.x - n.x, o.z - n.z) > 6) continue;
-      const h = this.npcs.headPosition(o, new THREE.Vector3());
-      bystanders.push({ x: h.x, y: h.y, z: h.z });
-    }
-    this.director.begin(p.model, n.model, { collision: area.collision, groundAt: (x, z) => area.groundAt(x, z), ceiling: this.cam.ceiling ?? undefined, bystanders }, { cinematic: this.settings.cinematicDialog });
+    // Umstehende Figuren und Tiere im Umkreis: Die Gesprächskamera weicht ihnen aus. Die Liste wird während des
+    // Gesprächs aufgefrischt (weidende Pferde wandern weiter).
+    let list: { x: number; y: number; z: number; r?: number }[] = [];
+    let fresh = -1;
+    const around = (): typeof list => {
+      const now = performance.now();
+      if (fresh >= 0 && now - fresh < 400) return list;
+      fresh = now;
+      list = area.kind === 'exterior' ? this.world.animals.bulky(n.x, n.z, 6) : [];
+      for (const o of this.npcs.inArea(n.area)) {
+        if (o === n || !o.model || Math.hypot(o.x - n.x, o.z - n.z) > 6) continue;
+        const h = this.npcs.headPosition(o, new THREE.Vector3());
+        list.push({ x: h.x, y: h.y, z: h.z });
+      }
+      return list;
+    };
+    const stage = {
+      collision: area.collision,
+      groundAt: (x: number, z: number) => area.groundAt(x, z),
+      ceiling: this.cam.ceiling ?? undefined,
+      get bystanders() {
+        return around();
+      },
+    };
+    this.director.begin(p.model, n.model, stage, { cinematic: this.settings.cinematicDialog });
   }
 
   /**
@@ -3667,6 +3721,11 @@ export class Game implements UIGameApi {
     },
     faceTowards: (x: number, z: number) => {
       if (this.player) this.player.yaw = Math.atan2(x - this.player.position.x, z - this.player.position.z);
+    },
+    /** Blickrichtung der Verfolgerkamera setzen (Bildvergleiche), Neigung > 0 = von oben */
+    look: (yaw: number, pitch = 0.32) => {
+      this.cam.yaw = yaw;
+      this.cam.pitch = pitch;
     },
     /**
      * Prüfgang: läuft die Spielfigur mit der echten Bewegungs-, Kollisions- und Bodenlogik (60 Hz, ohne Rendern)

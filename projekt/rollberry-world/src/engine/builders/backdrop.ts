@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { PropDef, RegionDef } from '../../data/types';
-import { mulberry32 } from '../../core/math';
+import { clamp, mulberry32, smoothstep } from '../../core/math';
 import { SimplexNoise } from '../../core/noise';
 import type { BuildContext } from './sink';
-import { Acc, P, cylGeo, mix, type PO, type V3 } from './arch/mesh';
+import { Acc, P, cylGeo, type PO } from './arch/mesh';
 import { localMats, type LocalMats } from './arch/mats';
 import { buildRoof } from './arch/roofs';
+import { buildMountains, mountainMaterial } from './mountains';
 
 /**
  * Teil B1 – Fernkulisse: „Burg Hohenstein“ auf einem Felsberg (castle_backdrop) und ein Ring
@@ -17,7 +18,7 @@ export function buildBackdrop(region: RegionDef, ctx: BuildContext): void {
   for (const p of region.props) {
     try {
       if (p.type === 'castle_backdrop') buildCastle(ctx, lm, p);
-      else if (p.type === 'mountains_backdrop') buildRing(ctx, lm, region, p, castle ?? null);
+      else if (p.type === 'mountains_backdrop') buildRing(ctx, region, p, castle ?? null);
     } catch (e) {
       console.error(`[backdrop] ${p.type} fehlgeschlagen`, e);
     }
@@ -26,63 +27,10 @@ export function buildBackdrop(region: RegionDef, ctx: BuildContext): void {
 
 // ───────────────────────── Bergring ─────────────────────────
 
-function buildRing(ctx: BuildContext, lm: LocalMats, region: RegionDef, p: PropDef, castle: PropDef | null): void {
-  const acc = new Acc(ctx);
-  acc.castDefault = false;
-  acc.recvDefault = false;
-  acc.auto = false; // Kulisse: immer vollständig
-  const noise = new SimplexNoise(5150);
-  const half = region.terrain.size / 2;
-  const sc = p.scale ?? 1;
-  const seg = 180;
-  const rows = [
-    { r: half + 50, h: 0.12 },
-    { r: half + 115, h: 0.55 },
-    { r: half + 175, h: 1.0 },
-    { r: half + 245, h: 0.62 },
-  ];
-  const thC = castle ? Math.atan2(castle.pos[0] - p.pos[0], castle.pos[1] - p.pos[1]) : 99;
-  const ridge = (th: number) => {
-    let h = 125 + 70 * noise.fbm(Math.cos(th) * 2.2, Math.sin(th) * 2.2, 4) + 55 * Math.max(0, noise.noise2(Math.cos(th) * 5 + 9, Math.sin(th) * 5));
-    let d = Math.abs(th - thC);
-    d = Math.min(d, Math.PI * 2 - d);
-    h *= 1 - 0.5 * Math.exp(-((d / 0.3) ** 2));
-    return h * sc;
-  };
-  const pt = (th: number, row: number): V3 => {
-    const rr = rows[row].r + noise.noise2(th * 12, row * 3.1) * 14;
-    const y = row === 0 ? 20 : ridge(th) * rows[row].h + noise.noise2(th * 20, row) * 8 * row;
-    return [p.pos[0] + Math.sin(th) * rr, y, p.pos[1] + Math.cos(th) * rr];
-  };
-  const grid: V3[][] = [];
-  for (let i = 0; i <= seg; i++) {
-    const th = (i / seg) * Math.PI * 2;
-    grid.push(rows.map((_, r) => pt(th, r)));
-  }
-  // Luftperspektive: Farben zum Dunst hin verschoben (fern = bläulich, heller)
-  const haze = '#9aaabb';
-  const colorFor = (y: number, slope: number, n: number): string => {
-    let c: string;
-    if (y > 172 + n * 15) c = '#eef2f6';
-    else if (y > 118 + n * 20 || slope > 0.9) c = mix('#6a7282', '#7a7c84', n * 0.5 + 0.5);
-    else if (y > 70) c = mix('#4a5a56', '#58646a', n * 0.5 + 0.5);
-    else c = mix('#3a4c44', '#46564e', n * 0.5 + 0.5);
-    return mix(c, haze, y > 172 ? 0.2 : 0.45);
-  };
-  for (let i = 0; i < seg; i++) {
-    for (let r = 0; r < rows.length - 1; r++) {
-      const a = grid[i][r], b = grid[i + 1][r], c = grid[i + 1][r + 1], d = grid[i][r + 1];
-      for (const tri of [[a, b, c], [a, c, d]] as V3[][]) {
-        const y = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
-        const dy = Math.max(...tri.map((q) => q[1])) - Math.min(...tri.map((q) => q[1]));
-        const n = noise.noise2(i * 0.3, r * 1.7);
-        // nach innen (zum Tal) zeigend
-        const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3 - p.pos[0], cz = (tri[0][2] + tri[1][2] + tri[2][2]) / 3 - p.pos[1];
-        acc.poly(lm.far, tri, { color: colorFor(y, dy / 60, n) }, undefined, [-cx * 0.2, 1, -cz * 0.2]);
-      }
-    }
-  }
-  acc.flush();
+function buildRing(ctx: BuildContext, region: RegionDef, p: PropDef, castle: PropDef | null): void {
+  const hf = ctx.hf;
+  const ground = (x: number, z: number) => (hf ? hf.heightAt(x, z) : 20);
+  ctx.root.add(buildMountains(region, ground, castle ? { x: castle.pos[0], z: castle.pos[1] } : null, p.scale ?? 1));
 }
 
 // ───────────────────────── Burg ─────────────────────────
@@ -99,45 +47,49 @@ function buildCastle(ctx: BuildContext, lm: LocalMats, p: PropDef): void {
   const noise = new SimplexNoise(77);
   const yP = 116;
 
-  // Felsberg: radiales Gitter, Plateau oben
-  const rings = 9, seg = 28;
-  const Rmax = 175;
-  const radial = (k: number) => (k === 0 ? 0 : 30 + Math.pow(k / rings, 1.25) * (Rmax - 30));
-  const hAt = (r: number, th: number) => {
-    if (r <= 36) return yP - 0.5 + (r > 30 ? -(r - 30) * 0.4 : 0);
-    const t = (r - 36) / (Rmax - 36);
-    const base = yP - 4 - Math.pow(t, 0.8) * (yP - 4 - 8);
-    const n = noise.fbm(Math.cos(th) * 2 + r * 0.02, Math.sin(th) * 2, 3);
-    // Klippen auf der Talseite (+z) steiler
-    const cliff = Math.cos(th) > 0.3 ? -8 * Math.cos(th) * (1 - t) : 0;
-    return base + n * 14 * Math.sin(Math.PI * Math.min(1, t * 1.2)) + cliff;
+  // Felsberg: radiales Gitter mit Plateau; Farbe und Dunst wie die Bergketten
+  const rings = 34, seg = 96;
+  const Rmax = 190;
+  const hAt = (x: number, z: number) => {
+    const r = Math.hypot(x, z);
+    const th = Math.atan2(x, z);
+    if (r <= 34) return yP - 0.5;
+    const t = clamp((r - 34) / (Rmax - 34), 0, 1);
+    const base = yP - 1 - Math.pow(t, 0.72) * (yP + 12);
+    // Rippen und Rinnen laufen vom Plateau zu Tal
+    const rib = 1 - Math.abs(noise.noise2(Math.cos(th) * 3.4 + r * 0.006, Math.sin(th) * 3.4));
+    const n = noise.fbm(x * 0.03, z * 0.03, 4);
+    const w = Math.sin(Math.PI * Math.min(1, t * 1.15)) * smoothstep(34, 60, r);
+    return base + (rib * 26 - 14 + n * 15) * w;
   };
-  const pts: V3[][] = [];
+  const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+  const v = new THREE.Vector3();
   for (let k = 0; k <= rings; k++) {
-    const row: V3[] = [];
+    const r = k === 0 ? 0 : 26 + Math.pow(k / rings, 1.3) * (Rmax - 26);
     for (let i = 0; i <= seg; i++) {
       const th = (i / seg) * Math.PI * 2;
-      const r = radial(k) * (k > 1 ? 0.92 + 0.16 * noise.noise2(i * 0.7, k) : 1);
-      row.push([Math.sin(th) * r, k === 0 ? yP - 0.5 : hAt(r, th), Math.cos(th) * r]);
+      const x = Math.sin(th) * r, z = Math.cos(th) * r;
+      pos.push(x, hAt(x, z), z);
+      const eps = 1.6;
+      v.set(hAt(x - eps, z) - hAt(x + eps, z), 2 * eps, hAt(x, z - eps) - hAt(x, z + eps)).normalize();
+      nor.push(v.x, v.y, v.z);
     }
-    pts.push(row);
   }
   for (let k = 0; k < rings; k++) {
     for (let i = 0; i < seg; i++) {
-      const a = pts[k][i], b = pts[k][i + 1], c = pts[k + 1][i + 1], d = pts[k + 1][i];
-      for (const tri of (k === 0 ? [[a, d, c]] : [[a, d, c], [a, c, b]]) as V3[][]) {
-        const y = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
-        const dy = Math.max(...tri.map((q) => q[1])) - Math.min(...tri.map((q) => q[1]));
-        const n = noise.noise2(i * 0.5, k * 0.9);
-        let col: string;
-        if (k <= 1) col = mix('#7a7a62', '#868670', n * 0.5 + 0.5);
-        else if (dy > 18 || y > 95) col = mix('#8a8680', '#9a958c', n * 0.5 + 0.5);
-        else if (y > 55) col = mix('#5a6a4c', '#6e7660', n * 0.5 + 0.5);
-        else col = mix('#3c5236', '#4a5e40', n * 0.5 + 0.5);
-        acc.poly(lm.far, tri, { color: col }, undefined, [0, 1, 0]);
-      }
+      const a = k * (seg + 1) + i, b = a + 1, c = a + seg + 1, d = c + 1;
+      idx.push(a, c, b, c, d, b);
     }
   }
+  const hill = new THREE.BufferGeometry();
+  hill.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  hill.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  hill.setIndex(idx);
+  const hillMesh = new THREE.Mesh(hill, mountainMaterial({ snow: 400, forest: 74 }));
+  hillMesh.name = 'backdrop.castleHill';
+  hillMesh.applyMatrix4(M);
+  hillMesh.castShadow = hillMesh.receiveShadow = false;
+  ctx.root.add(hillMesh);
 
   // Burganlage (lokal; +z zum Tal)
   const stone = '#cbc2b0';

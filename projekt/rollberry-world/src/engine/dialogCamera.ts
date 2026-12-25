@@ -36,9 +36,10 @@ export interface DialogCameraArea {
   bounds?: { minX: number; maxX: number; minZ: number; maxZ: number } | null;
   /**
    * Kopfpositionen umstehender Figuren (Version 2.19): Die Kamera stellt sich nicht in sie hinein und filmt nicht
-   * durch sie hindurch – wichtig, wenn mehrere beisammenstehen (Lagerfeuer, Schankraum).
+   * durch sie hindurch – wichtig, wenn mehrere beisammenstehen (Lagerfeuer, Schankraum). Seit Version 3.0 auch Tiere
+   * mit eigenem Radius `r` (Pferd auf der Koppel: Die Kamera stand mitten darin, das Bild war schwarz).
    */
-  bystanders?: { x: number; y: number; z: number }[] | null;
+  readonly bystanders?: readonly { x: number; y: number; z: number; r?: number }[] | null;
 }
 
 export interface DialogCameraOptions {
@@ -156,7 +157,7 @@ export class DialogCamera {
       blendIn: opts.blendIn ?? 0.9,
       blendOut: opts.blendOut ?? 0.75,
       // enger als früher (0,74): das Gegenüber steht größer im Bild, sein Gesicht ist besser zu lesen (Version 2.6)
-      fovOts: opts.fovOts ?? 0.6,
+      fovOts: opts.fovOts ?? 0.47,
       fovWide: opts.fovWide ?? 0.86,
       handheld: opts.handheld ?? 1,
       minShot: opts.minShot ?? 1.4,
@@ -330,11 +331,14 @@ export class DialogCamera {
     // Objektiv-Shift: Blickziel ins obere Bilddrittel (das Dialogfenster liegt unten)
     const shift = this.opts.frameShift * w;
     const v = camera.view;
-    const shiftChanged = shift > 1e-4 ? !v || !v.enabled || Math.abs(v.offsetY - shift) > 1e-4 || v.fullWidth !== 1 : this.shifted;
+    // setViewOffset setzt das Seitenverhältnis der Kamera auf Breite/Höhe seiner Angaben. Mit (1, 1) stand es in jedem
+    // Gespräch auf 1:1 und das Bild war um das 1,8-Fache in die Breite gezogen (behoben in Version 3.0).
+    const aspect = camera.aspect;
+    const shiftChanged = shift > 1e-4 ? !v || !v.enabled || Math.abs(v.offsetY - shift) > 1e-4 || v.fullWidth !== aspect : this.shifted;
     if (Math.abs(camera.fov - fov) > 1e-3 || shiftChanged) {
       camera.fov = fov;
       if (shift > 1e-4) {
-        camera.setViewOffset(1, 1, 0, shift, 1, 1);
+        camera.setViewOffset(aspect, 1, 0, shift, aspect, 1);
         this.shifted = true;
       } else if (this.shifted) {
         camera.clearViewOffset();
@@ -371,12 +375,13 @@ export class DialogCamera {
   private shot(s: DialogSpeaker, variant: number): ShotParams {
     const d = this.dist;
     const dh = this.N.y - this.P.y; // Höhenunterschied der Köpfe
-    // etwas weiter hinter der Schulter als früher (0,62): gleicht die engere Brennweite für den Kopf im Vordergrund aus
-    const back = 0.78 + 0.08 * Math.min(1, d / 2);
+    // weiter zur Seite als früher (0,42): der eigene Kopf rahmt das Bild nur noch am Rand, statt ein Viertel davon zu
+    // verdecken; dafür engere Brennweite, das Gesicht des Gegenübers steht groß im Bild (Version 3.0)
+    const back = 0.7 + 0.08 * Math.min(1, d / 2);
     // Kleines Gegenüber (Gnom, Halbling, Zwerg): Die Schulter der Spielfigur verdeckte das Gesicht. Die Kamera rückt
     // deshalb weiter zur Seite und tiefer, je größer der Höhenunterschied der Köpfe ist (Version 2.19).
     const small = s === 'npc' ? THREE.MathUtils.clamp((-dh - 0.25) / 0.45, 0, 1) : 0;
-    const lat = 0.42 + 0.5 * small;
+    const lat = 0.66 + 0.3 * small;
     let p: ShotParams;
     if (s === 'npc' || s === 'player') {
       const along = d / 2 + back;
@@ -516,12 +521,13 @@ export class DialogCamera {
       const vz = look.z - pos.z;
       const l2 = vx * vx + vz * vz;
       for (const b of by) {
-        if (Math.hypot(pos.x - b.x, pos.z - b.z) < 0.6 && pos.y < b.y + 0.35) cost += 5;
+        const r = b.r ?? 0.2;
+        if (Math.hypot(pos.x - b.x, pos.z - b.z) < r + 0.4 && pos.y < b.y + 0.35) cost += 5;
         if (l2 > 1e-6) {
           const tt = ((b.x - pos.x) * vx + (b.z - pos.z) * vz) / l2;
           if (tt > 0.04 && tt < 0.96) {
             const dist = Math.hypot(b.x - (pos.x + vx * tt), b.z - (pos.z + vz * tt));
-            if (dist < 0.4 && pos.y + (look.y - pos.y) * tt < b.y + 0.3) cost += 4;
+            if (dist < r + 0.2 && pos.y + (look.y - pos.y) * tt < b.y + 0.3) cost += 4;
           }
         }
       }

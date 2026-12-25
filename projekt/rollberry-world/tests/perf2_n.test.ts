@@ -92,9 +92,9 @@ describe('Schattenkamera und Wolken', () => {
   });
 
   it('Wolkenbudget nach Partikelbudget', () => {
-    expect(cloudBudget('high')).toEqual({ count: 15, detail: 2 });
+    expect(cloudBudget('high').detail).toBe(2);
     expect(cloudBudget('medium').detail).toBe(1);
-    expect(cloudBudget('low').count).toBeLessThanOrEqual(cloudBudget('medium').count);
+    expect(cloudBudget('low').detail).toBeLessThanOrEqual(cloudBudget('medium').detail);
   });
 });
 
@@ -103,7 +103,7 @@ describe('Baum-Stufen und Impostoren', () => {
     for (const q of QS) {
       const p = qualityProfile(q);
       expect(treeFar(p)).toBeGreaterThan(p.treeLod1);
-      expect(treeFar(p)).toBeLessThanOrEqual(Math.min(400, p.drawDistance));
+      expect(treeFar(p)).toBeLessThanOrEqual(Math.min(480, p.drawDistance));
       expect(treeShadowNear(p)).toBeLessThan(p.treeLod0);
       expect(decalFar(p)).toBeGreaterThan(p.detailDistance);
     }

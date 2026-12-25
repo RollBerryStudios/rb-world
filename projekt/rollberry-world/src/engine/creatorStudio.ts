@@ -52,7 +52,12 @@ function backdrop(): THREE.Mesh {
 }
 
 /** Kameraeinstellung eines Standbilds: Öffnungswinkel (Grad), Blickhöhe, Abstand – so, dass `extent` Meter Höhe ins Bild passen */
-export function portraitCamera(shot: 'body' | 'bust', height: number, eyeHeight: number): { fov: number; targetY: number; extent: number; distance: number } {
+export function portraitCamera(shot: 'body' | 'bust' | 'face', height: number, eyeHeight: number): { fov: number; targetY: number; extent: number; distance: number } {
+  // Gesicht (Völkerwahl): formatfüllend, mit Platz für Hörner und Ohren
+  if (shot === 'face') {
+    const extent = 0.235 + 0.06 * height;
+    return { fov: 22, targetY: eyeHeight + 0.005, extent, distance: extent / 2 / Math.tan((22 * Math.PI) / 360) };
+  }
   const fov = shot === 'bust' ? 22 : 26;
   // Brustbild: Kopf und Schultern (kleine Völker haben im Verhältnis größere Köpfe); ganze Figur mit Rand oben und unten
   const targetY = shot === 'bust' ? eyeHeight - 0.035 : height * 0.5;
@@ -147,7 +152,7 @@ export class CreatorStudio {
    * @param draw zeichnet Szene und Kamera bildfüllend in `src`
    * @param out Ziel; sein Seitenverhältnis bestimmt den Ausschnitt
    */
-  snapshot(shot: 'body' | 'bust', src: HTMLCanvasElement, draw: (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => void, out: HTMLCanvasElement): boolean {
+  snapshot(shot: 'body' | 'bust' | 'face', src: HTMLCanvasElement, draw: (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => void, out: HTMLCanvasElement): boolean {
     const m = this.char;
     const g = out.getContext('2d');
     if (!m || !g || !src.width || !src.height) return false;
@@ -157,13 +162,13 @@ export class CreatorStudio {
       this.posedKey = this.lastKey;
     }
     m.root.position.set(0, 0, 0);
-    this.turntable.rotation.y = shot === 'bust' ? -0.3 : -0.4;
+    this.turntable.rotation.y = shot === 'body' ? -0.4 : -0.3;
     const cam = this.shotCam;
     const H = m.dims.height;
     cam.aspect = src.width / src.height;
     const { fov, targetY, distance: d } = portraitCamera(shot, H, m.dims.eyeHeight);
     cam.fov = fov;
-    cam.position.set(0, targetY + (shot === 'bust' ? 0.03 : 0.12), d);
+    cam.position.set(0, targetY + (shot === 'body' ? 0.12 : 0.03), d);
     cam.lookAt(0, targetY, 0);
     cam.updateProjectionMatrix();
     this.eyeLight.position.set(0.35, cam.position.y + 0.25, Math.min(d, 3) * 0.9);
@@ -176,6 +181,30 @@ export class CreatorStudio {
     g.drawImage(src, sx, sy, sw, sh, 0, 0, out.width, out.height);
     this.turntable.rotation.y = this.yaw;
     return true;
+  }
+
+  /**
+   * Gesichtsbild einer beliebigen Figur (Völkerwahl der Charaktererstellung, Version 3.0): baut sie kurz auf der Bühne
+   * auf, zeichnet sie und räumt sie wieder ab. Die Vorschaufigur bleibt unverändert stehen.
+   */
+  snapshotOther(appearance: Appearance, equipment: EquipmentMap, src: HTMLCanvasElement, draw: (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => void, out: HTMLCanvasElement): boolean {
+    const keep = this.char, keepPosed = this.posedKey, keepKey = this.lastKey;
+    const m = new CharacterModel(appearance, equipment, { castShadow: true, detail: 2 });
+    if (keep) keep.root.visible = false;
+    this.turntable.add(m.root);
+    this.char = m;
+    this.lastKey = 'Porträt';
+    this.posedKey = '';
+    try {
+      return this.snapshot('face', src, draw, out);
+    } finally {
+      this.turntable.remove(m.root);
+      m.dispose();
+      this.char = keep;
+      this.lastKey = keepKey;
+      this.posedKey = keepPosed;
+      if (keep) keep.root.visible = true;
+    }
   }
 
   /** Figur der Vorschau (immer feinste Detailstufe) */

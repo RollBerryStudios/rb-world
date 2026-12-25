@@ -147,7 +147,7 @@ class TuftBuffer {
   }
 }
 
-/** Ab hier (m hinter `near`) zeichnet die Fernstufe der Büschel (5 Halme als je ein Dreieck statt 6 × 3) */
+/** Ab hier (m hinter `near`) zeichnet die Fernstufe der Büschel (7 Halme als je ein Dreieck statt 10 × 3) */
 const FAR_TUFT_OFFSET = 2;
 
 /**
@@ -185,6 +185,8 @@ export class GrassField {
         tint: true,
         noFlip: true,
         groundNormal: true,
+        clearView: 1.1,
+        ao: 0.12,
         fade: { center: this.center, near: 10, far: 20 },
         thin: { near: this.g.near, maxScale: THIN_MAX_SCALE },
       },
@@ -200,8 +202,8 @@ export class GrassField {
       capNear = Math.max(capNear, Math.ceil(Math.PI * n * n * per * 1.25));
       capFar = Math.max(capFar, Math.ceil(2 * Math.PI * n * n * Math.log(Math.max(1.2, (g.radius + KEEP_MARGIN) / n)) * per * 1.3));
     }
-    this.nearBuf = new TuftBuffer(grassTuftGeometry(3, 6), this.mats.material, capNear, 'nature.grass');
-    this.farBuf = new TuftBuffer(grassTuftGeometry(3, 5, 1), this.mats.material, capFar, 'nature.grass.far');
+    this.nearBuf = new TuftBuffer(grassTuftGeometry(3, 10), this.mats.material, capNear, 'nature.grass');
+    this.farBuf = new TuftBuffer(grassTuftGeometry(3, 7, 1), this.mats.material, capFar, 'nature.grass.far');
     this.mesh = this.nearBuf.mesh;
     this.meshFar = this.farBuf.mesh;
     this.applyQuality();
@@ -264,20 +266,21 @@ export class GrassField {
         const r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
         if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
         const d = info.sample(info.grass, x, z);
-        if (r1 > d * 1.05) continue;
+        // dünner Bewuchs heißt kürzeres Gras, nicht einzelne Büschel auf nackter Fläche
+        if (r1 > Math.sqrt(d) * 1.1) continue;
         if (this.cidx.blocked(x, z, 0.12)) continue;
         if (this.isBare(x, z, r4)) continue;
         const meadow = info.sample(info.meadow, x, z);
         const forest = info.sample(info.forest, x, z);
-        const sc = (0.3 + r2 * 0.22) * (0.75 + 0.45 * meadow) * (1 - forest * 0.25) * (0.7 + 0.3 * Math.min(1, d * 1.4));
+        const sc = (0.27 + r2 * 0.17) * (0.72 + 0.5 * meadow) * (1 - forest * 0.25) * (0.5 + 0.5 * Math.min(1, d * 1.35));
         p.set(x, hf.heightAt(x, z), z);
         q.setFromAxisAngle(up, r3 * Math.PI * 2);
-        s.set(sc * 1.1, sc * (0.8 + r4 * 0.6), sc * 1.1);
+        s.set(0.2 + sc * 0.55, sc * (0.8 + r4 * 0.6), 0.2 + sc * 0.55);
         m.compose(p, q, s);
         m.toArray(mats, n * 16);
         info.sampleColor(x, z, col);
         // Farbe: Bodenfarbe am Standort, dazu Flecken (trocken-gelblich / satt-bläulich) und Streuung je Büschel
-        const v = 0.82 + r4 * 0.28;
+        const v = 0.92 + r4 * 0.2;
         const pn = patchNoise.noise2(x * 0.13, z * 0.13) + patchNoise.noise2(x * 0.41 + 7, z * 0.41 - 3) * 0.35;
         const dry = Math.min(1, Math.max(0, (pn - 0.15) * 1.6)) * (1 - forest);
         const lush = Math.min(1, Math.max(0, (-pn - 0.2) * 1.6));

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './shaderFixes';
 import { AutoRaise } from './perf/autoRaise';
 import { FrameLimiter, type FrameLimitSetting } from './perf/frameLimiter';
 import { percentile } from './perf';
@@ -143,7 +144,7 @@ export class Graphics {
     const p = qualityProfile(q);
     this.post.setQuality(q);
     this.renderer.shadowMap.type = p.shadowFilter === 'basic' ? THREE.BasicShadowMap : THREE.PCFShadowMap;
-    this.camera.far = p.drawDistance;
+    this.camera.far = Math.max(p.drawDistance, 900); // mindestens bis zur hinteren Bergkette
     // neue Stufe → neue Kosten: Auflösung neu einpendeln (schnell), Ladeschluckauf nicht werten
     this.adaptive.reset();
     this.adaptive.boost(6);

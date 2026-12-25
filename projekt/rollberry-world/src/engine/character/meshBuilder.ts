@@ -164,7 +164,9 @@ export class MeshBuilder {
 
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: RGB, u: number, v: number, s: SkinW): number {
     this.pos.push(x, y, z);
-    this.nrm.push(nx, ny, nz);
+    // entartete Normale (Kappenmitte, zusammenfallende Ringe): nach oben statt Nullvektor (→ NaN im Shader)
+    if (nx * nx + ny * ny + nz * nz < 1e-8) this.nrm.push(0, 1, 0);
+    else this.nrm.push(nx, ny, nz);
     this.col.push(c[0], c[1], c[2]);
     this.uv.push(u, v);
     this.surf.push(this.surface);

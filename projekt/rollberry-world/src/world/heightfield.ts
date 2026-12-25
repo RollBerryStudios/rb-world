@@ -81,7 +81,9 @@ function buildHeightfield(L: TerrainLayout): Heightfield {
     const edge = Math.max(Math.abs(x), Math.abs(z)) - (L.playExtent - 18);
     if (edge > 0) {
       const t = edge / 40;
-      h += Math.pow(t, 1.6) * 20 * (0.75 + 0.5 * (noise.noise2(x * 0.02, z * 0.02) * 0.5 + 0.5));
+      // jenseits des begehbaren Bereichs (t > 0,45) nur noch Vorberge; die Gipfel baut die Fernkulisse (mountains.ts)
+      const rise = t <= 0.45 ? Math.pow(t, 1.6) * 20 : 5.57 + 15 * (t - 0.45) + 5 * smoothstep(0.6, 1.9, t) * noise.fbm(x * 0.018 + 5, z * 0.018, 3);
+      h += rise * (0.75 + 0.5 * (noise.noise2(x * 0.02, z * 0.02) * 0.5 + 0.5));
     }
     // Hügel
     for (const hl of L.hills) {
@@ -112,6 +114,11 @@ function buildHeightfield(L: TerrainLayout): Heightfield {
         riverH = L.waterLevel + 0.12 + (rd - hw) * 0.38;
       }
       h = Math.min(h, riverH);
+    }
+    // Talausgang: am Rand läuft das Ufer sanft in die Vorberge aus (keine senkrechten Wände neben dem Fluss)
+    if (edge > 0 && rd < hw + 90) {
+      const free = (1 - smoothstep(0, 24, edge)) * 40;
+      h = Math.min(h, L.waterLevel + 5.4 + Math.max(0, rd - hw - 14) * 0.42 + free);
     }
     return h;
   }

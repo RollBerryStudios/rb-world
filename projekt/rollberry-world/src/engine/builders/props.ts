@@ -10,6 +10,7 @@ import {
 const BARREL_PROFILE = lp(0, 0, 0.25, 0, 0.3, 0.45, 0.25, 0.9, 0, 0.9);
 import { addFlame, addBees, flushFx, useJets, waterDisc, droplets } from './b2_fx';
 import type { MaterialLibrary } from './materials';
+import { foliageGeometry, foliageMaterial } from '../nature/trees';
 
 /**
  * Teil B2 – Requisiten des Außenbereichs (alle PropDef-Typen außer den Ruinen-/Kulissen-Typen von Teil B1).
@@ -973,10 +974,9 @@ const BUILDERS: Record<string, Builder> = {
       k.rod(e.W, 0, 1.5, 0, bx, by, bz, 0.08, { seg: 6, color: bark });
       branches.push([bx, by, bz]);
     }
-    const greens = ['#5a8a3a', '#4e7a34', '#6a9a44', '#5a8040'];
-    const blobs: [number, number, number, number][] = [[0, 2.9, 0, 1.25]];
+    const blobs: [number, number, number, number][] = [[0, 2.9, 0, 1.25], [0.2, 3.7, -0.1, 0.8]];
     for (const [bx, by, bz] of branches) blobs.push([bx * 1.05, by + 0.2, bz * 1.05, 0.85 + rnd() * 0.25]);
-    blobs.forEach(([x, y, z, r], i) => k.geo(rockGeo(300 + i, 1, 0.16), e.b2.leaf, x, y, z, r, r * 0.82, r, { color: pick(rnd, greens) }));
+    k.geo(foliageGeometry({ seed: Math.floor(rnd() * 900) + 1, clumps: blobs, palette: 'birch', leaf: 'small', cards: 15, size: 1.35, squash: 0.82 }), foliageMaterial(), 0, 0, 0, 1, 1, 1, LEAFY);
     for (let i = 0; i < 22; i++) {
       const [x, y, z, r] = pick(rnd, blobs);
       const a = rnd() * Math.PI * 2;
@@ -1010,10 +1010,14 @@ const BUILDERS: Record<string, Builder> = {
       k.rod(e.W, 0, 3.0, 0, Math.cos(a) * r, by, Math.sin(a) * r, 0.15, { seg: 6, color: bark });
       branches.push([Math.cos(a) * r, by, Math.sin(a) * r]);
     }
-    const greens = ['#6a9a42', '#5c8a3a', '#78a84c', '#668f40'];
-    const blobs: [number, number, number, number][] = [[0, 6.9, 0, 2.8], [0, 5.4, 0, 2.3]];
-    for (const [bx, by, bz] of branches) blobs.push([bx * 1.08, by + 0.4, bz * 1.08, 1.7 + rnd() * 0.5]);
-    blobs.forEach(([x, y, z, r], i) => k.geo(rockGeo(340 + i, 1, 0.16), e.b2.leaf, x, y, z, r, r * 0.8, r, { color: pick(rnd, greens) }));
+    const blobs: [number, number, number, number][] = [[0, 5.6, 0, 2.2]];
+    for (const [bx, by, bz] of branches) blobs.push([bx * 1.12, by + 0.2, bz * 1.12, 1.45 + rnd() * 0.45]);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rnd() * 0.6;
+      blobs.push([Math.cos(a) * 1.9, 7.1 + rnd() * 0.7, Math.sin(a) * 1.9, 1.3 + rnd() * 0.35]);
+    }
+    blobs.push([0, 8.7, 0, 1.4]);
+    k.geo(foliageGeometry({ seed: 77, clumps: blobs, palette: 'oak', leaf: 'broad', cards: 18, size: 1.25, squash: 0.82 }), foliageMaterial(), 0, 0, 0, 1, 1, 1, LEAFY);
     const wood = '#8a6a44';
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
@@ -1292,6 +1296,9 @@ function buildBoatHull(e: Env, k: Kit): void {
   k.part(GEO.torus(0.15, 4, 12), e.VC, 0.1, 0.42, 1.25, 0.12, 0.12, 0.12, { rx: Math.PI / 2, color: '#c8b080' });
 }
 
+/** Laubkörper: Atlas-UV und eigene Vertexfarben beibehalten */
+const LEAFY = { uv: 'keep', keepColors: true } as const;
+
 // ───────────────────────────── Linienobjekte ─────────────────────────────
 
 function lineProp(p: PropDef, e: Env, type: 'stone_wall' | 'fence' | 'hedge'): void {
@@ -1374,12 +1381,23 @@ function lineProp(p: PropDef, e: Env, type: 'stone_wall' | 'fence' | 'hedge'): v
       const c = at(len / 2);
       e.ctx.colliders.push(boxCol(c.x, c.z, len / 2 + 0.05, 0.1, rot, c.y - 0.2, c.y + 1.05, 'fence', undefined, false));
     } else {
-      const n = Math.max(1, Math.ceil(len / 0.65));
-      for (let j = 0; j <= n; j++) {
-        const pt = at((j / n) * len);
-        const r = 0.65 + rnd() * 0.2;
-        root.geo(rockGeo(900 + (j % 9), 1, 0.22), e.b2.leaf, pt.x, pt.y + 0.7, pt.z, r, 0.8 + rnd() * 0.2, r * 0.85, { color: shade('#4e7a36', 0.8 + rnd() * 0.3), ry: rnd() * 6 });
-        if (rnd() < 0.3) root.sphere(e.VC, 0.03, 0.03, 0.03, pt.x + (rnd() - 0.5) * 0.6, pt.y + 0.9 + rnd() * 0.6, pt.z + (rnd() < 0.5 ? 0.6 : -0.6), { color: '#f0f0e8', w: 5, h: 3 });
+      // geschnittene Hecke: Laubballen in zwei Lagen, je 2,6 m ein Stück (eigene Zelle für das Ausblenden)
+      const n = Math.max(1, Math.round(len / 2.6));
+      const step = len / n;
+      for (let j = 0; j < n; j++) {
+        const c0 = at((j + 0.5) * step);
+        const clumps: [number, number, number, number][] = [];
+        const m = Math.max(2, Math.round(step / 0.62));
+        for (let q = 0; q < m; q++) {
+          const u = ((q + 0.5) / m - 0.5) * step;
+          const pt = at((j + 0.5) * step + u);
+          const dy = pt.y - c0.y;
+          clumps.push([u + (rnd() - 0.5) * 0.12, dy + 0.42, (rnd() - 0.5) * 0.2, 0.56 + rnd() * 0.08]);
+          clumps.push([u + (rnd() - 0.5) * 0.2, dy + 1.02 + rnd() * 0.12, (rnd() - 0.5) * 0.22, 0.46 + rnd() * 0.1]);
+        }
+        const kk = root.at(c0.x, c0.y, c0.z, rot);
+        kk.geo(foliageGeometry({ seed: 900 + Math.floor(rnd() * 800), clumps, palette: 'bush', leaf: 'small', cards: 9, size: 1.55, squash: 0.95 }), foliageMaterial(), 0, 0, 0, 1, 1, 1, LEAFY);
+        for (let q = 0; q < 4; q++) if (rnd() < 0.5) root.sphere(e.VC, 0.03, 0.03, 0.03, c0.x + ux * (rnd() - 0.5) * step - uz * 0.6 * (q % 2 ? 1 : -1), c0.y + 0.6 + rnd() * 0.7, c0.z + uz * (rnd() - 0.5) * step + ux * 0.6 * (q % 2 ? 1 : -1), { color: '#f0f0e8', w: 5, h: 3 });
       }
       const c = at(len / 2);
       e.ctx.colliders.push(boxCol(c.x, c.z, len / 2 + 0.5, 0.65, rot, c.y, c.y + 1.6, 'prop'));

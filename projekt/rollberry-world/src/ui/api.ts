@@ -1,4 +1,4 @@
-import type { Appearance, ClassId, EquipSlot, EquipmentMap, ItemStack, StatId, TalentId } from '../data/types';
+import type { Appearance, ClassId, EquipSlot, EquipmentMap, ItemStack, RaceId, StatId, TalentId } from '../data/types';
 import type { SfxId } from '../engine/audio';
 import type { QuestEvent } from '../systems/quests';
 import type { SaveMeta, SlotId } from '../systems/save';
@@ -411,6 +411,8 @@ export interface UIGameApi {
   mapInfo(): MapInfo;
   /** Standbild der Spielfigur (ganze Figur bzw. Brustbild); der Canvas wird bei Änderungen an Ort und Stelle neu gefüllt */
   heroPortrait(kind: 'body' | 'bust'): HTMLCanvasElement | null;
+  /** Gesicht eines Volks für die Völkerwahl; das Canvas füllt sich kurz nach dem Öffnen von selbst */
+  racePortrait?(race: RaceId): HTMLCanvasElement | null;
 
   // ── Sonstiges ───────────────────────────────────────────
   playSound(id: SfxId): void;

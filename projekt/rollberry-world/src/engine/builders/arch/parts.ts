@@ -20,7 +20,7 @@ export interface FC {
 
 export const FLOWER_COLORS = ['#d23a3a', '#e86aa0', '#f0c43a', '#f4f0e0', '#9a5ad0', '#e8803a', '#c82a5a'];
 export const SHUTTER_COLORS = ['#3f6247', '#365a78', '#7c3428', '#5e4a2c', '#56683a', '#2e5560', '#6a2e3a'];
-export const TIMBER_COLORS = ['#5e4028', '#523822', '#6a4a2e', '#74402a'];
+export const TIMBER_COLORS = ['#7c583a', '#6e4e34', '#8a6642', '#885439'];
 
 // ───────────────────────── Grundformen ─────────────────────────
 

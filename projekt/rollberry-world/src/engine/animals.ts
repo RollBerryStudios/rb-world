@@ -237,6 +237,17 @@ export class AnimalSystem {
     return this.list.filter((a) => !this.hidden.has(a.kind)).map((a) => ({ x: a.x, z: a.z, r: a.kind === 'horse' ? 0.55 : a.kind === 'sheep' ? 0.35 : 0.12 }));
   }
 
+  /** größere Tiere im Umkreis als Hindernis der Gesprächskamera: Mitte, Kopfhöhe (Welt) und Radius samt Rumpflänge */
+  bulky(x: number, z: number, radius: number): { x: number; y: number; z: number; r: number }[] {
+    const out: { x: number; y: number; z: number; r: number }[] = [];
+    for (const a of this.list) {
+      if (this.hidden.has(a.kind) || (a.kind !== 'horse' && a.kind !== 'sheep')) continue;
+      if (Math.hypot(a.x - x, a.z - z) > radius) continue;
+      out.push({ x: a.x, y: this.hf.heightAt(a.x, a.z) + (a.kind === 'horse' ? 1.7 : 0.8), z: a.z, r: a.kind === 'horse' ? 0.95 : 0.45 });
+    }
+    return out;
+  }
+
   update(dt: number, time: number, focus: THREE.Vector3): void {
     for (const a of this.list) {
       const near = Math.hypot(a.x - focus.x, a.z - focus.z) < 110 && !this.hidden.has(a.kind);

@@ -77,11 +77,13 @@ describe('LOOK N2: Bäume, Büsche, Blumen', () => {
         const t = make(s);
         expect(tris(t.fine)).toBeGreaterThan(tris(t.lod0));
         expect(tris(t.lod0)).toBeGreaterThan(tris(t.lod1));
-        // volle Stufe: höchstens ≈ 1200 Dreiecke und deutlich weniger Ecken als früher (≈ 2700 bei Eiche/Birke)
+        // volle Stufe: höchstens ≈ 1200 Dreiecke und deutlich weniger Ecken als früher (≈ 2700 bei Eiche/Birke).
+        // Version 3.0: 1000 → 1300 Ecken – das Laub besteht jetzt aus Blattkarten (4 Ecken je 2 Dreiecke, nicht mit den
+        // Nachbarn geteilt) statt aus geschlossenen Ballen; die Zahl der Dreiecke bleibt unverändert begrenzt.
         expect(tris(t.lod0)).toBeLessThan(1250);
-        expect(verts(t.lod0)).toBeLessThan(1000);
-        // Feinstufe bleibt bezahlbar
-        expect(tris(t.fine)).toBeLessThan(3600);
+        expect(verts(t.lod0)).toBeLessThan(1300);
+        // Feinstufe bleibt bezahlbar (Version 3.0: 3600 → 4000, dichteres Laub; nur die nächsten Bäume nutzen sie)
+        expect(tris(t.fine)).toBeLessThan(4000);
         t.fine.computeBoundingBox();
         t.lod0.computeBoundingBox();
         const a = t.fine.boundingBox!, b = t.lod0.boundingBox!;

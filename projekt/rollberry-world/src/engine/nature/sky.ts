@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { clamp, mulberry32, smoothstep } from '../../core/math';
+import { clamp, smoothstep } from '../../core/math';
 import { gradeInput } from '../post/grade';
 import { qualityProfile } from '../quality';
+import { tileNoise } from './textures';
 import { natureUniforms, nightFactorAt, type Quality } from './uniforms';
 
 /**
@@ -43,8 +44,8 @@ const HORIZON_AM: Key[] = [[-1, '#0a1022'], [-0.3, '#0e1730'], [-0.16, '#1e2c58'
 const HORIZON_PM: Key[] = [[-1, '#0a1022'], [-0.3, '#0e1730'], [-0.16, '#1e2a54'], [-0.08, '#36508e'], [-0.03, '#8a647e'], [0.0, '#ea7e4e'], [0.04, '#f4a060'], [0.1, '#f4bc7c'], [0.2, '#eec898'], [0.3, '#d2d4d0'], [0.42, '#bcd4ea'], [1, '#b2d0ec']];
 const SUN_COL: Key[] = [[-0.05, '#ff5a28'], [0.0, '#ff7a3a'], [0.04, '#ff9a50'], [0.1, '#ffbc74'], [0.2, '#ffdaa8'], [0.4, '#fff0dc'], [1, '#fff6ec']];
 const HEMI_SKY: Key[] = [[-1, '#5a70ae'], [-0.2, '#5a6eae'], [-0.08, '#5a72c0'], [-0.02, '#7a88bc'], [0.03, '#b49eae'], [0.15, '#c4c8d8'], [0.3, '#c4d2e8'], [1, '#c6dcf6']];
-const HEMI_GROUND: Key[] = [[-1, '#2a3246'], [-0.06, '#2e2a36'], [0.05, '#5a4a3a'], [0.3, '#6a5a40'], [1, '#6e5e42']];
-const HEMI_I: [number, number][] = [[-1, 1.55], [-0.2, 1.55], [-0.08, 1.55], [-0.02, 1.45], [0.04, 1.3], [0.15, 1.32], [0.35, 1.55], [1, 1.6]];
+const HEMI_GROUND: Key[] = [[-1, '#2a3246'], [-0.06, '#2e2a36'], [0.05, '#66543f'], [0.3, '#83724f'], [1, '#8a7a55']];
+const HEMI_I: [number, number][] = [[-1, 1.55], [-0.2, 1.55], [-0.08, 1.55], [-0.02, 1.45], [0.04, 1.45], [0.15, 1.6], [0.35, 1.95], [1, 2.0]];
 /** Gürtel der Venus: rosa Band über dem Gegenhorizont in der Dämmerung (Stärke über e) */
 const BELT: [number, number][] = [[-0.12, 0], [-0.06, 0.22], [-0.02, 0.55], [0.03, 0.45], [0.09, 0]];
 
@@ -94,16 +95,15 @@ export class SkySystem {
   private domeMat: THREE.ShaderMaterial;
   private clouds: THREE.Mesh;
   private cloudMat: THREE.ShaderMaterial;
-  private cloudGroup = new THREE.Group();
+  private cloudNoise: THREE.DataTexture;
   private fog: THREE.Fog;
   private interior = false;
   private interiorAmbient = new THREE.Color(0xffd8a8);
   private savedBackground: THREE.Scene['background'] = null;
   private quality: Quality = 'high';
-  private cloudAngle = 0;
+  private cloudDrift = 0;
   private time = 0;
   private shadowExt = shadowExtent('high');
-  private cloudSpec = CLOUDS.high;
   private sector = -1;
   private tFwd = new THREE.Vector3();
   private tFocus = new THREE.Vector3();
@@ -122,6 +122,7 @@ export class SkySystem {
   private tEye = new THREE.Vector3();
   private static readonly ORIGIN = new THREE.Vector3();
   private static readonly UP = new THREE.Vector3(0, 1, 0);
+  private static readonly C_INTERIOR = new THREE.Color('#d8cdbd');
   private static readonly C_NIGHT = new THREE.Color('#3b4766');
   private static readonly C_SHADE_DAY = new THREE.Color('#a6b6cc');
   private static readonly C_SHADE_DUSK = new THREE.Color('#8a6a80');
@@ -164,13 +165,14 @@ export class SkySystem {
     this.object.add(this.dome);
 
     // Wolken
-    this.cloudMat = createCloudMaterial();
-    this.clouds = new THREE.Mesh(createCloudGeometry(CLOUDS.high.count, CLOUDS.high.detail), this.cloudMat);
+    this.cloudNoise = cloudNoise();
+    this.cloudMat = createCloudMaterial(this.cloudNoise);
+    this.clouds = new THREE.Mesh(this.dome.geometry, this.cloudMat);
     this.clouds.name = 'sky.clouds';
+    this.clouds.scale.setScalar(50);
     this.clouds.frustumCulled = false;
     this.clouds.renderOrder = -900;
-    this.cloudGroup.add(this.clouds);
-    this.object.add(this.cloudGroup);
+    this.object.add(this.clouds);
     scene.add(this.object);
     this.update(this.lastMinute, 0, new THREE.Vector3(), new THREE.PerspectiveCamera());
   }
@@ -190,12 +192,11 @@ export class SkySystem {
     }
     // Normalen-Versatz mit der Texelgröße (Hoch ≈ 4 cm, Mittel ≈ 6 cm): kein Schattenakne, kein Ablösen
     this.sun.shadow.normalBias = Math.max(0.03, ((2 * this.shadowExt) / size) * 0.92);
-    // Wolken: Zahl und Unterteilung nach Partikelbudget (transparent, ohne Tiefe – jede Ballenfläche kostet)
-    const c = cloudBudget(q);
-    if (c.count !== this.cloudSpec.count || c.detail !== this.cloudSpec.detail) {
-      this.cloudSpec = c;
-      this.clouds.geometry.dispose();
-      this.clouds.geometry = createCloudGeometry(c.count, c.detail);
+    // Wolken: feine Ballen und Lichtabtastung nach Partikelbudget
+    const c = cloudBudget(q).detail;
+    if (this.cloudMat.defines.CLOUD_DETAIL !== c) {
+      this.cloudMat.defines.CLOUD_DETAIL = c;
+      this.cloudMat.needsUpdate = true;
     }
   }
 
@@ -231,14 +232,15 @@ export class SkySystem {
     // Sonne bleibt sichtbar (Intensität 0): gleiche Lichterzahl innen wie außen → keine Shader-Neukompilierung
     // beim Betreten/Verlassen von Räumen. Die Schattenkarte wird innen nicht neu gezeichnet (ShadowScheduler).
     this.sun.intensity = 0;
-    this.hemi.color.copy(this.interiorAmbient);
-    this.hemi.groundColor.copy(this.interiorAmbient).multiplyScalar(0.35);
-    this.hemi.intensity = 0.6;
+    // Grundlicht der Räume: hell genug, dass Balken und Möbel Farbe behalten; die Stimmung machen Lampen und Feuer
+    this.hemi.color.copy(this.interiorAmbient).lerp(SkySystem.C_INTERIOR, 0.22);
+    this.hemi.groundColor.copy(this.hemi.color).multiplyScalar(0.62);
+    this.hemi.intensity = 2.1;
     this.fog.near = 1e5;
     this.fog.far = 2e5;
     this.fog.color.set(0x0b0907);
     this.scene.background = new THREE.Color(0x0b0907);
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 1.12;
   }
 
   update(minuteOfDay: number, dt: number, focus: THREE.Vector3, camera: THREE.Camera): void {
@@ -297,9 +299,9 @@ export class SkySystem {
     gradeInput.sunElev = e;
     gradeInput.morning = morning === 1;
     const nf = this.nightFactor;
-    this.fog.near = 45 - nf * 20;
-    this.fog.far = 400 - nf * 150;
-    this.renderer.toneMappingExposure = 1.0 + nf * 0.4;
+    this.fog.near = 60 - nf * 30;
+    this.fog.far = 560 - nf * 230;
+    this.renderer.toneMappingExposure = 1.14 + nf * 0.34;
 
     // Kuppel-Uniforms
     const du = this.domeMat.uniforms;
@@ -334,12 +336,9 @@ export class SkySystem {
     // Kuppel/Wolken folgen der Kamera
     const camPos = camera.getWorldPosition(this.tCam);
     this.object.position.copy(camPos);
-    const far = (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? (camera as THREE.PerspectiveCamera).far : 1000;
-    const dist = Math.min(far * 0.82, 620);
-    this.cloudGroup.scale.setScalar(dist / 500);
-    this.cloudGroup.position.y = -camPos.y * 0.2;
-    this.cloudAngle += dt * 0.0035 * (0.4 + natureUniforms.uWind.value);
-    this.clouds.rotation.y = this.cloudAngle;
+    this.cloudDrift = (this.cloudDrift + dt * 0.0009 * (0.4 + natureUniforms.uWind.value)) % 1000;
+    cu.uDrift.value = this.cloudDrift;
+    cu.uCover.value = 0.3;
 
     // Schatten-Kamera folgt dem Fokus (in Blickrichtung vorgeschoben), auf Texel ausgerichtet (kein Flimmern)
     const fwd = camera.getWorldDirection(this.tFwd);
@@ -377,8 +376,8 @@ export class SkySystem {
     this.scene.remove(this.sun, this.sun.target, this.hemi, this.object);
     this.dome.geometry.dispose();
     this.domeMat.dispose();
-    this.clouds.geometry.dispose();
     this.cloudMat.dispose();
+    this.cloudNoise.dispose();
     this.sun.shadow.map?.dispose();
     if (this.scene.fog === this.fog) this.scene.fog = null;
   }
@@ -517,115 +516,153 @@ function createDomeMaterial(): THREE.ShaderMaterial {
   });
 }
 
-/** Wolken je Qualität: Anzahl (die ersten n derselben Folge) und Unterteilung der Ballen */
-const CLOUDS: Record<Quality, { count: number; detail: number }> = {
-  high: { count: 15, detail: 2 },
-  medium: { count: 15, detail: 1 },
-  low: { count: 10, detail: 1 },
-};
-
-/** Wolkenbudget aus dem Profil: volle Unterteilung nur bei vollem Partikelbudget, Anzahl ab < 0,5 reduziert */
-export function cloudBudget(q: Quality): { count: number; detail: number } {
+/** Wolkendetail je Qualität: feine Ballenschicht und Lichtabtastung (2 = beides, 1 = nur Ballen, 0 = einfach) */
+export function cloudBudget(q: Quality): { detail: 0 | 1 | 2 } {
   const p = qualityProfile(q).particles;
-  return { count: p >= 0.5 ? CLOUDS.high.count : CLOUDS.low.count, detail: p >= 0.9 ? 2 : 1 };
+  return { detail: p >= 0.9 ? 2 : p >= 0.5 ? 1 : 0 };
 }
 
-function createCloudGeometry(nClouds: number, detail: number): THREE.BufferGeometry {
-  const rnd = mulberry32(31337);
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const shade: number[] = [];
-  const ico = new THREE.IcosahedronGeometry(1, detail).getAttribute('position').array as Float32Array;
-  for (let c = 0; c < nClouds; c++) {
-    const ang = (c / nClouds) * Math.PI * 2 + rnd() * 0.35;
-    // LOOK N2: mehr Wolken über den Bergkämmen (Höhenwinkel ≈ 0,2–0,45) statt hinter der Bergkulisse
-    const overhead = c % 4 === 0;
-    const dist = overhead ? 170 + rnd() * 120 : 320 + rnd() * 130;
-    const elev = overhead ? 0.55 + rnd() * 0.3 : 0.17 + rnd() * 0.26;
-    const cx = Math.cos(ang) * dist;
-    const cz = Math.sin(ang) * dist;
-    const cy = 30 + dist * Math.tan(elev);
-    const size = (overhead ? 14 : 18) * (0.8 + rnd() * 0.6);
-    const blobs = 5 + Math.floor(rnd() * 5);
-    // Ausrichtung der länglichen Wolke: tangential
-    const tx = -Math.sin(ang), tz = Math.cos(ang);
-    const len = size * (1.6 + rnd() * 1.2);
-    const cloudTop = cy + size * 1.0;
-    for (let b = 0; b < blobs; b++) {
-      const u = (b / (blobs - 1)) * 2 - 1;
-      const mid = 1 - Math.abs(u);
-      const r = size * (0.45 + mid * 0.55) * (0.8 + rnd() * 0.35);
-      const bx = cx + tx * u * len + (rnd() - 0.5) * size * 0.6;
-      const bz = cz + tz * u * len + (rnd() - 0.5) * size * 0.6;
-      const by = cy + r * 0.35 + mid * size * 0.35;
-      for (let i = 0; i < ico.length; i += 3) {
-        const dx = ico[i], dy = ico[i + 1], dz = ico[i + 2];
-        const wob = 1 + 0.08 * Math.sin(dx * 5 + b) * Math.cos(dz * 4 + c);
-        let py = dy * r * 0.62 * wob;
-        if (py < -r * 0.18) py = -r * 0.18 + (py + r * 0.18) * 0.1;
-        pos.push(bx + dx * r * wob, by + py, bz + dz * r * wob);
-        const n = new THREE.Vector3(dx, dy * 1.4 + 0.2, dz).normalize();
-        nor.push(n.x, n.y, n.z);
-        shade.push(clamp((by + py - (cy - size * 0.3)) / (cloudTop - cy + size * 0.3), 0, 1));
-      }
-    }
+/** kachelbares Wolkenrauschen: R = große Formen, G = Ballen (gefaltet), B = feine Fasern */
+function cloudNoise(): THREE.DataTexture {
+  const S = 256;
+  const a = tileNoise(S, 5, 5, 811), b = tileNoise(S, 7, 4, 812), c = tileNoise(S, 16, 4, 813);
+  const d = new Uint8Array(S * S * 4);
+  for (let i = 0; i < S * S; i++) {
+    d[i * 4] = clamp((a[i] - 0.5) * 1.7 + 0.5, 0, 1) * 255;
+    d[i * 4 + 1] = clamp(1 - Math.abs(b[i] - 0.5) * 4.2, 0, 1) * 255;
+    d[i * 4 + 2] = clamp((c[i] - 0.5) * 1.5 + 0.5, 0, 1) * 255;
+    d[i * 4 + 3] = 255;
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('aShade', new THREE.Float32BufferAttribute(shade, 1));
-  return g;
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }
 
-function createCloudMaterial(): THREE.ShaderMaterial {
+/**
+ * Wolken auf der Kuppel: Haufenwolken mit flacher Unterseite und quellenden Köpfen über den Bergen, darüber eine
+ * lockere Schicht Schönwetterwolken in Perspektive. Beleuchtung aus einer zweiten Abtastung in Richtung der Sonne.
+ * `uCover` (Wetter) schließt die Decke.
+ */
+function createCloudMaterial(noise: THREE.Texture): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     name: 'SkyClouds',
+    side: THREE.BackSide,
     transparent: true,
     depthWrite: false,
+    // durchsichtig, also nach den festen Flächen gezeichnet: Berge und Häuser verdecken die Wolken
+    depthTest: true,
     fog: false,
     toneMapped: false,
+    defines: { CLOUD_DETAIL: 2 },
     uniforms: {
+      tNoise: { value: noise },
       uLit: { value: new THREE.Color(1, 1, 1) },
       uShade: { value: new THREE.Color(0.6, 0.65, 0.75) },
       uHorizon: { value: new THREE.Color() },
       uLightDir: { value: new THREE.Vector3(0, 1, 0) },
       uOpacity: { value: 0.95 },
+      uCover: { value: 0.3 },
+      uDrift: { value: 0 },
     },
     vertexShader: /* glsl */ `
-      attribute float aShade;
-      varying vec3 vN;
-      varying float vShade;
-      varying vec3 vWorld;
+      varying vec3 vDir;
       void main() {
-        vN = normalize(mat3(modelMatrix) * normal);
-        vShade = aShade;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorld = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vDir = position;
+        vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = p.xyww;
+        gl_Position.z = p.w * 0.99998;
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform sampler2D tNoise;
       uniform vec3 uLit;
       uniform vec3 uShade;
       uniform vec3 uHorizon;
       uniform vec3 uLightDir;
       uniform float uOpacity;
-      varying vec3 vN;
-      varying float vShade;
-      varying vec3 vWorld;
+      uniform float uCover;
+      uniform float uDrift;
+      varying vec3 vDir;
+
+      vec3 N(vec2 uv) { return textureLod(tNoise, uv, 0.0).rgb; }
+
+      // Haufenwolken: a = Azimut (0..1), y = Höhe; > 0 innen
+      float cumulus(float a, float y) {
+        float u = a + uDrift * 0.35;
+        float big = N(vec2(u * 2.0, 0.37)).r;
+        float mid = N(vec2(u * 5.0, 0.71)).r;
+        float tower = smoothstep(0.62 - uCover * 0.55, 0.98 - uCover * 0.35, big * 0.7 + mid * 0.38);
+        float top = 0.1 + tower * 0.27;
+        float base = 0.1 + 0.02 * mid;
+        vec3 n = N(vec2(u * 7.0, y * 2.3));
+        float d = (top - y) * 5.5 + (n.g - 0.62) * 0.62 + (n.r - 0.5) * 0.5;
+        #if CLOUD_DETAIL > 0
+          vec3 f = N(vec2(u * 19.0 + 0.3, y * 6.4));
+          d += (f.g - 0.6) * 0.3 + (f.b - 0.5) * 0.12;
+        #endif
+        d *= smoothstep(0.0, 0.05, tower);
+        // flache Unterseite
+        return min(d, (y - base) * 26.0 + 0.35 * n.b) - 0.12 * (1.0 - tower);
+      }
+      // Schönwetterschicht: p = Ebene über dem Betrachter
+      float sheet(vec2 p) {
+        vec3 n = N(p * 0.085 + vec2(uDrift, uDrift * 0.4));
+        vec3 m = N(p * 0.27 + vec2(uDrift * 1.3, 0.2));
+        float d = n.r * 0.62 + m.g * 0.26 + m.r * 0.16;
+        #if CLOUD_DETAIL > 0
+          d += (N(p * 0.81 + 0.4).g - 0.6) * 0.09;
+        #endif
+        return (d - mix(0.72, 0.28, uCover)) * 3.4;
+      }
+
       void main() {
-        vec3 N = normalize(vN);
-        vec3 V = normalize(cameraPosition - vWorld);
-        float l = dot(N, uLightDir) * 0.5 + 0.5;
-        float k = clamp(l * 0.55 + vShade * 0.6, 0.0, 1.0);
-        vec3 col = mix(uShade, uLit, smoothstep(0.15, 0.95, k));
-        float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5);
-        float toward = pow(max(dot(-V, uLightDir), 0.0), 6.0);
-        col += uLit * rim * (0.12 + toward * 0.9);
-        float elev = normalize(vWorld - cameraPosition).y;
-        col = mix(uHorizon, col, 0.35 + 0.65 * smoothstep(0.0, 0.3, elev));
-        float a = uOpacity * smoothstep(0.02, 0.4, max(dot(N, V), 0.0));
-        gl_FragColor = vec4(col, a);
+        vec3 d = normalize(vDir);
+        if (d.y < 0.01) discard;
+        float az = atan(d.x, d.z) / 6.2831853;
+        float laz = atan(uLightDir.x, uLightDir.z) / 6.2831853;
+        float da = laz - az;
+        da -= floor(da + 0.5);
+
+        // ferne Haufenwolken
+        float c = cumulus(az, d.y);
+        float ca = smoothstep(0.0, 0.22, c);
+        float lit = 0.5;
+        if (ca > 0.0) {
+          #if CLOUD_DETAIL > 1
+            float c2 = cumulus(az + clamp(da, -0.1, 0.1) * 0.14, d.y + 0.03 * clamp(uLightDir.y * 2.0, -0.5, 1.0));
+            lit = clamp(0.62 + (c - c2) * 0.95, 0.0, 1.0);
+          #else
+            lit = 0.72;
+          #endif
+          lit *= mix(0.55, 1.08, smoothstep(0.09, 0.26, d.y));
+        }
+        vec3 col = mix(uShade, uLit, clamp(lit, 0.0, 1.0));
+        // Dunst: unten in die Horizontfarbe
+        float hz = smoothstep(0.04, 0.3, d.y);
+        col = mix(uHorizon, col, 0.38 + 0.62 * hz);
+        float alpha = ca * smoothstep(0.05, 0.12, d.y);
+
+        // lockere Schicht darüber
+        vec2 p = d.xz / (d.y + 0.14);
+        float s = sheet(p);
+        float sa = smoothstep(0.0, 0.85, s) * smoothstep(0.12, 0.34, d.y);
+        if (sa > 0.0 && alpha < 0.99) {
+          #if CLOUD_DETAIL > 1
+            float s2 = sheet(p + normalize(uLightDir.xz + 1e-4) * 0.22);
+            float sl = clamp(0.74 + (s - s2) * 0.6 - s * 0.12, 0.0, 1.0);
+          #else
+            float sl = clamp(0.92 - s * 0.18, 0.0, 1.0);
+          #endif
+          vec3 sc = mix(uShade, uLit, sl);
+          col = mix(sc, col, alpha);
+          alpha = alpha + sa * 0.92 * (1.0 - alpha);
+        }
+        // Gegenlicht: Ränder nahe der Sonne leuchten
+        float toward = pow(max(dot(d, uLightDir), 0.0), 10.0);
+        col += uLit * toward * 0.35 * (1.0 - smoothstep(0.3, 1.0, alpha) * 0.7);
+        gl_FragColor = vec4(col, alpha * uOpacity);
         #include <colorspace_fragment>
       }
     `,

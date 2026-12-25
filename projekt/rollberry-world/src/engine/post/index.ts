@@ -105,7 +105,7 @@ export class PostPipeline {
       uContrast: { value: 1 },
       uShadowTint: { value: new THREE.Color(1, 1, 1) },
       uHighTint: { value: new THREE.Color(1, 1, 1) },
-      uVignette: { value: 0.22 },
+      uVignette: { value: 0.13 },
       uDanger: { value: 0 },
       uAspect: { value: 1 },
       uUseBloom: { value: 0 },
@@ -354,7 +354,7 @@ export class PostPipeline {
       cu.uVignette.value = 0;
     } else {
       // Farbabstimmung (LOOK N2): Teiltonung je Tageszeit/Wetter/Innenraum, siehe grade.ts
-      const g = gradeFor(gradeInput, this.interior, this.interior ? 0.2 : this.q === 'high' ? 0.22 : 0.18, this.grade);
+      const g = gradeFor(gradeInput, this.interior, this.interior ? 0.16 : this.q === 'high' ? 0.13 : 0.1, this.grade);
       cu.uShadowTint.value.setRGB(g.shadow[0], g.shadow[1], g.shadow[2]);
       cu.uHighTint.value.setRGB(g.high[0], g.high[1], g.high[2]);
       cu.uSaturation.value = g.saturation;
@@ -598,6 +598,8 @@ uniform float uKnee;
 varying vec2 vUv;
 vec3 pick(vec2 uv) {
   vec3 c = texture2D(tSrc, uv).rgb;
+  // ungültige Bildpunkte dürfen nicht in die Leuchtkette (sie breiteten sich dort zu großen Flecken aus)
+  if (any(isnan(c)) || any(isinf(c))) return vec3(0.0);
   float br = max(c.r, max(c.g, c.b));
   float soft = clamp(br - uThreshold + uKnee, 0.0, 2.0 * uKnee);
   soft = soft * soft / (4.0 * uKnee + 1e-4);
@@ -721,7 +723,8 @@ void main() {
   // Schärfentiefe im Gespräch (sonst ohne Wirkung und ohne Abgriff)
   c = dofMix(c, vUv, depth);
   // Umgebungsverdeckung vor dem Tonemapping; Leuchtendes (Fenster, Feuer, Glut) bleibt hell
-  float ao = aoAt(vUv, depth);
+  // Alphakanal des HDR-Ziels = Anteil der Verdeckung (Gras und Gelände niedrig: dünne Halme sind keine Wände)
+  float ao = mix(1.0, aoAt(vUv, depth), clamp(texture2D(tScene, vUv).a, 0.0, 1.0));
   c *= mix(ao, 1.0, smoothstep(1.4, 4.0, max(c.r, max(c.g, c.b))));
   vec3 bloom = uUseBloom > 0.5 ? texture2D(tBloom, vUv).rgb * uBloom : vec3(0.0);
   // Himmel (nichts gezeichnet → Tiefe = fern) war nie tonegemappt: unverändert übernehmen
