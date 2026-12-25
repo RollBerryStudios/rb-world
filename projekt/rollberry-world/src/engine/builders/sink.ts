@@ -6,7 +6,7 @@ import type { AreaUpdateContext, BuiltArea, Collider, DoorVisual, LightAnchor, S
 import type { MaterialLibrary } from './materials';
 import { activeBuildAtlas, type AtlasSurface } from './atlas';
 import {
-  CLS_CORE, CLS_DETAIL_CAST, CLS_NEAR_CAST, StaticBatch, StaticLod, autoDetail, detailClass, indexArrays, indexGeometry, morton2, type BatchEntries, type SinkDetail,
+  CLS_CORE, CLS_DETAIL_CAST, CLS_FAR, CLS_NEAR_CAST, StaticBatch, StaticLod, autoDetail, detailClass, indexArrays, indexGeometry, morton2, type BatchEntries, type SinkDetail,
 } from './staticlod';
 
 export type { SinkDetail } from './staticlod';
@@ -266,7 +266,7 @@ export class GeometrySink {
           eStart.push(v);
           eCount.push(n);
         }
-        if (it.cls === CLS_CORE || it.cls === CLS_NEAR_CAST || it.cls === CLS_DETAIL_CAST) cast = true;
+        if (it.cls === CLS_CORE || it.cls === CLS_NEAR_CAST || it.cls === CLS_DETAIL_CAST || it.cls === CLS_FAR) cast = true;
         v += n;
         g.dispose();
       }

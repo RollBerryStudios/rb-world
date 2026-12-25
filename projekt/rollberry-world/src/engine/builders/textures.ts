@@ -127,47 +127,46 @@ export function plasterTexture(): TexturePair {
 
 // ───────────────────────── Bruchstein ─────────────────────────
 
-const RUBBLE = ['#a39a8a', '#9a9282', '#b2a894', '#8c867c', '#a8957a', '#958f86', '#b6ac98', '#9c8e78'].map(rgb);
+const RUBBLE = ['#b3a892', '#a69c8a', '#c1b59c', '#9b958a', '#b8a383', '#a49e95', '#c6bba4', '#ad9c82', '#94908a', '#b9ab95'].map(rgb);
 
-/** Bruchsteinmauerwerk: lagerhafte, unregelmäßige Steine, Mörtelfugen, Fase, Moos in Fugen, Flechten */
+/** Bruchsteinmauerwerk: lagerhafte Steine mit gerundeten Kanten, fast bündig verfugt mit hellem Kalkmörtel */
 export function stoneWallTexture(): TexturePair {
   const S = 512;
-  const cf = cells(S, 6, 9, 0.8, 21, 1.6);
-  const warp = fbm(S, 20, 20, 2, 22);
-  const surf = stretch(fbm(S, 28, 28, 3, 23), 1.7);
+  const cf = cells(S, 6, 11, 0.62, 21, 1.9);
+  const warp = fbm(S, 14, 14, 3, 22);
+  const surf = stretch(fbm(S, 26, 26, 3, 23), 1.7);
+  const bed = stretch(fbm(S, 5, 40, 3, 27), 1.8);
   const moss = stretch(fbm(S, 4, 4, 4, 24), 2.6);
   const lich = stretch(fbm(S, 48, 48, 1, 25), 3);
   const rnd = mulberry32(26);
   const col = new Img(S), bump = new Img(S);
-  const mortar = rgb('#7a7366');
-  const MW = 2.8;
-  const tPal = randTable(cf.count, 3, 21), tVal = randTable(cf.count, 5, 21);
+  const mortar = rgb('#b9ae98');
+  const tPal = randTable(cf.count, 3, 21), tVal = randTable(cf.count, 5, 21), tJ = randTable(cf.count, 7, 21);
   for (let i = 0; i < S * S; i++) {
     const id = cf.id[i];
-    const e = cf.edge[i] + (warp[i] - 0.5) * 6;
+    const e = cf.edge[i] + (warp[i] - 0.5) * 7;
     const n = rnd();
     const s = surf[i];
-    if (e < MW) {
-      const deep = 0.72 + 0.28 * clamp01(e / MW);
-      const f = deep * (0.85 + 0.3 * s);
-      col.set(i, mortar[0] * f, mortar[1] * f, mortar[2] * f);
-      bump.gray(i, 0.12 + 0.12 * s);
-    } else {
-      const p = RUBBLE[Math.floor(tPal[id] * RUBBLE.length)];
-      const v = 0.86 + 0.22 * tVal[id];
-      const t = smooth(MW, MW + 10, e);
-      const f = v * (0.74 + 0.26 * t) * (0.86 + 0.26 * s) * (0.97 + n * 0.06);
-      col.set(i, p[0] * f, p[1] * f, p[2] * f);
-      bump.gray(i, 0.32 + 0.45 * Math.sqrt(t) + (s - 0.5) * 0.3 + (n - 0.5) * 0.06);
-      // Flechten (fahle Tupfen) auf der Steinfläche
-      const l = smooth(0.78, 0.86, lich[i]) * smooth(0.45, 0.7, moss[i]);
-      col.mix(i, LICHEN[0], LICHEN[1], LICHEN[2], l * 0.55);
-    }
-    // Moos: in Fugen und an Steinkanten, fleckig
-    const m = smooth(0.7, 0.88, moss[i]) * (1 - smooth(MW, MW + 9, e)) + smooth(0.88, 0.98, moss[i]) * 0.25;
+    const MW = 2.2 + 1.8 * tJ[id];
+    // Stein
+    const p = RUBBLE[Math.floor(tPal[id] * RUBBLE.length)];
+    const v = 0.84 + 0.26 * tVal[id];
+    const t = smooth(MW, MW + 11, e);
+    const f = v * (0.86 + 0.14 * t) * (0.86 + 0.18 * s + 0.1 * bed[i]) * (0.97 + n * 0.06);
+    // Mörtel: hell, sandig; an der Steinkante ein weicher, schmaler Schatten
+    const mf = (0.86 + 0.18 * s) * (0.95 + n * 0.1);
+    const k = smooth(MW - 1, MW + 1.4, e);
+    const lip = 1 - 0.3 * Math.exp(-((e - MW) * (e - MW)) / 2.2);
+    col.set(i, (mortar[0] * mf * (1 - k) + p[0] * f * k) * lip, (mortar[1] * mf * (1 - k) + p[1] * f * k) * lip, (mortar[2] * mf * (1 - k) + p[2] * f * k) * lip);
+    bump.gray(i, (1 - k) * (0.3 + 0.1 * s) + k * (0.36 + 0.36 * Math.sqrt(t) + (s - 0.5) * 0.24 + (bed[i] - 0.5) * 0.16 + (n - 0.5) * 0.05));
+    // Flechten (fahle Tupfen) auf der Steinfläche
+    const l = k * smooth(0.8, 0.88, lich[i]) * smooth(0.45, 0.7, moss[i]);
+    if (l > 0) col.mix(i, LICHEN[0], LICHEN[1], LICHEN[2], l * 0.4);
+    // Moos: nur stellenweise in den Fugen
+    const m = smooth(0.8, 0.95, moss[i]) * (1 - smooth(MW, MW + 7, e));
     if (m > 0) {
       const mc = s > 0.5 ? MOSS : MOSS2;
-      col.mix(i, mc[0] * (0.8 + 0.4 * n), mc[1] * (0.8 + 0.4 * n), mc[2], clamp01(m) * 0.7);
+      col.mix(i, mc[0] * (0.8 + 0.4 * n), mc[1] * (0.8 + 0.4 * n), mc[2], clamp01(m) * 0.5);
     }
   }
   return finish(col.toCanvas(), bump.toCanvas());
@@ -377,87 +376,53 @@ export function slateTexture(): TexturePair {
 
 // ───────────────────────── Stroh ─────────────────────────
 
-const STRAW = ['#cfb27a', '#d9c592', '#bfa065', '#a99c84', '#b49464', '#c8ae76', '#9a8a6c'];
+const STRAW = ['#cfb68a', '#d8c69c', '#c2aa78', '#b3a588', '#bb9f74', '#cab484', '#a7977a'];
 
-/** Strohdach in Lagen: Halme hangabwärts, Halmenden und Schatten an jeder Lage, Verwitterung, Moosflecken */
+/** Reetdach: dichte, durchgehende Halme hangabwärts mit dunklen Zwischenräumen; keine Lagenkanten (die formt das Modell) */
 export function thatchTexture(): TexturePair {
   const S = 512;
-  const courses = 4;
-  const ch = S / courses;
   const rnd = mulberry32(61);
   const c = makeCanvas(S, S);
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#7a6440';
+  ctx.fillStyle = '#6f5c3e';
   ctx.fillRect(0, 0, S, S);
-  const weather = stretch(fbm(S, 3, 3, 3, 62), 2.4);
-  // von unten nach oben: obere Lagen überdecken die unteren
-  for (let k = courses - 1; k >= 0; k--) {
-    const y0 = k * ch;
-    // Schatten der darüberliegenden Lage auf den oberen Rand dieser Lage
-    const g = ctx.createLinearGradient(0, y0, 0, y0 + 34);
-    g.addColorStop(0, 'rgba(30,20,10,0.55)');
-    g.addColorStop(1, 'rgba(30,20,10,0)');
-    ctx.fillStyle = g;
-    for (const oy of [0, S]) ctx.fillRect(0, y0 - oy, S, 34);
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 2600; i++) {
-      const x = rnd() * S;
-      const ys = y0 - 16 + rnd() * (ch * 0.85);
-      const len = 22 + rnd() * 46;
-      const yi = Math.min(S - 1, Math.max(0, Math.floor(ys))) * S + Math.floor(x);
-      const wv = weather[yi];
-      const pi = Math.floor(rnd() * STRAW.length);
-      const base = wv > 0.62 && rnd() < 0.7 ? STRAW[3 + (pi % 2) * 3] : STRAW[pi];
-      const v = 0.75 + rnd() * 0.45;
-      const [r0, g0, b0] = rgb(base);
-      ctx.strokeStyle = `rgb(${Math.min(255, r0 * v * 255)},${Math.min(255, g0 * v * 255)},${Math.min(255, b0 * v * 255)})`;
-      ctx.lineWidth = 0.8 + rnd() * 1.1;
-      const dx = (rnd() - 0.5) * 4;
-      const yEnd = Math.min(y0 + ch + 10, ys + len);
-      for (const ox of [-S, 0, S]) for (const oy of [0, -S, S]) {
-        if (yEnd + oy < 0 || ys + oy > S) continue;
+  ctx.lineCap = 'round';
+  const pal = STRAW.map(rgb);
+  // Halme in drei Durchgängen: unten dunkel und breit, oben hell und fein
+  const pass = [[5200, 0.55, 1.6, 60], [6400, 0.76, 1.25, 48], [5600, 0.95, 0.95, 34]] as const;
+  for (const [n, bright, width, length] of pass) {
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * S, y = rnd() * S;
+      const len = length * (0.6 + rnd() * 0.8);
+      const [r0, g0, b0] = pal[Math.floor(rnd() * pal.length)];
+      const v = (bright + (rnd() - 0.5) * 0.28) * 255;
+      ctx.strokeStyle = `rgb(${Math.min(255, r0 * v) | 0},${Math.min(255, g0 * v) | 0},${Math.min(255, b0 * v) | 0})`;
+      ctx.lineWidth = width * (0.7 + rnd() * 0.6);
+      const dx = (rnd() - 0.5) * 7;
+      const xs = x < 8 ? [0, S] : x > S - 8 ? [0, -S] : [0];
+      const ys = y + len > S ? [0, -S] : [0];
+      for (const ox of xs) for (const oy of ys) {
         ctx.beginPath();
-        ctx.moveTo(x + ox, ys + oy);
-        ctx.lineTo(x + dx + ox, yEnd + oy);
-        ctx.stroke();
-      }
-    }
-    // Halmenden am unteren Rand der Lage (dichte, kurze, dunklere Striche)
-    for (let i = 0; i < 1400; i++) {
-      const x = rnd() * S;
-      const y = y0 + ch - 4 + rnd() * 14;
-      const v = 0.55 + rnd() * 0.35;
-      ctx.strokeStyle = `rgba(${Math.round(150 * v)},${Math.round(125 * v)},${Math.round(80 * v)},0.9)`;
-      ctx.lineWidth = 1 + rnd();
-      for (const ox of [-S, 0, S]) for (const oy of [0, S]) {
-        ctx.beginPath();
-        ctx.moveTo(x + ox, y - oy);
-        ctx.lineTo(x + ox + (rnd() - 0.5) * 2, y - oy + 3 + rnd() * 4);
+        ctx.moveTo(x + ox, y + oy);
+        ctx.lineTo(x + dx + ox, y + len + oy);
         ctx.stroke();
       }
     }
   }
-  // Verwitterung und Moos per Pixel; Relief aus der Helligkeit
+  // Verwitterung per Pixel; Relief aus der Helligkeit
   const im = ctx.getImageData(0, 0, S, S);
   const p = im.data;
-  const moss = stretch(fbm(S, 4, 4, 4, 63), 2.6);
+  const strand = stretch(fbm(S, 40, 5, 3, 62), 2);
   const b = makeCanvas(S, S);
   const bctx = b.getContext('2d')!;
   const bi = bctx.createImageData(S, S);
   const q = bi.data;
   for (let i = 0; i < S * S; i++) {
     const o = i * 4;
-    const w = weather[i];
-    const dark = 1 - 0.18 * smooth(0.55, 0.9, w);
-    let r = p[o] * dark, g = p[o + 1] * dark, bl = p[o + 2] * dark;
-    const m = smooth(0.78, 0.95, moss[i]) * 0.38;
-    r += (100 - r) * m; g += (108 - g) * m; bl += (62 - bl) * m;
-    p[o] = r; p[o + 1] = g; p[o + 2] = bl;
-    const lum = (r * 0.3 + g * 0.55 + bl * 0.15) / 255;
-    const yy = Math.floor(i / S) % ch;
-    const course = 0.15 * smooth(0, 30, yy);
-    const h = Math.round(clamp01(0.15 + lum * 0.9 + course) * 255);
-    q[o] = q[o + 1] = q[o + 2] = h;
+    const f = 0.84 + 0.24 * strand[i];
+    p[o] *= f; p[o + 1] *= f; p[o + 2] *= f;
+    const lum = (p[o] * 0.3 + p[o + 1] * 0.55 + p[o + 2] * 0.15) / 255;
+    q[o] = q[o + 1] = q[o + 2] = Math.round(clamp01(0.12 + lum * 0.75 + (strand[i] - 0.5) * 0.3) * 255);
     q[o + 3] = 255;
   }
   ctx.putImageData(im, 0, 0);

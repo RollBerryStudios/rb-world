@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EICHENFURT } from '../src/data/world/eichenfurt/index';
 import { createHeightfield } from '../src/world/heightfield';
 import { createMaterialLibrary } from '../src/engine/builders/materials';
+import { createBuildAtlasShell, setActiveBuildAtlas } from '../src/engine/builders/atlas';
+import { extractAtlasData } from '../src/engine/builders/atlasData';
 import { createBuildContext, finalizeBuildContext } from '../src/engine/builders/sink';
 import { buildBuildings } from '../src/engine/builders/buildings';
 import { buildDecks } from '../src/engine/builders/bridge';
@@ -92,6 +94,17 @@ scene.add(hemi);
 
 // ── Bauen
 const mats = createMaterialLibrary();
+// wie im Spiel (World): gemeinsames Atlas-Material, Pixel folgen aus dem Textur-Worker; `atlas=0` schaltet ab
+let texReady = mats.ready;
+if (params.get('atlas') !== '0') {
+  const shell = createBuildAtlasShell(mats.texturePairs);
+  setActiveBuildAtlas(shell);
+  texReady = mats.ready.then(() => {
+    type Src = CanvasImageSource & { width: number; height: number };
+    const data = mats.atlasData ?? extractAtlasData(mats.texturePairs.map((p) => ({ map: p.map.image as Src, bump: p.bump.image as Src })));
+    if (data) shell.fill(data);
+  });
+}
 const t0 = performance.now();
 const ctx = createBuildContext(mats, hf);
 ctx.groundAt = (x, z) => hf.heightAt(x, z);
@@ -267,7 +280,12 @@ setInterval(() => {
   controls,
   renderer,
 };
+if (params.get('hud') === '0') info.style.display = 'none';
 frame();
+// erst fertig, wenn die Texturen da und zwei Bilder gezeichnet sind (für Bildschirmfotos)
+void texReady.then(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+  (window as unknown as { __ready: boolean }).__ready = true;
+}))));
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();

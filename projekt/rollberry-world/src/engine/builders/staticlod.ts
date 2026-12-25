@@ -19,13 +19,17 @@ import type { StaticDetailControl } from '../types';
  *             bleibt die vereinfachte Fernform aus großen Teilen (Wände, Dächer, Glas) übrig
  *  - 'detail' Fensterrahmen, Läden, Fachwerk, Kleinkram-Requisiten … – bis `detailDistance`; Schatten nur nah
  *  - 'fine'   Winziges (Blumen, Beschläge, Obst …) – bis `fineDistance`; nie Schatten
+ * Dazu zwei Austausch-Klassen (Gebäude): Teile, die es in der Nähe in einer ausmodellierten Fassung ('detail') gibt.
+ *  - 'far'    einfache Fassung (Wandquader, Dachplatte): im Bild nur jenseits von `detailDistance`, wirft aber in JEDER
+ *             Entfernung den Schatten – die Nahfassung wirft dafür keinen (das Schattenbild bleibt billig)
+ *  - 'mid'    einfache Fassung nur zwischen `detailDistance` und `buildingLodDistance` (Fachwerk); nie Schatten
  *
  * Reihenfolge der Klassen in einer Zelle: [Kern o. S. | Kern | Nah | Detail | Nah o. S. | Detail o. S. | Fein]
  * (werfende Klassen hintereinander). Hauptbild nah (Stufe ≥ 2) und Schattenbild sind so je Zelle EIN Abschnitt;
  * nur Zellen der Stufe 1 (90–140 m) brauchen zwei.
  */
 
-export type SinkDetail = 'core' | 'near' | 'detail' | 'fine';
+export type SinkDetail = 'core' | 'near' | 'detail' | 'fine' | 'far' | 'mid';
 
 export const CLS_CORE_NOCAST = 0;
 export const CLS_CORE = 1;
@@ -34,14 +38,18 @@ export const CLS_DETAIL_CAST = 3;
 export const CLS_NEAR = 4;
 export const CLS_DETAIL = 5;
 export const CLS_FINE = 6;
-export const CLASS_COUNT = 7;
+export const CLS_FAR = 7;
+export const CLS_MID = 8;
+export const CLASS_COUNT = 9;
 
 /** Rangfolge der Stufen (gröber → feiner) */
-export const DETAIL_RANK: Record<SinkDetail, number> = { core: 0, near: 1, detail: 2, fine: 3 };
+export const DETAIL_RANK: Record<SinkDetail, number> = { core: 0, far: 0, near: 1, mid: 1, detail: 2, fine: 3 };
 
 /** Klasse eines Teils aus Detailstufe und Schattenwurf (Feinteile werfen nie Schatten) */
 export function detailClass(d: SinkDetail, cast: boolean): number {
   if (d === 'fine') return CLS_FINE;
+  if (d === 'far') return CLS_FAR;
+  if (d === 'mid') return CLS_MID;
   if (d === 'detail') return cast ? CLS_DETAIL_CAST : CLS_DETAIL;
   if (d === 'near') return cast ? CLS_NEAR_CAST : CLS_NEAR;
   return cast ? CLS_CORE : CLS_CORE_NOCAST;
@@ -115,7 +123,7 @@ export function cellShadow(d: number, prev: number, r: LodRanges, h: number): nu
 /** Ist ein Abschnitt der Klasse `cls` bei Stufe `level` bzw. Schatten-Bits `sh` zu zeichnen? */
 export function classVisible(cls: number, level: number, sh: number, shadowPass: boolean): boolean {
   if (shadowPass) {
-    if (cls === CLS_CORE) return (sh & 1) !== 0;
+    if (cls === CLS_CORE || cls === CLS_FAR) return (sh & 1) !== 0;
     if (cls === CLS_NEAR_CAST) return (sh & 1) !== 0 && level >= 1;
     if (cls === CLS_DETAIL_CAST) return (sh & 2) !== 0 && level >= 2;
     return false;
@@ -130,6 +138,10 @@ export function classVisible(cls: number, level: number, sh: number, shadowPass:
     case CLS_DETAIL_CAST:
     case CLS_DETAIL:
       return level >= 2;
+    case CLS_FAR:
+      return level <= 1;
+    case CLS_MID:
+      return level === 1;
     default:
       return level >= 3;
   }

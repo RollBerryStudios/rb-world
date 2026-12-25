@@ -4,10 +4,13 @@ import { hashString, mulberry32 } from '../../../core/math';
 import type { BuildContext } from '../sink';
 import { Acc, P, SKIP_NY, SKIP_NZ, SKIP_PY, pick, shade, type Grime, type PO, type V3 } from './mesh';
 import { localMats, type LocalMats } from './mats';
+import { ashlarBlock, hewn, houseTone, wallPanel, type Opening } from './near';
+import { hash01 } from '../texgen';
 import { buildRoof, type RoofInfo, type RoofKind } from './roofs';
+import type { RoofNear } from './roofs_near';
 import {
-  SHUTTER_COLORS, TIMBER_COLORS, doorLeaf, doorway, gutter, layoutBays, prism, quoins, steps, timberFrame, windowAt, wedge, chimney, hangingSign,
-  type Bay, type FC,
+  RECESS_PLANKS, RECESS_STONE, RECESS_TIMBER, SHUTTER_COLORS, TIMBER_COLORS, doorLeaf, doorway, gutter, layoutBays, prism, quoins, steps, timberFrame, windowAt, wedge, chimney, hangingSign,
+  type Bay, type FC, type WinOpts,
 } from './parts';
 
 export type Side = 'front' | 'right' | 'back' | 'left';
@@ -99,6 +102,20 @@ export function sideFrame(side: Side, Wf: number, Df: number): { m: THREE.Matrix
   }
 }
 
+/** Grundton der Dachdeckung (Vertex-Farbe der Nahfassung) */
+const ROOF_TINT: Record<BuildingDef['roofColor'], string> = { red: '#a9705a', brown: '#86685a', moss: '#7c7358', slate: '#98a0aa', thatch: '#b3a386' };
+
+/** Nahfassung des Dachs in der Farbe des Gebäudes; `sag` = Durchhang des Firsts */
+export function roofNearOf(s: BState, color: BuildingDef['roofColor'], sag = 0, seed = 0): RoofNear {
+  const { lm } = s;
+  const kind = color === 'thatch' ? 'thatch' : color === 'slate' ? 'slate' : 'tile';
+  return {
+    kind, color: ROOF_TINT[color], mat: kind === 'thatch' ? lm.straw : kind === 'slate' ? lm.slate : lm.tiles,
+    s: kind === 'thatch' ? 2.4 : 1.6, sag, seed: (hashString(s.def.id) % 997) + seed,
+    wood: { mat: lm.wood, planks: lm.planks, color: shade(s.fc.timber, 1.12) },
+  };
+}
+
 export type WallKind = 'timber' | 'stone' | 'planks';
 export interface FloorSpec { h: number; wall: WallKind; color: string; jz?: number; jx?: number; fancy?: boolean }
 export interface HouseSpec {
@@ -148,7 +165,7 @@ export function wallS(k: WallKind): number {
   return k === 'stone' ? 2.4 : k === 'planks' ? 1.7 : 2.2;
 }
 
-/** Erdgeschosskörper mit Türnische (für bewegliche Türblätter) */
+/** Erdgeschosskörper mit Türnische (für bewegliche Türblätter); `o.detail: 'far'` = nur Fernform und Schatten */
 export function notchedBody(s: BState, mat: THREE.Material, o: PO, W: number, D: number, yb: number, yt: number, x0: number, x1: number, dh: number, depth: number): void {
   const { acc, lm } = s;
   const zf = D / 2, zn = D / 2 - depth;
@@ -207,6 +224,15 @@ export function buildHouse(s: BState, h: HouseSpec): HouseResult {
   let y = s.F;
   let Wt = W, Dt = D;
   const floorsY: number[] = [];
+  // eingebackene Verschattung unter Traufe und Auskragung (Lage der Geschosse steht vorab fest)
+  const fy: number[] = [];
+  h.floors.reduce((yy, fl) => (fy.push(yy), yy + fl.h), s.F);
+  const up = h.floors[h.floors.length - 1];
+  const jZ = h.floors.length > 1 ? up.jz ?? 0 : 0, jX = h.floors.length > 1 ? up.jx ?? 0 : 0;
+  const tone = houseTone({
+    W: h.ridgeZ ? D : W, D: h.ridgeZ ? W : D, G: s.G, F: s.F, y0: s.F + h.floors.reduce((a, fl) => a + fl.h, 0),
+    tp: Math.tan(h.roof.pitch), hip: h.roof.kind === 'hip', floorsY: fy, jz: h.ridgeZ ? jX : jZ, jx: h.ridgeZ ? jZ : jX,
+  });
   for (let i = 0; i < h.floors.length; i++) {
     const fl = h.floors[i];
     const jz = i > 0 ? fl.jz ?? 0 : 0, jx = i > 0 ? fl.jx ?? 0 : 0;
@@ -214,39 +240,34 @@ export function buildHouse(s: BState, h: HouseSpec): HouseResult {
     const yb = y, yt = y + fl.h;
     floorsY.push(yb);
     const mat = wallMat(lm, fl.wall);
-    const wo: PO = { color: fl.color, s: wallS(fl.wall) };
+    // einfacher Wandkörper: Fernbild und Schatten; nah ersetzen ihn Wandflächen mit Öffnungen (decorateFacade)
+    const wo: PO = { color: fl.color, s: wallS(fl.wall), detail: 'far' };
     if (i === 0 && h.door.animated) {
       notchedBody(s, mat, wo, Wf, Df, yb, yt, doorX - h.door.w / 2, doorX + h.door.w / 2, h.door.h, Math.min(h.door.w + 0.2, D - 1));
     } else if (i === 0) {
       acc.grimeBoxY(mat, 0, yb, yt, 0, Wf, Df, { ...wo, skip: SKIP_NY | SKIP_PY }, GRIME_BAND, GRIME_F);
     } else {
       acc.boxY(mat, 0, yb, yt, 0, Wf, Df, { ...wo, skip: SKIP_PY });
+      // Untersicht der Auskragung (Dielenboden)
+      if (jz > 0 || jx > 0) acc.boxY(lm.planks, 0, yb - 0.005, yb + 0.02, 0, Wf, Df, { color: shade(fc.timber, 0.75), s: 1.4, skip: SKIP_PY, detail: 'detail', cast: false });
     }
     // Balkenköpfe unter der Auskragung (Feinteile)
-    const bh: PO = { color: fc.timber, s: 1, detail: 'fine' };
-    if (jz > 0) {
-      for (const sz of [1, -1]) {
-        for (let x = -W / 2 + 0.25; x <= W / 2 - 0.2; x += 0.6) {
-          acc.boxAt(lm.wood, x, yb - 0.08, sz * (D / 2 + jz / 2 - 0.02), 0.13, 0.16, jz + 0.08, bh);
-        }
-      }
-    }
-    if (jx > 0) {
-      for (const sx of [1, -1]) {
-        for (let z = -D / 2 + 0.3; z <= D / 2 - 0.2; z += 0.6) {
-          acc.boxAt(lm.wood, sx * (W / 2 + jx / 2 - 0.02), yb - 0.08, z, jx + 0.08, 0.16, 0.13, bh);
-        }
-      }
-    }
+    if (jz > 0) for (const side of ['front', 'back'] as const) acc.in(sideFrame(side, Wf, D).m, () => jettyBeams(s, W, yb, jz));
+    if (jx > 0) for (const side of ['right', 'left'] as const) acc.in(sideFrame(side, W, Df).m, () => jettyBeams(s, D, yb, jx));
+    acc.tone = tone;
     for (const side of SIDES) {
-      if (side === 'front' && h.customFront && i === 0) continue;
       const { m, L } = sideFrame(side, Wf, Df);
+      if (side === 'front' && h.customFront && i === 0) {
+        acc.in(m, () => facadeWall(s, fl, i, L, yb, yt, [], 0));
+        continue;
+      }
       const bs = bays[side].map((b) => ({ ...b }));
       if (i > 0) for (const b of bs) if (b.kind === 'door') { b.kind = 'window'; b.wasDoor = true; }
       bs[0].x0 = -L / 2;
       bs[bs.length - 1].x1 = L / 2;
       acc.in(m, () => decorateFacade(s, h, i, side, L, yb, yt, bs));
     }
+    acc.tone = null;
     y = yt;
     Wt = Wf;
     Dt = Df;
@@ -270,14 +291,14 @@ export function buildHouse(s: BState, h: HouseSpec): HouseResult {
     const rk = h.roof.kind;
     acc.push(P(0, 0, 0, h.ridgeZ ? Math.PI / 2 : 0));
     const info = buildRoof(acc, h.roof.mat, { kind: rk, W: rW, D: rD, y0, pitch: h.roof.pitch, ovE: h.roof.ovE, ovG: h.roof.ovG, t: h.roof.t, hipFrac: h.roof.hipFrac, s: h.roof.s },
-      { ridge: h.roof.ridge, barge: h.roof.barge ? { mat: lm.wood, color: fc.timber } : undefined });
+      { ridge: h.roof.ridge, barge: h.roof.barge ? { mat: lm.wood, color: fc.timber } : undefined, near: roofNearOf(s, def.roofColor, def.style === 'stone' ? 0.03 : 0.05 + s.rnd() * 0.05) });
     if (h.roof.rafterTails) {
       const tp = Math.tan(h.roof.pitch);
       for (const sz of [1, -1]) {
         for (let x = -rW / 2 + 0.25; x <= rW / 2 - 0.2; x += 0.75) {
           const za = rD / 2 - 0.15, zb = rD / 2 + h.roof.ovE - 0.1;
           const ya = y0 + (rD / 2 - za) * tp - 0.1, yb = y0 + (rD / 2 - zb) * tp - 0.1;
-          acc.beam(lm.wood, [x, ya, sz * za], [x, yb, sz * zb], 0.1, 0.14, { color: fc.timber, detail: 'fine' });
+          acc.beam(lm.wood, [x, ya + 0.02, sz * za], [x, yb + 0.02, sz * zb], 0.11, 0.15, { color: shade(fc.timber, 0.6), detail: 'detail', cast: false, skip: SKIP_PY });
         }
       }
     }
@@ -320,8 +341,10 @@ export function buildHouse(s: BState, h: HouseSpec): HouseResult {
           return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4;
         });
         acc.in(m, () => {
-          prism(acc, wallMat(lm, h.gable), poly, -0.35, 0, { color: h.gableColor, s: wallS(h.gable) });
-          decorateGable(s, h, L, y0, under, gSides.indexOf(side) === 0 || side === 'front');
+          prism(acc, wallMat(lm, h.gable), poly, -0.35, 0, { color: h.gableColor, s: wallS(h.gable), detail: 'far' });
+          acc.tone = tone;
+          decorateGable(s, h, L, y0, under, gSides.indexOf(side) === 0 || side === 'front', top.map((q) => q[0]));
+          acc.tone = null;
         });
       }
     }
@@ -341,6 +364,32 @@ export function buildHouse(s: BState, h: HouseSpec): HouseResult {
   return { y0, roof, roofTop, topY, Wt, Dt, floorsY, bays };
 }
 
+/** Balkenköpfe und Füllbretter unter einer Auskragung (Fassadenrahmen der unteren Wand, z = 0 … jut) */
+function jettyBeams(s: BState, L: number, yb: number, jut: number): void {
+  const { acc, lm, fc } = s;
+  acc.lvl('detail', () => {
+    for (let x = -L / 2 + 0.25; x <= L / 2 - 0.2; x += 0.62) {
+      const c = shade(fc.timber, 0.86 + s.rnd() * 0.22);
+      acc.boxAt(lm.wood, x, yb - 0.1, jut / 2 + 0.01, 0.15, 0.2, jut + 0.08, { color: c, s: 1, skip: SKIP_NZ | SKIP_PY });
+      // abgerundeter Kopf
+      hewn(acc, lm.wood, x, yb - 0.2, x, yb - 0.01, 0.15, { color: shade(c, 1.05), z: jut + 0.075, z0: jut + 0.04, c: 0.035, rough: 0.4 });
+      // Knagge am Ständer darunter
+      acc.beam(lm.wood, [x, yb - 0.52, 0.03], [x, yb - 0.2, jut * 0.8], 0.09, 0.1, { color: shade(c, 0.9), detail: 'fine' }, [1, 0, 0]);
+    }
+  }, false);
+}
+
+/** Tiefe der Laibung je Wandart */
+const recessOf = (k: WallKind): number => (k === 'stone' ? RECESS_STONE : k === 'planks' ? RECESS_PLANKS : RECESS_TIMBER);
+
+/** Nahfassung einer Außenwand mit Öffnungen (Fassadenrahmen) */
+function facadeWall(s: BState, fl: FloorSpec, i: number, L: number, yb: number, yt: number, openings: Opening[], side: number): void {
+  wallPanel(s.acc, wallMat(s.lm, fl.wall), {
+    x0: -L / 2, x1: L / 2, y0: yb, y1: yt, openings, color: fl.color, s: wallS(fl.wall), seed: (hashString(s.def.id) % 900) + i * 17 + side * 5,
+    wave: fl.wall === 'timber' ? 0.07 : fl.wall === 'stone' ? 0.03 : 0.015, streaks: fl.wall !== 'planks',
+  });
+}
+
 function decorateFacade(s: BState, h: HouseSpec, i: number, side: Side, L: number, yb: number, yt: number, bays: Bay[]): void {
   const f = s.fc;
   const fl = h.floors[i];
@@ -352,41 +401,43 @@ function decorateFacade(s: BState, h: HouseSpec, i: number, side: Side, L: numbe
   const doorBay = side === 'front' && groundFl ? bays.find((b) => b.kind === 'door') : undefined;
   const flowers = h.flowers && side !== 'back';
   const noWin = (h.noWindowSides?.includes(side) ?? false) || (h.windowFloors !== undefined && !h.windowFloors.includes(i));
-  if (fl.wall === 'timber') {
-    timberFrame(f, bays, { yb, yt, sillY, headY, door: doorBay ? { x0: doorBay.x0, x1: doorBay.x1 } : undefined, fancy: fl.fancy });
-  } else if (stone) {
-    quoins(f, L, yb, yt, h.stoneColor);
-    // Gurtgesims oben
-    f.acc.boxAt(s.lm.ashlar, 0, yt - 0.08, 0.03, L + 0.04, 0.16, 0.1, { color: h.stoneColor, s: 1.4, detail: 'detail', cast: false });
-  } else {
-    // Bretterwand: Eckständer, Riegel
-    f.acc.lvl('detail', () => {
-      for (const sx of [-1, 1]) f.acc.boxAt(s.lm.wood, sx * (L / 2 - 0.1), (yb + yt) / 2, 0.02, 0.2, yt - yb, 0.1, { color: f.timber });
-      f.acc.boxAt(s.lm.wood, 0, yt - 0.1, 0.02, L, 0.2, 0.1, { color: f.timber });
-      f.acc.boxAt(s.lm.wood, 0, yb + 0.1, 0.02, L, 0.2, 0.1, { color: f.timber });
-    }, false);
-  }
+  const recess = recessOf(fl.wall);
+  // Fenster zuerst festlegen: die Wand bekommt an ihrer Stelle Öffnungen
+  const wins: { cx: number; y: number; w: number; h: number; o: WinOpts }[] = [];
   if (!noWin) {
     for (const b of bays) {
       const bw = b.x1 - b.x0;
       const cx = (b.x0 + b.x1) / 2;
       if (b.wasDoor && h.balcony) {
         // Balkontür
-        const w = Math.min(1.0, bw - 0.36);
-        windowAt(f, cx, yb + 0.08, w, Math.min(2.0, fl.h - 0.55), { shutters: false });
+        wins.push({ cx, y: yb + 0.08, w: Math.min(1.0, bw - 0.36), h: Math.min(2.0, fl.h - 0.55), o: { shutters: false, recess, curtains: true } });
         continue;
       }
       if (b.kind !== 'window') continue;
       const w = Math.min(stone ? 0.9 : fl.wall === 'planks' ? 0.7 : 1.0, bw - 0.36);
       if (w < 0.4) continue;
       const hh = fl.wall === 'planks' ? Math.min(winH, 0.8) : winH;
-      windowAt(f, cx, sillY + (fl.wall === 'planks' ? 0.15 : 0), w, hh, { shutters: h.shutters, flowers, stone, stoneColor: h.stoneColor, sill: stone ? 'stone' : 'wood' });
+      wins.push({
+        cx, y: sillY + (fl.wall === 'planks' ? 0.15 : 0), w, h: hh,
+        o: { shutters: h.shutters, flowers, stone, stoneColor: h.stoneColor, sill: stone ? 'stone' : 'wood', recess, curtains: hash01(Math.round(cx * 10), i * 7 + side.length, 77) < 0.6 },
+      });
     }
   }
+  const openings: Opening[] = wins.map((q) => ({ x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: q.y, y1: q.y + q.h, depth: recess }));
+  const dx = s.def.door.offset;
+  if (doorBay) openings.push({ x0: dx - h.door.w / 2, x1: dx + h.door.w / 2, y0: yb, y1: yb + h.door.h, depth: 0.2, bare: h.door.animated });
+  facadeWall(s, fl, i, L, yb, yt, openings, SIDES.indexOf(side));
+  if (fl.wall === 'timber') {
+    timberFrame(f, bays, { yb, yt, sillY, headY, door: doorBay ? { x0: doorBay.x0, x1: doorBay.x1 } : undefined, fancy: fl.fancy });
+  } else if (stone) {
+    quoins(f, L, yb, yt, h.stoneColor, side === 'left' || side === 'right');
+    // Gurtgesims oben
+    f.acc.boxAt(s.lm.ashlar, 0, yt - 0.08, 0.03, L + 0.08, 0.16, 0.1, { color: h.stoneColor, s: 1.4, detail: 'detail', cast: false });
+  } else plankTrim(s, L, yb, yt);
+  for (const q of wins) windowAt(f, q.cx, q.y, q.w, q.h, q.o);
   if (doorBay) {
-    const dx = s.def.door.offset;
     doorway(f, dx, yb, h.door.w, h.door.h, {
-      stone: h.door.stone ?? stone, stoneColor: h.stoneColor, arched: h.door.arched, staticLeaf: !h.door.animated, recess: 0.03, frameColor: h.door.frameColor,
+      stone: h.door.stone ?? stone, stoneColor: h.stoneColor, arched: h.door.arched, staticLeaf: !h.door.animated, recess: 0.07, frameColor: h.door.frameColor,
     });
     if (h.door.animated) {
       // Front-Fassade: Rahmen = Gebäudekoordinaten verschoben um D/2
@@ -395,61 +446,98 @@ function decorateFacade(s: BState, h: HouseSpec, i: number, side: Side, L: numbe
   }
 }
 
-function decorateGable(s: BState, h: HouseSpec, L: number, y0: number, under: (x: number) => number, primary: boolean): void {
+/** Bretterwand: Eckständer, Schwelle, Rähm und unregelmäßige Deckleisten */
+function plankTrim(s: BState, L: number, yb: number, yt: number): void {
+  const { acc, lm, fc } = s;
+  const t = (k: number) => shade(fc.timber, 0.9 + hash01(k, Math.round(L * 7), 21) * 0.24);
+  acc.lvl('detail', () => {
+    for (const sx of [-1, 1]) hewn(acc, lm.wood, sx * (L / 2 - 0.07), yb, sx * (L / 2 - 0.07), yt, 0.24, { color: t(sx + 1), z: 0.07, c: 0.028 });
+    hewn(acc, lm.wood, -L / 2 - 0.05, yt - 0.1, L / 2 + 0.05, yt - 0.1, 0.2, { color: t(5), z: 0.08, c: 0.024 });
+    hewn(acc, lm.wood, -L / 2 - 0.05, yb + 0.1, L / 2 + 0.05, yb + 0.1, 0.22, { color: t(6), z: 0.085, c: 0.026 });
+  }, false);
+}
+
+function decorateGable(s: BState, h: HouseSpec, L: number, y0: number, under: (x: number) => number, primary: boolean, breaks: number[]): void {
   const { acc, lm, fc } = s;
   const apex = under(0);
   const rise = apex - y0;
+  const wins: { cx: number; y: number; w: number; h: number }[] = [];
+  const openings: Opening[] = [];
+  const yc = y0 + rise * (h.gable === 'stone' ? 0.42 : h.gable === 'planks' ? 0.4 : 0.48);
+  const xp = L / 4;
+  if (h.gable === 'timber' && h.gableTimber !== false && h.gableWindows !== false && rise > 2.2) {
+    const wh = Math.min(0.85, yc - y0 - 0.55);
+    if (wh > 0.4) for (const sx of [-1, 1]) wins.push({ cx: sx * xp * 0.5, y: y0 + 0.38, w: Math.min(0.5, xp * 0.62), h: wh });
+  }
+  const recess = recessOf(h.gable);
+  for (const q of wins) openings.push({ x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: q.y, y1: q.y + q.h, depth: recess });
+  wallPanel(acc, wallMat(lm, h.gable), {
+    x0: -L / 2, x1: L / 2, y0, y1: apex, top: under, breaks, openings, color: h.gableColor, s: wallS(h.gable), seed: (hashString(s.def.id) % 900) + 300 + (primary ? 1 : 0),
+    wave: h.gable === 'timber' ? 0.07 : 0.03, streaks: h.gable !== 'planks',
+  });
   if (h.gable === 'timber' && h.gableTimber !== false) {
-    const tc: PO = { color: fc.timber, s: 1.2, detail: 'near', cast: false };
     const z = 0.012, d = 0.1;
-    acc.boxAt(lm.wood, 0, y0 + 0.1, z, L, 0.2, d, tc);
+    let kc = 0;
+    /** Balken in beiden Fassungen (wie im Fachwerk der Geschosse) */
+    const beam = (ax: number, ay: number, bx: number, by: number, w: number, bend = 0, depth = 0.062) => {
+      const color = shade(fc.timber, 0.88 + hash01(kc++, Math.round(L * 10) + (primary ? 1 : 0), 31) * 0.24);
+      acc.beam(lm.wood, [ax, ay, z], [bx, by, z], w, d, { color, s: 1.2, skip: SKIP_NY, detail: 'mid' }, [0, 0, 1]);
+      hewn(acc, lm.wood, ax, ay, bx, by, w, { color, bend, z: depth });
+    };
+    beam(-L / 2 - 0.05, y0 + 0.1, L / 2 + 0.05, y0 + 0.1, 0.2, 0, 0.07);
     // Ortgangsparren
-    acc.beam(lm.wood, [-L / 2 + 0.05, y0 + 0.05, z], [0, apex - 0.12, z], 0.2, d, tc, [0, 0, 1]);
-    acc.beam(lm.wood, [L / 2 - 0.05, y0 + 0.05, z], [0, apex - 0.12, z], 0.2, d, tc, [0, 0, 1]);
+    for (const sx of [-1, 1]) {
+      let px = sx * (L / 2 - 0.05), py = y0 + 0.05;
+      for (const bx of [...breaks.filter((q) => q * sx > 0.01 && Math.abs(q) < L / 2 - 0.1).sort((a, b) => Math.abs(b) - Math.abs(a)), 0]) {
+        const qy = under(bx) - 0.12;
+        beam(px, py, bx, qy, 0.2, 0, 0.066);
+        px = bx;
+        py = qy;
+      }
+    }
     // Firstständer + Kehlbalken
-    acc.boxY(lm.wood, 0, y0 + 0.2, apex - 0.15, z, 0.18, d, tc);
-    const yc = y0 + rise * 0.48;
-    const half = (x: number) => under(x) - yc;
+    beam(0, y0 + 0.2, 0, apex - 0.15, 0.19);
     let xc = L / 2;
-    for (let k = 0; k < 30 && half(xc) < 0; k++) xc -= L / 60;
-    acc.boxAt(lm.wood, 0, yc, z, xc * 2, 0.16, d, tc);
+    for (let k = 0; k < 30 && under(xc) < yc; k++) xc -= L / 60;
+    beam(-xc, yc, xc, yc, 0.17, 0, 0.058);
     // Ständer bei ±L/4
-    const xp = L / 4;
     const yp = Math.min(yc, under(xp) - 0.15);
     for (const sx of [-1, 1]) {
-      acc.boxY(lm.wood, sx * xp, y0 + 0.2, yp, z, 0.17, d, tc);
-      acc.beam(lm.wood, [sx * (L / 2 - 0.25), y0 + 0.2, z], [sx * (xp + 0.08), Math.min(yp, y0 + rise * 0.38), z], 0.14, d * 0.9, tc, [0, 0, 1]);
-      if (rise > 2.6) acc.beam(lm.wood, [sx * 0.1, yc + 0.08, z], [sx * xc * 0.7, Math.min(under(xc * 0.7) - 0.1, yc + rise * 0.3), z], 0.12, d * 0.9, tc, [0, 0, 1]);
+      beam(sx * xp, y0 + 0.2, sx * xp, yp, 0.17);
+      const bx = sx * (L / 2 - 0.25), tx = sx * (xp + 0.08), ty = Math.min(yp, y0 + rise * 0.38);
+      beam(bx, y0 + 0.2, tx, ty, 0.14, sx * Math.hypot(bx - tx, ty - y0) * -0.05, 0.055);
+      if (rise > 2.6) {
+        const ex = sx * xc * 0.7, ey = Math.min(under(xc * 0.7) - 0.1, yc + rise * 0.3);
+        beam(sx * 0.1, yc + 0.08, ex, ey, 0.13, sx * Math.hypot(ex, ey - yc) * -0.06, 0.055);
+      }
     }
-    // Giebelfenster
-    if (h.gableWindows !== false && rise > 2.2) {
-      const wh = Math.min(0.85, yc - y0 - 0.55);
-      if (wh > 0.4) for (const sx of [-1, 1]) windowAt(fc, sx * xp * 0.5, y0 + 0.38, Math.min(0.5, xp * 0.62), wh, { shutters: false });
-    }
+    for (const q of wins) windowAt(fc, q.cx, q.y, q.w, q.h, { shutters: false, recess });
   } else if (h.gable === 'stone') {
     if (rise > 1.6) {
       // Rundfenster / Luke
       const r = 0.32;
-      const yc = y0 + rise * 0.42;
       const n = 10;
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * Math.PI * 2;
-        acc.boxAt(lm.ashlar, Math.cos(a) * (r + 0.1), yc + Math.sin(a) * (r + 0.1), 0.03, 0.2, (2 * Math.PI * (r + 0.1)) / n, 0.1, { color: h.stoneColor, s: 1, detail: 'detail', cast: false }, 0, 0, a);
-      }
-      acc.geo(primary ? fc.glass : lm.dark, circleGeo(r), P(0, yc, 0.01), { uv: 'keep' });
+      acc.lvl('detail', () => {
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2;
+          ashlarBlock(acc, lm.ashlar, Math.cos(a) * (r + 0.1), yc + Math.sin(a) * (r + 0.1), 0.2, (2 * Math.PI * (r + 0.1)) / n - 0.008, 0.08, shade(h.stoneColor, 0.92 + hash01(k, 2, 41) * 0.14), { rz: a });
+        }
+      }, false);
+      acc.geo(primary ? fc.glass : lm.dark, circleGeo(r), P(0, yc, 0.012), { uv: 'keep' });
     }
   } else {
     // Bretter-Giebel: Deckleisten + Lüftungsluke
     for (let x = -L / 2 + 0.3; x < L / 2 - 0.2; x += 0.55) {
       const top = under(x) - 0.08;
       if (top - y0 < 0.25) continue;
-      acc.boxY(lm.wood, x, y0, top, 0.015, 0.06, 0.03, { color: shade(fc.timber, 1.2), detail: 'detail', cast: false });
+      hewn(acc, lm.wood, x, y0, x, top, 0.07, { color: shade(fc.timber, 1.05 + hash01(Math.round(x * 20), 1, 51) * 0.25), z: 0.032, c: 0.01, rough: 0.5 });
     }
     if (rise > 1.8) {
-      const yc = y0 + rise * 0.4;
-      acc.boxAt(lm.dark, 0, yc, 0.004, 0.6, 0.6, 0.01, {});
-      acc.boxAt(lm.wood, 0, yc + 0.34, 0.03, 0.8, 0.08, 0.06, { color: fc.timber, detail: 'detail', cast: false });
-      acc.boxAt(lm.wood, 0, yc - 0.34, 0.03, 0.8, 0.08, 0.06, { color: fc.timber, detail: 'detail', cast: false });
+      acc.boxAt(lm.dark, 0, yc, 0.034, 0.6, 0.6, 0.012, {});
+      acc.lvl('detail', () => {
+        for (const sy of [-1, 1]) hewn(acc, lm.wood, -0.42, yc + sy * 0.34, 0.42, yc + sy * 0.34, 0.09, { color: fc.timber, z: 0.075, caps: true });
+        for (const sx of [-1, 1]) hewn(acc, lm.wood, sx * 0.34, yc - 0.32, sx * 0.34, yc + 0.32, 0.08, { color: fc.timber, z: 0.065 });
+      }, false);
     }
   }
 }
@@ -491,39 +579,61 @@ export function buildAnnex(s: BState, a: NonNullable<BuildingDef['annexes']>[num
     const pitch = kind === 'lean' ? Math.min(0.42, Math.atan(Math.max(0.3, mainY0 - 0.25 - (s.F + ha)) / Da)) : 0.7;
     const rise = kind === 'lean' ? Da * Math.tan(pitch) : 0;
     if (!open) {
-      acc.grimeBoxY(mat, 0, s.F, s.F + ha, 0, Wa, Da, { ...wo, skip: SKIP_NY | SKIP_PY | SKIP_NZ }, GRIME_BAND, GRIME_F);
-      if (rise > 0.02) wedge(acc, mat, Wa, rise, Da, P(0, s.F + ha, 0), wo);
+      acc.grimeBoxY(mat, 0, s.F, s.F + ha, 0, Wa, Da, { ...wo, detail: 'far', skip: SKIP_NY | SKIP_PY | SKIP_NZ }, GRIME_BAND, GRIME_F);
+      if (rise > 0.02) wedge(acc, mat, Wa, rise, Da, P(0, s.F + ha, 0), { ...wo, detail: 'far' });
+      const tone = houseTone({ W: Wa, D: Da, G: s.G, F: s.F, y0: s.F + ha, tp: Math.tan(pitch), hip: kind === 'hip', floorsY: [s.F], jz: 0, jx: 0 });
+      const M = acc.frame.clone().invert();
+      const lp = new THREE.Vector3();
+      // Verschattung im Rahmen des Anbaus (Pultdach: nur die Traufseite liegt tief)
+      acc.tone = (x, y, z) => {
+        lp.set(x, y, z).applyMatrix4(M);
+        return kind === 'lean' ? tone(0, y - Math.max(0, Da / 2 - lp.z) * Math.tan(pitch), Da / 2) : tone(lp.x, lp.y, lp.z);
+      };
+      const rc = recessOf(wall);
+      const panel = (x0: number, x1: number, openings: Opening[], top?: (x: number) => number, seed = 0) => wallPanel(acc, mat, {
+        x0, x1, y0: s.F, y1: s.F + ha + (top ? rise : 0), top, openings, color: wallColor, s: wallS(wall), seed: (hashString(def.id) % 900) + 500 + idx * 9 + seed, wave: wall === 'timber' ? 0.07 : 0.03, streaks: wall !== 'planks',
+      });
       // Vorderseite gestalten
       acc.in(P(0, 0, Da / 2), () => {
         const bays = layoutBays(Wa, 1.5, { x: 0, w: 1.0 });
+        const win = Wa > 3.4 ? { cx: Wa / 2 - 0.95, y: s.F + 1.0, w: 0.6, h: 0.75 } : null;
+        const ops: Opening[] = [{ x0: -0.475, x1: 0.475, y0: s.F, y1: s.F + 1.95, depth: 0.16 }];
+        if (win) ops.push({ x0: win.cx - win.w / 2, x1: win.cx + win.w / 2, y0: win.y, y1: win.y + win.h, depth: rc });
+        panel(-Wa / 2, Wa / 2, ops);
         if (wall === 'timber') timberFrame(fc, bays, { yb: s.F, yt: s.F + ha, sillY: s.F + 1.0, headY: s.F + 2.05, door: { x0: -0.62, x1: 0.62 } });
         else if (wall === 'planks') {
-          for (const sx of [-1, 1]) acc.boxAt(lm.wood, sx * (Wa / 2 - 0.1), s.F + ha / 2, 0.02, 0.18, ha, 0.1, { color: fc.timber });
+          acc.lvl('detail', () => {
+            for (const sx of [-1, 1]) hewn(acc, lm.wood, sx * (Wa / 2 - 0.07), s.F, sx * (Wa / 2 - 0.07), s.F + ha, 0.2, { color: fc.timber, z: 0.07 });
+          }, false);
         } else quoins(fc, Wa, s.F, s.F + ha, '#cfc6b6');
-        doorway(fc, 0, s.F, 0.95, 1.95, { staticLeaf: true });
-        if (Wa > 3.4) windowAt(fc, Wa / 2 - 0.95, s.F + 1.0, 0.6, 0.75, { shutters: true });
+        doorway(fc, 0, s.F, 0.95, 1.95, { staticLeaf: true, recess: 0.07 });
+        if (win) windowAt(fc, win.cx, win.y, win.w, win.h, { shutters: true, recess: rc, stone: wall === 'stone' });
       });
       for (const sx of [-1, 1]) {
         acc.in(P(sx * Wa / 2, 0, 0, sx * Math.PI / 2), () => {
+          // Dachschräge: hohe Kante an der Hauswand (lokal −z → im Seitenrahmen ±x)
+          panel(-Da / 2, Da / 2, [], rise > 0.02 ? (x) => s.F + ha + (Da / 2 + sx * x) * Math.tan(pitch) : undefined, 3 + sx);
           if (wall === 'timber') {
             const bays = layoutBays(Da, 1.5);
             timberFrame(fc, bays, { yb: s.F, yt: s.F + ha, sillY: s.F + 1.0, headY: s.F + 2.05 });
           }
         });
       }
+      acc.tone = null;
     }
     if (kind === 'lean') {
-      buildRoof(acc, def.roofColor === 'thatch' ? lm.thatch : s.ctx.mats.roof(def.roofColor), { kind: 'lean', W: Wa, D: Da, y0: s.F + ha + rise, pitch, ovE: 0.45, ovG: 0.25, t: def.roofColor === 'thatch' ? 0.3 : 0.12, s: def.roofColor === 'thatch' ? 2.4 : def.roofColor === 'slate' ? 2 : 1.6 });
+      buildRoof(acc, def.roofColor === 'thatch' ? lm.thatch : s.ctx.mats.roof(def.roofColor), { kind: 'lean', W: Wa, D: Da, y0: s.F + ha + rise, pitch, ovE: 0.45, ovG: 0.25, t: def.roofColor === 'thatch' ? 0.3 : 0.12, s: def.roofColor === 'thatch' ? 2.4 : def.roofColor === 'slate' ? 1.9 : 1.6 }, { near: roofNearOf(s, def.roofColor, 0, 11 + idx) });
       yTop = s.F + ha + rise + 0.3;
     } else {
-      const info = buildRoof(acc, def.roofColor === 'thatch' ? lm.thatch : s.ctx.mats.roof(def.roofColor), { kind, W: Wa, D: Da, y0: s.F + ha, pitch, ovE: 0.4, ovG: 0.3, t: 0.13 }, { ridge: 'tile' });
+      const info = buildRoof(acc, def.roofColor === 'thatch' ? lm.thatch : s.ctx.mats.roof(def.roofColor), { kind, W: Wa, D: Da, y0: s.F + ha, pitch, ovE: 0.4, ovG: 0.3, t: 0.13, s: def.roofColor === 'slate' ? 1.9 : 1.6 }, { ridge: 'tile', near: roofNearOf(s, def.roofColor, 0, 11 + idx) });
       yTop = info.yTop;
       if (kind === 'gable') {
         for (const sx of [-1, 1]) {
           acc.in(P(sx * Wa / 2, 0, 0, sx * Math.PI / 2), () => {
             const L = Da;
             const ap = info.under(Wa / 2 - 0.001, 0);
-            prism(acc, wallMat(lm, wall), [[-L / 2, s.F + ha], [L / 2, s.F + ha], [0, ap]], -0.3, 0, { color: wallColor, s: wallS(wall) });
+            prism(acc, wallMat(lm, wall), [[-L / 2, s.F + ha], [L / 2, s.F + ha], [0, ap]], -0.3, 0, { color: wallColor, s: wallS(wall), detail: 'far' });
+            wallPanel(acc, wallMat(lm, wall), { x0: -L / 2, x1: L / 2, y0: s.F + ha, y1: ap, top: (x) => info.under(Wa / 2 - 0.001, x), breaks: [0], color: wallColor, s: wallS(wall), seed: 7, wave: 0.04 });
           });
         }
       }

@@ -8,7 +8,7 @@ import { doorway, flowerBox, hangingSign, housePlaque, prism, slit, steps, wallL
 import { HOUSE_EMBLEMS } from './arch/mats';
 import { hashString } from '../../core/math';
 import {
-  GRIME_BAND, GRIME_F, animatedDoor, buildAnnex, buildHouse, circleGeo, createState, notchedBody, plinthGrime, pushCollider, sideFrame, useSharedAcc, type BState, type FloorSpec, type HouseResult,
+  GRIME_BAND, GRIME_F, animatedDoor, buildAnnex, buildHouse, circleGeo, createState, notchedBody, plinthGrime, pushCollider, roofNearOf, sideFrame, useSharedAcc, type BState, type FloorSpec, type HouseResult,
   type HouseSpec,
 } from './arch/house';
 
@@ -255,7 +255,7 @@ function balconyPorch(s: BState, spec: HouseSpec, res: HouseResult, balcony: boo
     // kleines Vordach über der Tür
     const y = s.F + spec.door.h + 0.42;
     acc.in(P(dx, 0, D / 2), () => {
-      buildRoof(acc, roofMat(s.ctx, def.roofColor), { kind: 'lean', W: spec.door.w + 1.0, D: 1.1, y0: y + 0.3, pitch: 0.5, ovE: 0.1, ovG: 0.05, t: 0.08, s: 1.6 });
+      buildRoof(acc, roofMat(s.ctx, def.roofColor), { kind: 'lean', W: spec.door.w + 1.0, D: 1.1, y0: y + 0.3, pitch: 0.5, ovE: 0.1, ovG: 0.05, t: 0.08, s: 1.6 }, { near: roofNearOf(s, def.roofColor, 0, 21) });
       for (const sx of [-1, 1]) {
         acc.beam(lm.wood, [sx * (spec.door.w / 2 + 0.35), y - 0.55, 0], [sx * (spec.door.w / 2 + 0.35), y - 0.02, 0.95], 0.1, 0.1, tc, [1, 0, 0]);
         acc.boxAt(lm.wood, sx * (spec.door.w / 2 + 0.35), y - 0.05, 0.5, 0.1, 0.1, 1.05, tc);
@@ -295,7 +295,7 @@ function forgeAnnex(s: BState, a: NonNullable<BuildingDef['annexes']>[number], i
     acc.boxY(lm.stone, -Wa / 2 + 0.2, F, F + 1.2, 0, 0.4, Da - 0.3, { color: '#a8a090', s: 2 });
     acc.boxY(lm.wood, -Wa / 2 + 0.2, F + 1.2, F + ha + rise * 0.5, -Da / 2 + 0.2, 0.2, 0.2, tc);
     // Pultdach
-    buildRoof(acc, roofMat(s.ctx, def.roofColor), { kind: 'lean', W: Wa, D: Da, y0: F + ha + rise, pitch, ovE: 0.45, ovG: 0.3, t: 0.12, s: 1.9 });
+    buildRoof(acc, roofMat(s.ctx, def.roofColor), { kind: 'lean', W: Wa, D: Da, y0: F + ha + rise, pitch, ovE: 0.45, ovG: 0.3, t: 0.12, s: 1.9 }, { near: roofNearOf(s, def.roofColor, 0, 22) });
     // Esse
     const hx = 0.6, hz = -Da / 2 + 0.75;
     acc.boxY(lm.stone, hx, F, F + 0.85, hz, 1.7, 1.2, { color: '#8a8278', s: 1.6 });
@@ -429,7 +429,7 @@ function dovecote(s: BState): void {
       acc.boxAt(lm.wood, 0, top + 0.08, 0.53, 1.05, 0.06, 0.04, { color: fc.timber });
     });
   }
-  acc.in(P(lx, 0, lz), () => buildRoof(acc, s.ctx.mats.roof('red'), { kind: 'pyramid', W: 1.05, D: 1.05, y0: top + 0.95, pitch: 0.85, ovE: 0.22, ovG: 0.22, t: 0.08, s: 1.2 }, { ridge: 'tile' }));
+  acc.in(P(lx, 0, lz), () => buildRoof(acc, s.ctx.mats.roof('red'), { kind: 'pyramid', W: 1.05, D: 1.05, y0: top + 0.95, pitch: 0.85, ovE: 0.22, ovG: 0.22, t: 0.08, s: 1.2 }, { ridge: 'tile', near: roofNearOf(s, 'red', 0, 23) }));
   // Tauben
   for (const [dx, dy, dz, r] of [[0.32, 0.36, 0.7, 0.3], [-0.6, 0.36, 0.25, 1.8], [0.15, 1.42, 0.15, 2.4]] as [number, number, number, number][]) {
     acc.geo(lm.plain, sphereGeo(0.08, 7, 5), PS(lx + dx, top + dy + 0.06, lz + dz, 1, 0.9, 1.6, r), { color: '#e8e8e4' });
@@ -469,7 +469,7 @@ function roofTurret(s: BState, res: HouseResult): void {
   acc.boxY(lm.wood, 0, yl1 - 0.14, yl1, 0, w, w, { color: fc.timber });
   bell(acc, lm, 0, yl1 - 0.2, 0, 0.32);
   acc.in(P(0, 0, 0), () => {
-    const info = buildRoof(acc, s.ctx.mats.roof('slate'), { kind: 'pyramid', W: w, D: w, y0: yl1, pitch: 1.18, ovE: 0.22, ovG: 0.22, t: 0.08, s: 1.4 }, { ridge: 'tile' });
+    const info = buildRoof(acc, s.ctx.mats.roof('slate'), { kind: 'pyramid', W: w, D: w, y0: yl1, pitch: 1.18, ovE: 0.22, ovG: 0.22, t: 0.08, s: 1.4 }, { ridge: 'tile', near: roofNearOf(s, 'slate', 0, 24) });
     finial(acc, lm, 0, info.yTop - 0.05, 0, false);
     s.topY = Math.max(s.topY, info.yTop + 1.2);
   });
@@ -753,7 +753,7 @@ function buildTemple(def: BuildingDef, ctx: BuildContext, wl: number): void {
   // Dach (First entlang Z)
   let roofTopY = 0;
   acc.in(P(0, 0, 0, Math.PI / 2), () => {
-    const info = buildRoof(acc, roofMat(ctx, def.roofColor), { kind: 'gable', W: D, D: W, y0: yW, pitch: 0.8, ovE: 0.5, ovG: 0.3, t: 0.16, s: 1.9 }, { ridge: 'tile' });
+    const info = buildRoof(acc, roofMat(ctx, def.roofColor), { kind: 'gable', W: D, D: W, y0: yW, pitch: 0.8, ovE: 0.5, ovG: 0.3, t: 0.16, s: 1.9 }, { ridge: 'tile', near: roofNearOf(s, def.roofColor) });
     roofTopY = info.yTop;
   });
   const tp = Math.tan(0.8);
@@ -824,7 +824,7 @@ function buildTemple(def: BuildingDef, ctx: BuildContext, wl: number): void {
   acc.boxY(lm.ashlar, 0, yB1, yB1 + 0.28, tz, T + 0.4, T + 0.4, { color: ashD, s: 1.6 });
   let spireTop = 0;
   acc.in(P(0, 0, tz), () => {
-    const info = buildRoof(acc, roofMat(ctx, def.roofColor), { kind: 'pyramid', W: T, D: T, y0: yB1 + 0.28, pitch: 1.26, ovE: 0.22, ovG: 0.22, t: 0.12, s: 1.6 }, { ridge: 'tile' });
+    const info = buildRoof(acc, roofMat(ctx, def.roofColor), { kind: 'pyramid', W: T, D: T, y0: yB1 + 0.28, pitch: 1.26, ovE: 0.22, ovG: 0.22, t: 0.12, s: 1.6 }, { ridge: 'tile', near: roofNearOf(s, def.roofColor, 0, 25) });
     finial(acc, lm, 0, info.yTop - 0.05, 0, true);
     spireTop = info.yTop + 1.3;
   });
@@ -908,7 +908,7 @@ function buildWatchtower(def: BuildingDef, ctx: BuildContext, wl: number): void 
     });
   }
   let topY = 0;
-  const info = buildRoof(acc, roofMat(ctx, def.roofColor), { kind: 'cone', W: Rg * 2, D: Rg * 2, y0: yg1, pitch: 1.02, ovE: 0.5, ovG: 0.5, t: 0.13, s: 1.9, seg: 20 });
+  const info = buildRoof(acc, roofMat(ctx, def.roofColor), { kind: 'cone', W: Rg * 2, D: Rg * 2, y0: yg1, pitch: 1.02, ovE: 0.5, ovG: 0.5, t: 0.13, s: 1.9, seg: 20 }, { near: roofNearOf(s, def.roofColor) });
   topY = info.yTop;
   // Spitze mit Wimpel
   acc.cylBetween(lm.metal, [0, topY - 0.3, 0], [0, topY + 1.6, 0], 0.035, 6, { color: '#2a2a2c' });
@@ -971,7 +971,7 @@ function buildGranary(def: BuildingDef, ctx: BuildContext, wl: number): void {
     }
   });
   const roof = roofParams(def, ctx);
-  const info = buildRoof(acc, roof.mat, { kind: 'halfhip', W: W - 0.1, D: D - 0.1, y0: Fg + wh, pitch: 0.92, ovE: 0.55, ovG: 0.4, t: 0.34, hipFrac: 0.48, s: 2.4 }, { ridge: 'thatch' });
+  const info = buildRoof(acc, roof.mat, { kind: 'halfhip', W: W - 0.1, D: D - 0.1, y0: Fg + wh, pitch: 0.92, ovE: 0.55, ovG: 0.4, t: 0.34, hipFrac: 0.48, s: 2.4 }, { ridge: 'thatch', near: roofNearOf(s, 'thatch') });
   for (const side of ['right', 'left'] as const) {
     const { m, L } = sideFrame(side, W - 0.1, D - 0.1);
     acc.in(m, () => {
@@ -1041,7 +1041,7 @@ function buildStable(def: BuildingDef, ctx: BuildContext, wl: number): void {
     for (let k = 0; k < 4; k++) acc.geo(lm.plain, sphereGeo(0.3, 7, 4), PS(cx + (rr() - 0.5) * 1.4, F + 0.02, (rr() - 0.5) * 2, 1.2, 0.25, 1), { color: '#d0b878' });
   }
   // Dach + Giebel
-  const info = buildRoof(acc, roofMat(ctx, def.roofColor), { kind: 'gable', W, D, y0: F + h, pitch: 0.62, ovE: 0.8, ovG: 0.35, t: 0.13, s: 1.6 }, { ridge: 'tile', barge: { mat: lm.wood, color: fc.timber } });
+  const info = buildRoof(acc, roofMat(ctx, def.roofColor), { kind: 'gable', W, D, y0: F + h, pitch: 0.62, ovE: 0.8, ovG: 0.35, t: 0.13, s: 1.6 }, { ridge: 'tile', near: roofNearOf(s, def.roofColor, 0.06), barge: { mat: lm.wood, color: fc.timber } });
   for (const side of ['right', 'left'] as const) {
     acc.in(sideFrame(side, W, D).m, () => {
       const ap = info.under(W / 2 - 1e-3, 0);

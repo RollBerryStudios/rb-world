@@ -31,6 +31,10 @@ export interface LocalMats {
   dark: THREE.MeshStandardMaterial;
   /** Stroh (natürlicher, weniger gesättigt als das gemeinsame Strohdach) */
   thatch: THREE.MeshStandardMaterial;
+  /** Dachdeckung der Nahfassung, Tönung per Vertex-Farbe */
+  tiles: THREE.MeshStandardMaterial;
+  slate: THREE.MeshStandardMaterial;
+  straw: THREE.MeshStandardMaterial;
   /** Irrlicht-Halo (Sprite-Textur) */
   wispTex: THREE.CanvasTexture;
   /** UV-Rechteck [u0,v0,u1,v1] eines Schildsymbols im Atlas */
@@ -75,6 +79,9 @@ export function localMats(mats: MaterialLibrary): LocalMats {
       m.name = 'b1.thatch';
       return m;
     })(),
+    tiles: vc(mats.roof('red'), 'b1.tilesVC'),
+    slate: vc(mats.roof('slate'), 'b1.slateVC'),
+    straw: vc(mats.roof('thatch'), 'b1.strawVC'),
     wispTex: wispTexture(),
     signCell(icon) {
       let i = SIGN_ICONS.indexOf(icon as (typeof SIGN_ICONS)[number]);

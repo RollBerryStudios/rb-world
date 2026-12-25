@@ -40,7 +40,12 @@ export interface PO {
    * dazwischen (je Vertex) – Spritzwasser/Schmutz am Sockel. Das Teil braucht Vertices bei y0 und y1 (siehe `grimeBoxY`).
    */
   grime?: Grime;
+  /** Farbfaktoren je Vertex (r, g, b; nur Vertex-Farb-Materialien), multipliziert mit `color` */
+  vcol?: ArrayLike<number>;
 }
+
+/** Farbfaktor nach Lage im Rahmen des Sammlers (eingebackene Verschattung, siehe `Acc.tone`) */
+export type Tone = (x: number, y: number, z: number) => number;
 
 export interface Grime {
   y0: number;
@@ -216,6 +221,11 @@ export class Acc {
   detail: SinkDetail = 'core';
   /** Bezugspunkt (Welt) für die Zellzuordnung beim nächsten flush (null = Mitte der Bounding-Box) */
   anchor: THREE.Vector3 | null = null;
+  /**
+   * Eingebackene Verschattung: Faktor je Vertex nach Lage (Gebäudekoordinaten) für alle folgenden Teile mit
+   * Vertex-Farbe – unter Traufe und Auskragung dunkler, am Boden erdiger. Gilt für Wand UND Anbauteile gleich.
+   */
+  tone: Tone | null = null;
   /** automatische Einstufung nach Größe (aus z. B. für Fernkulissen, die nur aus der Ferne gesehen werden) */
   auto = true;
 
@@ -317,7 +327,7 @@ export class Acc {
     const col = vc ? new THREE.Color(o.color ?? '#ffffff') : null;
     let detail: SinkDetail = o.detail ?? this.detail;
     if (o.detail === undefined && this.ctx && this.auto && !glows(mat)) detail = autoDetail(detail, size);
-    const cast = detail === 'fine' ? false : o.cast ?? this.castDefault;
+    const cast = detail === 'fine' || detail === 'mid' ? false : o.cast ?? this.castDefault;
     const recv = o.recv ?? this.recvDefault;
     const key = `${mat.uuid}|${col ? col.getHexString() : ''}|${cast ? 1 : 0}${recv ? 1 : 0}|${detail}`;
     let b = this.buckets.get(key);
@@ -366,6 +376,8 @@ export class Acc {
     const pos = b.pos, nor = b.nor, uvs = b.uv, cols = b.col;
     const bc = b.color;
     const gr = o.grime;
+    const vcol = o.vcol;
+    const tone = this.tone;
     const lp = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     const wp = [0, 0, 0, 0, 0, 0, 0, 0, 0];
     for (let i = 0; i + 2 < n; i += 3) {
@@ -435,7 +447,14 @@ export class Acc {
         }
         uvs.push(u, v);
         if (cols && bc) {
-          if (gr) {
+          if (vcol || tone) {
+            const j = (i + k) * 3;
+            const f = tone ? tone(wp[k * 3], wp[k * 3 + 1], wp[k * 3 + 2]) : 1;
+            // Verschattetes wird eine Spur wärmer (Streulicht vom Boden) statt nur grau
+            const w = 1 - f;
+            const r = vcol ? vcol[j] : 1, g = vcol ? vcol[j + 1] : 1, bl = vcol ? vcol[j + 2] : 1;
+            cols.push(bc.r * r * (f + w * 0.03), bc.g * g * f, bc.b * bl * (f - w * 0.03));
+          } else if (gr) {
             // Verfärbung nach Rahmenhöhe: dunkler, etwas wärmer/erdiger
             const t = Math.min(1, Math.max(0, (wp[k * 3 + 1] - gr.y0) / Math.max(1e-4, gr.y1 - gr.y0)));
             const f = gr.f + (1 - gr.f) * t;

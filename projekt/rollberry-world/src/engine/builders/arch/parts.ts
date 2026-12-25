@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../../core/math';
 import { Acc, P, SKIP_NY, SKIP_NZ, SKIP_PY, UNIT_BOX, cylGeo, icoGeo, mix, pick, shade, type PO, type V3 } from './mesh';
 import type { LocalMats } from './mats';
+import { ashlarBlock, hewn } from './near';
+import { hash01 } from '../texgen';
+import type { SinkDetail } from '../staticlod';
 
 /**
  * Teil B1 – Fassadenbauteile. Alle Funktionen arbeiten im FASSADENRAHMEN:
@@ -20,7 +23,7 @@ export interface FC {
 
 export const FLOWER_COLORS = ['#d23a3a', '#e86aa0', '#f0c43a', '#f4f0e0', '#9a5ad0', '#e8803a', '#c82a5a'];
 export const SHUTTER_COLORS = ['#3f6247', '#365a78', '#7c3428', '#5e4a2c', '#56683a', '#2e5560', '#6a2e3a'];
-export const TIMBER_COLORS = ['#7c583a', '#6e4e34', '#8a6642', '#885439'];
+export const TIMBER_COLORS = ['#8d745f', '#7f6854', '#9c8268', '#917a66'];
 
 // ───────────────────────── Grundformen ─────────────────────────
 
@@ -52,10 +55,10 @@ export function wedge(acc: Acc, mat: THREE.Material, w: number, h: number, d: nu
 
 // ───────────────────────── Fenster ─────────────────────────
 
-function glassPane(f: FC, x0: number, y0: number, w: number, h: number, z = 0.015): void {
+function glassPane(f: FC, x0: number, y0: number, w: number, h: number, z = 0.015, detail?: SinkDetail): void {
   const nx = Math.max(2, Math.round(w / 0.22));
   const ny = Math.max(2, Math.round(h / 0.24));
-  f.acc.poly(f.glass, [[x0, y0, z], [x0 + w, y0, z], [x0 + w, y0 + h, z], [x0, y0 + h, z]], {}, [[0, 0], [nx / 4, 0], [nx / 4, ny / 4], [0, ny / 4]], [0, 0, 1]);
+  f.acc.poly(f.glass, [[x0, y0, z], [x0 + w, y0, z], [x0 + w, y0 + h, z], [x0, y0 + h, z]], detail ? { detail, cast: false } : {}, [[0, 0], [nx / 4, 0], [nx / 4, ny / 4], [0, ny / 4]], [0, 0, 1]);
 }
 
 export interface WinOpts {
@@ -67,69 +70,117 @@ export interface WinOpts {
   stoneColor?: string;
   /** Rundbogen-Sturz (Steinfenster) */
   arched?: boolean;
+  /** Tiefe der Wandöffnung: Fenster sitzt in der Laibung (die Wand muss dort eine Öffnung haben, siehe `wallPanel`) */
+  recess?: number;
+  /** Vorhänge hinter der Scheibe */
+  curtains?: boolean;
 }
 
+/** Tiefe der Fensterlaibung je Wandart */
+export const RECESS_TIMBER = 0.1;
+export const RECESS_STONE = 0.2;
+export const RECESS_PLANKS = 0.07;
+
 export function windowAt(f: FC, cx: number, y0: number, w: number, h: number, o: WinOpts = {}): void {
-  // Glas = Kern (leuchtet nachts auch aus der Ferne), Rahmen/Laibung/Sprossen = Detail ohne Schatten
-  glassPane(f, cx - w / 2, y0, w, h);
+  if (o.recess) {
+    // aus der Ferne Scheibe auf der Wandfläche, nah in der Laibung (leuchtet nachts in beiden Fassungen)
+    glassPane(f, cx - w / 2, y0, w, h, 0.015, 'far');
+    glassPane(f, cx - w / 2, y0, w, h, -o.recess + 0.012, 'detail');
+  } else glassPane(f, cx - w / 2, y0, w, h);
   f.acc.lvl('detail', () => windowFrame(f, cx, y0, w, h, o), false);
+}
+
+/** Flügelrahmen, Pfosten und Kämpfer in der Laibung (Vorderkante z) */
+function sash(f: FC, cx: number, y0: number, w: number, h: number, z: number, arched: boolean): void {
+  const { acc, lm } = f;
+  const o = { color: f.frame, z, z0: z - 0.05, c: 0.01, rough: 0.25 };
+  const x0 = cx - w / 2, x1 = cx + w / 2, b = 0.055;
+  hewn(acc, lm.wood, x0 + b / 2, y0, x0 + b / 2, y0 + h, b, o);
+  hewn(acc, lm.wood, x1 - b / 2, y0, x1 - b / 2, y0 + h, b, o);
+  hewn(acc, lm.wood, x0 + b, y0 + b / 2, x1 - b, y0 + b / 2, b, o);
+  hewn(acc, lm.wood, x0 + b, y0 + h - b / 2, x1 - b, y0 + h - b / 2, b, o);
+  const m = { ...o, z: z + 0.012 };
+  if (w > 0.42) hewn(acc, lm.wood, cx, y0 + b, cx, y0 + h - (arched ? 0 : b), 0.06, m);
+  if (h > 0.7) hewn(acc, lm.wood, x0 + b, y0 + h * 0.66, x1 - b, y0 + h * 0.66, 0.05, m);
+}
+
+/** zwei geraffte Stoffbahnen, dicht vor der Scheibe zwischen den Flügelrahmen */
+function curtains(f: FC, cx: number, y0: number, w: number, h: number, z: number): void {
+  const { acc, lm, rnd } = f;
+  const col = pick(rnd, ['#d8cdb4', '#c9b79a', '#b7a48c', '#a9695a', '#8f9a7e']);
+  const n = 4;
+  for (const sx of [-1, 1]) {
+    const wd = w * (0.2 + rnd() * 0.08);
+    const xo = cx + sx * (w / 2 - 0.05);
+    for (let k = 0; k < n; k++) {
+      // oben breit, zur Raffung auf ⅓ Höhe schmal
+      const at = (t: number, y: number): V3 => {
+        const k0 = y < 0.42 ? 0.5 : 0.5 + 0.5 * ((y - 0.42) / 0.58) ** 0.7;
+        return [xo - sx * wd * t * k0, y0 + 0.04 + (h - 0.08) * y, z + 0.004];
+      };
+      const c = shade(col, k % 2 ? 0.62 : 0.86);
+      const t0 = k / n, t1 = (k + 1) / n;
+      acc.poly(lm.plain, [at(t0, 0), at(t1, 0), at(t1, 0.42), at(t0, 0.42)], { color: shade(c, 0.85), detail: 'detail', cast: false }, undefined, [0, 0, 1]);
+      acc.poly(lm.plain, [at(t0, 0.42), at(t1, 0.42), at(t1, 1), at(t0, 1)], { color: c, detail: 'detail', cast: false }, undefined, [0, 0, 1]);
+    }
+  }
 }
 
 function windowFrame(f: FC, cx: number, y0: number, w: number, h: number, o: WinOpts): void {
   const { acc, lm } = f;
   const x0 = cx - w / 2;
-  // Alle Rahmenteile liegen an der Wand: die Wandseite (−z) zeigt stets in die Mauer und entfällt
-  const wood: PO = { color: f.frame, skip: SKIP_NZ };
-  const fw = 0.08;
+  const r = o.recess ?? 0;
   if (o.stone) {
     const sc = o.stoneColor ?? '#d8d0c0';
-    const so: PO = { color: sc, s: 1.2, skip: SKIP_NZ };
-    // Laibung aus Quadern (abwechselnd lang/kurz)
+    const tint = (k: number) => shade(sc, 0.92 + hash01(k, Math.round(cx * 10), 5) * 0.14);
+    // Gewände aus Quadern (abwechselnd lang/kurz)
     let y = y0;
     let k = 0;
     while (y < y0 + h - 0.05) {
       const bh = Math.min(0.32, y0 + h - y);
       const bw = k % 2 ? 0.2 : 0.3;
-      acc.boxAt(lm.ashlar, x0 - bw / 2 + 0.04, y + bh / 2, 0.035, bw, bh - 0.02, 0.1, so);
-      acc.boxAt(lm.ashlar, x0 + w + bw / 2 - 0.04, y + bh / 2, 0.035, bw, bh - 0.02, 0.1, so);
+      ashlarBlock(acc, lm.ashlar, x0 - bw / 2 + 0.02, y + bh / 2, bw, bh - 0.012, 0.075, tint(k));
+      ashlarBlock(acc, lm.ashlar, x0 + w + bw / 2 - 0.02, y + bh / 2, bw, bh - 0.012, 0.075, tint(k + 20));
       y += bh;
       k++;
     }
     if (o.arched) {
       // Rundbogen aus Keilsteinen
-      const r = w / 2 + 0.12, n = 7;
+      const rr = w / 2 + 0.12, n = 7;
       for (let i = 0; i < n; i++) {
         const a = Math.PI - ((i + 0.5) / n) * Math.PI;
-        const ax = cx + Math.cos(a) * r, ay = y0 + h + Math.sin(a) * r * 0.9;
-        acc.boxAt(lm.ashlar, ax, ay, 0.04, 0.24, (Math.PI * r) / n - 0.02, 0.11, so, 0, 0, a - Math.PI / 2);
+        ashlarBlock(acc, lm.ashlar, cx + Math.cos(a) * rr, y0 + h + Math.sin(a) * rr * 0.9, 0.24, (Math.PI * rr) / n - 0.012, 0.085, tint(i + 40), { rz: a });
       }
       // Bogenfeld verglast (Fächer)
       const seg = 8;
+      const zg = r ? -r + 0.012 : 0.015;
       for (let i = 0; i < seg; i++) {
         const a0 = Math.PI * (i / seg), a1 = Math.PI * ((i + 1) / seg);
-        const rr = w / 2;
-        acc.poly(f.glass, [[cx, y0 + h, 0.015], [cx + Math.cos(a0) * rr, y0 + h + Math.sin(a0) * rr * 0.9, 0.015], [cx + Math.cos(a1) * rr, y0 + h + Math.sin(a1) * rr * 0.9, 0.015]],
-          { detail: 'core' }, [[0.5, 0], [0.5 + Math.cos(a0) * 0.5, Math.sin(a0) * 0.5], [0.5 + Math.cos(a1) * 0.5, Math.sin(a1) * 0.5]], [0, 0, 1]);
+        const ra = w / 2;
+        acc.poly(f.glass, [[cx, y0 + h, zg], [cx + Math.cos(a0) * ra, y0 + h + Math.sin(a0) * ra * 0.9, zg], [cx + Math.cos(a1) * ra, y0 + h + Math.sin(a1) * ra * 0.9, zg]],
+          { detail: r ? 'detail' : 'core' }, [[0.5, 0], [0.5 + Math.cos(a0) * 0.5, Math.sin(a0) * 0.5], [0.5 + Math.cos(a1) * 0.5, Math.sin(a1) * 0.5]], [0, 0, 1]);
       }
-      acc.boxAt(lm.wood, cx, y0 + h, 0.03, w, 0.05, 0.05, wood);
     } else {
-      acc.boxAt(lm.ashlar, cx, y0 + h + 0.13, 0.04, w + 0.42, 0.26, 0.12, so);
+      // gerader Sturz mit Schlussstein
+      const lw = w + 0.44, kw = Math.min(0.2, lw * 0.22), sw = (lw - kw) / 2;
+      ashlarBlock(acc, lm.ashlar, cx - kw / 2 - sw / 2, y0 + h + 0.13, sw - 0.008, 0.25, 0.08, tint(50));
+      ashlarBlock(acc, lm.ashlar, cx + kw / 2 + sw / 2, y0 + h + 0.13, sw - 0.008, 0.25, 0.08, tint(51));
+      ashlarBlock(acc, lm.ashlar, cx, y0 + h + 0.145, kw - 0.008, 0.3, 0.105, tint(52));
     }
-    acc.boxAt(lm.ashlar, cx, y0 - 0.05, 0.09, w + 0.3, 0.1, 0.2, so);
-    // Holzrahmen innen (schmal)
-    acc.boxAt(lm.wood, x0 + 0.03, y0 + h / 2, 0.025, 0.06, h, 0.05, wood);
-    acc.boxAt(lm.wood, x0 + w - 0.03, y0 + h / 2, 0.025, 0.06, h, 0.05, wood);
+    ashlarBlock(acc, lm.ashlar, cx, y0 - 0.055, w + 0.36, 0.11, 0.17, tint(60), { c: 0.025, z0: r ? -r : -0.01 });
+    sash(f, cx, y0, w, h, r ? -r + 0.06 : 0.05, !!o.arched);
   } else {
-    acc.boxAt(lm.wood, x0 - fw / 2, y0 + h / 2, 0.035, fw, h + fw * 2, 0.11, wood);
-    acc.boxAt(lm.wood, x0 + w + fw / 2, y0 + h / 2, 0.035, fw, h + fw * 2, 0.11, wood);
-    acc.boxAt(lm.wood, cx, y0 + h + fw / 2, 0.035, w + fw * 2, fw, 0.11, wood);
-    acc.boxAt(lm.wood, cx, y0 - fw / 2, 0.035, w + fw * 2, fw, 0.11, wood);
-    if (o.sill === 'stone') acc.boxAt(lm.ashlar, cx, y0 - fw - 0.04, 0.08, w + 0.34, 0.08, 0.2, { color: '#d0c8b8', s: 1, skip: SKIP_NZ });
-    else acc.boxAt(lm.wood, cx, y0 - fw - 0.025, 0.08, w + 0.3, 0.05, 0.18, wood);
+    // Zarge zwischen den Fachwerkhölzern, ringsum gefast, etwas vor der Balkenflucht
+    const fw = 0.09;
+    const wo = { color: f.frame, z: 0.085, c: 0.014, rough: 0.35, z0: r ? -r : -0.01 };
+    hewn(acc, lm.wood, x0 - fw / 2, y0 - fw, x0 - fw / 2, y0 + h + fw, fw, wo);
+    hewn(acc, lm.wood, x0 + w + fw / 2, y0 - fw, x0 + w + fw / 2, y0 + h + fw, fw, wo);
+    hewn(acc, lm.wood, x0 - fw - 0.05, y0 + h + fw * 0.55, x0 + w + fw + 0.05, y0 + h + fw * 0.55, fw * 1.1, { ...wo, z: 0.11, caps: true });
+    if (o.sill === 'stone') ashlarBlock(acc, lm.ashlar, cx, y0 - 0.07, w + 0.36, 0.1, 0.17, '#d0c8b8', { c: 0.02 });
+    else hewn(acc, lm.wood, x0 - fw - 0.07, y0 - 0.045, x0 + w + fw + 0.07, y0 - 0.045, 0.075, { ...wo, z: 0.17, c: 0.02, caps: true });
+    sash(f, cx, y0, w, h, r ? -r + 0.06 : 0.045, false);
   }
-  // Sprossenkreuz
-  acc.boxAt(lm.wood, cx, y0 + h / 2, 0.03, 0.055, h, 0.05, wood);
-  if (h > 0.7) acc.boxAt(lm.wood, cx, y0 + h * 0.64, 0.03, w, 0.05, 0.05, wood);
+  if (o.curtains && r) curtains(f, cx, y0, w, h, -r + 0.014);
   if (o.shutters) shutters(f, cx, y0, w, h);
   if (o.flowers) flowerBox(f, cx, y0 - (o.stone ? 0.1 : 0.12), w + 0.12);
 }
@@ -139,23 +190,33 @@ export function shutters(f: FC, cx: number, y0: number, w: number, h: number): v
 }
 
 function shutterPair(f: FC, cx: number, y0: number, w: number, h: number): void {
-  const { acc, lm } = f;
+  const { acc, lm, rnd } = f;
   const sw = w / 2 + 0.02;
   const col = f.shutter;
   for (const side of [-1, 1]) {
-    const x = cx + side * (w / 2 + 0.1 + sw / 2);
-    acc.boxAt(lm.planks, x, y0 + h / 2, 0.05, sw, h + 0.06, 0.035, { color: col, uv: 'face', s: 0.9, skip: SKIP_NZ });
-    // Querleisten + Strebe
-    const bc = shade(col, 0.8);
-    acc.boxAt(lm.planks, x, y0 + h * 0.2, 0.075, sw - 0.06, 0.07, 0.02, { color: bc, uv: 'face', s: 0.9, skip: SKIP_NZ });
-    acc.boxAt(lm.planks, x, y0 + h * 0.8, 0.075, sw - 0.06, 0.07, 0.02, { color: bc, uv: 'face', s: 0.9, skip: SKIP_NZ });
-    // Ausschnitt-Ornament (dunkles Herz/Raute)
-    acc.boxAt(lm.plain, x, y0 + h * 0.5, 0.07, 0.07, 0.07, 0.01, { color: '#1c140c' }, 0, 0, Math.PI / 4);
-    // LOOK: Langbänder mit Kloben (Scharnierseite außen) – Feinteile
-    acc.lvl('fine', () => {
-      const xo = x + side * (sw / 2 - 0.02);
-      const iron: PO = { color: '#2b2927', skip: SKIP_NZ };
-      for (const yy of [0.2, 0.8]) acc.boxAt(lm.metal, xo - side * sw * 0.33, y0 + h * yy, 0.092, sw * 0.66, 0.035, 0.012, iron);
+    // aufgeklappt: Laden dreht um die äußere Zarge und steht leicht von der Wand ab
+    const open = 0.05 + rnd() * 0.13;
+    const hinge = cx + side * (w / 2 + 0.1);
+    acc.in(P(hinge, y0 - 0.03, 0.095, -side * open), () => {
+      const nb = Math.max(2, Math.round(sw / 0.16));
+      const bw = sw / nb;
+      for (let k = 0; k < nb; k++) {
+        const c = shade(col, 0.88 + rnd() * 0.2);
+        acc.boxAt(lm.wood, side * bw * (k + 0.5), (h + 0.06) / 2, 0, bw - 0.008, h + 0.06, 0.03, { color: c, uv: 'beam', s: 1 });
+      }
+      // Einschubleisten + Strebe
+      const bc = shade(col, 0.78);
+      for (const yy of [0.18, 0.82]) hewn(acc, lm.wood, side * 0.03, (h + 0.06) * yy, side * (sw - 0.03), (h + 0.06) * yy, 0.075, { color: bc, z: 0.034, z0: 0.012, c: 0.008, rough: 0.3, caps: true });
+      // ausgesägte Raute
+      acc.boxAt(lm.plain, side * sw * 0.5, (h + 0.06) * 0.5, 0.0155, 0.075, 0.075, 0.002, { color: '#1a130c' }, 0, 0, Math.PI / 4);
+      // Langbänder mit Kloben (Scharnierseite) – Feinteile
+      acc.lvl('fine', () => {
+        const iron: PO = { color: '#2b2927', skip: SKIP_NZ };
+        for (const yy of [0.18, 0.82]) {
+          acc.boxAt(lm.metal, side * sw * 0.33, (h + 0.06) * yy, 0.038, sw * 0.62, 0.032, 0.01, iron);
+          acc.boxAt(lm.metal, side * sw * 0.64, (h + 0.06) * yy, 0.038, 0.05, 0.05, 0.01, iron, 0, 0, Math.PI / 4);
+        }
+      });
     });
   }
 }
@@ -260,14 +321,15 @@ function doorFrame(f: FC, cx: number, y0: number, w: number, h: number, o: Doorw
   const { acc, lm } = f;
   const fc = o.frameColor ?? f.timber;
   if (o.stone) {
-    const so: PO = { color: o.stoneColor ?? '#d6cebe', s: 1.2 };
+    const sc = o.stoneColor ?? '#d6cebe';
+    const tint = (k: number) => shade(sc, 0.92 + hash01(k, Math.round(cx * 10), 9) * 0.14);
     let y = y0;
     let k = 0;
     while (y < y0 + h - 0.05) {
       const bh = Math.min(0.36, y0 + h - y);
       const bw = k % 2 ? 0.24 : 0.36;
-      acc.boxAt(lm.ashlar, cx - w / 2 - bw / 2 + 0.06, y + bh / 2, 0.04, bw, bh - 0.02, 0.12, so);
-      acc.boxAt(lm.ashlar, cx + w / 2 + bw / 2 - 0.06, y + bh / 2, 0.04, bw, bh - 0.02, 0.12, so);
+      ashlarBlock(acc, lm.ashlar, cx - w / 2 - bw / 2 + 0.05, y + bh / 2, bw, bh - 0.012, 0.1, tint(k), { c: 0.022, z0: -0.06 });
+      ashlarBlock(acc, lm.ashlar, cx + w / 2 + bw / 2 - 0.05, y + bh / 2, bw, bh - 0.012, 0.1, tint(k + 20), { c: 0.022, z0: -0.06 });
       y += bh;
       k++;
     }
@@ -275,17 +337,22 @@ function doorFrame(f: FC, cx: number, y0: number, w: number, h: number, o: Doorw
       const r = w / 2 + 0.16, n = 9;
       for (let i = 0; i < n; i++) {
         const a = Math.PI - ((i + 0.5) / n) * Math.PI;
-        const ax = cx + Math.cos(a) * r, ay = y0 + h + Math.sin(a) * r * 0.55;
-        acc.boxAt(lm.ashlar, ax, ay, 0.045, 0.3, (Math.PI * r) / n, 0.13, so, 0, 0, a - Math.PI / 2);
+        const key = i === (n - 1) / 2;
+        ashlarBlock(acc, lm.ashlar, cx + Math.cos(a) * r, y0 + h + Math.sin(a) * r * 0.55, key ? 0.4 : 0.3, (Math.PI * r) / n - 0.01, key ? 0.14 : 0.105, tint(i + 40), { rz: a, c: 0.022 });
       }
-      acc.boxAt(lm.ashlar, cx, y0 + h + r * 0.55 + 0.05, 0.045, 0.24, 0.32, 0.15, { ...so, color: shade(so.color as string, 1.06) });
     } else {
-      acc.boxAt(lm.ashlar, cx, y0 + h + 0.16, 0.05, w + 0.7, 0.32, 0.14, so);
+      const lw = w + 0.7, kw = 0.26, sw = (lw - kw) / 2;
+      for (const sx of [-1, 1]) ashlarBlock(acc, lm.ashlar, cx + sx * (kw / 2 + sw / 2), y0 + h + 0.16, sw - 0.01, 0.32, 0.11, tint(50 + sx), { c: 0.022 });
+      ashlarBlock(acc, lm.ashlar, cx, y0 + h + 0.18, kw - 0.01, 0.38, 0.145, tint(53), { c: 0.025 });
     }
   } else {
-    acc.boxAt(lm.wood, cx - w / 2 - 0.08, y0 + h / 2 + 0.04, 0.04, 0.16, h + 0.08, 0.16, { color: fc });
-    acc.boxAt(lm.wood, cx + w / 2 + 0.08, y0 + h / 2 + 0.04, 0.04, 0.16, h + 0.08, 0.16, { color: fc });
-    acc.boxAt(lm.wood, cx, y0 + h + 0.1, 0.05, w + 0.5, 0.2, 0.18, { color: fc });
+    const wo = { color: fc, z: 0.125, c: 0.028, z0: -0.06 };
+    for (const sx of [-1, 1]) {
+      hewn(acc, lm.wood, cx + sx * (w / 2 + 0.08), y0, cx + sx * (w / 2 + 0.08), y0 + h + 0.02, 0.17, wo);
+      // Kopfknagge unter dem Sturz
+      hewn(acc, lm.wood, cx + sx * (w / 2 + 0.14), y0 + h - 0.36, cx + sx * (w / 2 + 0.34), y0 + h + 0.04, 0.09, { color: shade(fc, 0.92), z: 0.105, bend: sx * 0.035, c: 0.016 });
+    }
+    hewn(acc, lm.wood, cx - w / 2 - 0.3, y0 + h + 0.1, cx + w / 2 + 0.3, y0 + h + 0.1, 0.2, { ...wo, z: 0.155, c: 0.035, caps: true });
   }
 }
 
@@ -353,71 +420,94 @@ export interface FrameOpts {
 
 /** Fachwerk auf einer verputzten Wand (Balken stehen 6 cm vor) */
 export function timberFrame(f: FC, bays: Bay[], o: FrameOpts): void {
-  // Fachwerk prägt das Ortsbild auch aus größerer Entfernung → bis zur Gebäude-Fernform ('near'), ohne Schatten
-  f.acc.lvl('near', () => timberBeams(f, bays, o), false);
+  // Fachwerk prägt das Ortsbild auch aus größerer Entfernung: glatte Balken bis zur Gebäude-Fernform, nah behauen
+  timberBeams(f, bays, o);
 }
+
+/** Überstand der Eckhölzer: die Ständer zweier Fassaden greifen an der Hausecke ineinander */
+const CORNER = 0.05;
 
 function timberBeams(f: FC, bays: Bay[], o: FrameOpts): void {
   const { acc, lm } = f;
-  // Balken liegen auf der Wand: Wandseite entfällt (Quader: −z, schräge Balken mit up=+z: −y)
-  const tc: PO = { color: f.timber, s: 1.2, skip: SKIP_NZ };
-  const tb: PO = { color: f.timber, s: 1.2, skip: SKIP_NY };
-  const z = 0.012, d = 0.1;
   const L0 = bays[0].x0, L1 = bays[bays.length - 1].x1;
   const sb = 0.2;
+  // LOOK: jeder Balken leicht anders getönt (Holz aus verschiedenen Stämmen, unterschiedlich verwittert)
+  const br = mulberry32(Math.round((L1 - L0) * 977 + o.yb * 131 + o.headY * 17));
+  const z = 0.012, d = 0.1;
+  /** Balken in beiden Fassungen: glatter Quader (Ferne) und behauenes Holz (Nähe) */
+  const beam = (ax: number, ay: number, bx: number, by: number, w: number, bend = 0, depth = 0.062) => {
+    const color = shade(f.timber, 0.86 + br() * 0.26);
+    const horiz = Math.abs(by - ay) < 1e-6, vert = Math.abs(bx - ax) < 1e-6;
+    if (horiz) acc.boxAt(lm.wood, (ax + bx) / 2, ay, z, Math.abs(bx - ax), w, d, { color, s: 1.2, skip: SKIP_NZ, detail: 'mid' });
+    else if (vert) acc.boxAt(lm.wood, ax, (ay + by) / 2, z, w, Math.abs(by - ay), d, { color, s: 1.2, skip: SKIP_NZ, detail: 'mid' });
+    else acc.beam(lm.wood, [ax, ay, z], [bx, by, z], w, d * 0.9, { color, s: 1.2, skip: SKIP_NY, detail: 'mid' }, [0, 0, 1]);
+    hewn(acc, lm.wood, ax, ay, bx, by, w, { color, bend, z: depth + (br() - 0.5) * 0.008 });
+  };
+  /** Holznagel (Feinteil) */
+  const peg = (x: number, y: number) => acc.boxAt(lm.wood, x, y, 0.07, 0.028, 0.028, 0.02, { color: shade(f.timber, 1.25), skip: SKIP_NZ, detail: 'fine' }, 0, 0, Math.PI / 4);
   // Schwelle / Rähm
   if (!o.noSill) {
+    const y = o.yb + sb / 2;
     if (o.door) {
-      if (o.door.x0 > L0) acc.boxAt(lm.wood, (L0 + o.door.x0) / 2, o.yb + sb / 2, z, o.door.x0 - L0, sb, d, tc);
-      if (o.door.x1 < L1) acc.boxAt(lm.wood, (o.door.x1 + L1) / 2, o.yb + sb / 2, z, L1 - o.door.x1, sb, d, tc);
-    } else acc.boxAt(lm.wood, (L0 + L1) / 2, o.yb + sb / 2, z, L1 - L0, sb, d, tc);
+      if (o.door.x0 > L0) beam(L0 - CORNER, y, o.door.x0, y, sb, 0, 0.07);
+      if (o.door.x1 < L1) beam(o.door.x1, y, L1 + CORNER, y, sb, 0, 0.07);
+    } else beam(L0 - CORNER, y, L1 + CORNER, y, sb, 0, 0.07);
   }
-  acc.boxAt(lm.wood, (L0 + L1) / 2, o.yt - sb / 2, z, L1 - L0, sb, d, tc);
+  beam(L0 - CORNER, o.yt - sb / 2, L1 + CORNER, o.yt - sb / 2, sb, 0, 0.07);
   const yP0 = o.yb + (o.noSill ? 0 : sb), yP1 = o.yt - sb;
   // Ständer
   const xs = [bays[0].x0, ...bays.map((b) => b.x1)];
-  // LOOK: jeder Balken leicht anders getönt (Holz aus verschiedenen Stämmen, unterschiedlich verwittert)
-  const br = mulberry32(Math.round((L1 - L0) * 977 + o.yb * 131 + o.headY * 17));
-  const jit = (q: PO): PO => ({ ...q, color: shade(f.timber, 0.88 + br() * 0.22) });
   xs.forEach((x, i) => {
     const corner = i === 0 || i === xs.length - 1;
-    const w = corner ? 0.24 : 0.19;
-    const xx = i === 0 ? x + w / 2 : i === xs.length - 1 ? x - w / 2 : x;
-    acc.boxAt(lm.wood, xx, (yP0 + yP1) / 2, z, w, yP1 - yP0, d, jit(tc));
+    const w = corner ? 0.26 : 0.18;
+    const xx = i === 0 ? x + w / 2 - CORNER : i === xs.length - 1 ? x - w / 2 + CORNER : x;
+    beam(xx, yP0 - 0.02, xx, yP1 + 0.02, w);
+    peg(xx, yP1 + 0.09);
+    if (!o.noSill) peg(xx, yP0 - 0.09);
   });
   // Riegel
   const rh = 0.13;
   for (const b of bays) {
-    const len = b.x1 - b.x0;
     const cx = (b.x0 + b.x1) / 2;
-    acc.boxAt(lm.wood, cx, o.headY + rh / 2, z, len, rh, d * 0.95, tc);
-    if (b.kind !== 'door') acc.boxAt(lm.wood, cx, o.sillY - rh / 2, z, len, rh, d * 0.95, tc);
+    const i0 = b.x0 + 0.08, i1 = b.x1 - 0.08;
+    beam(i0, o.headY + rh / 2, i1, o.headY + rh / 2, rh, 0, 0.055);
+    if (b.kind !== 'door') beam(i0, o.sillY - rh / 2, i1, o.sillY - rh / 2, rh, 0, 0.055);
     if (b.kind === 'brace') {
       const outerLeft = cx < 0;
       const xa = outerLeft ? b.x1 - 0.1 : b.x0 + 0.1;
       const xb = outerLeft ? b.x0 + 0.12 : b.x1 - 0.12;
-      acc.beam(lm.wood, [xa, yP0, z], [xb, yP1, z], 0.17, d * 0.9, jit(tb), [0, 0, 1]);
+      const len = Math.hypot(xb - xa, yP1 - yP0);
+      // krumm gewachsene Strebe, dazu Kopfband am Gegenständer
+      beam(xa, yP0, xb, yP1, 0.17, (outerLeft ? 1 : -1) * len * 0.045, 0.058);
+      if (Math.abs(xb - xa) > 0.9) beam(xa, yP1 - 0.62, xa + (xb - xa) * 0.4, yP1, 0.12, (outerLeft ? 1 : -1) * 0.03, 0.05);
     } else if (b.kind === 'window' && o.fancy && o.sillY - rh - yP0 > 0.35) {
       const y0 = yP0, y1 = o.sillY - rh;
-      acc.beam(lm.wood, [b.x0 + 0.1, y0, z], [b.x1 - 0.1, y1, z], 0.11, d * 0.85, tb, [0, 0, 1]);
-      acc.beam(lm.wood, [b.x1 - 0.1, y0, z], [b.x0 + 0.1, y1, z], 0.11, d * 0.85, tb, [0, 0, 1]);
+      const k = (b.x1 - b.x0) * 0.05;
+      beam(b.x0 + 0.1, y0, b.x1 - 0.1, y1, 0.115, k, 0.056);
+      beam(b.x1 - 0.1, y0, b.x0 + 0.1, y1, 0.115, -k, 0.05);
+    } else if (b.kind === 'window' && b.x1 - b.x0 > 0.9 && o.sillY - rh - yP0 > 0.35) {
+      // Fußstreben unter dem Fenster
+      const y1 = o.sillY - rh, dx = Math.min(0.45, (b.x1 - b.x0) * 0.32);
+      beam(b.x0 + 0.08 + dx, yP0, b.x0 + 0.08, y1, 0.11, 0.03, 0.05);
+      beam(b.x1 - 0.08 - dx, yP0, b.x1 - 0.08, y1, 0.11, -0.03, 0.05);
     }
   }
 }
 
 /** Ecksteine (Quaderverzahnung) an beiden Fassadenenden */
-export function quoins(f: FC, L: number, yb: number, yt: number, color: string): void {
-  f.acc.lvl('detail', () => quoinStones(f, L, yb, yt, color), false);
+/** `flip`: Läufer/Binder vertauscht – an der Nachbarfassade, damit die Steine über Eck verzahnen */
+export function quoins(f: FC, L: number, yb: number, yt: number, color: string, flip = false): void {
+  f.acc.lvl('detail', () => quoinStones(f, L, yb, yt, color, flip ? 1 : 0), false);
 }
 
-function quoinStones(f: FC, L: number, yb: number, yt: number, color: string): void {
+function quoinStones(f: FC, L: number, yb: number, yt: number, color: string, flip: number): void {
   let y = yb;
   let k = 0;
   while (y < yt - 0.1) {
-    const h = Math.min(0.34, yt - y);
-    const len = k % 2 ? 0.32 : 0.55;
+    const h = Math.min(0.3 + hash01(k, 3, 11) * 0.09, yt - y);
+    const len = ((k + flip) % 2 ? 0.32 : 0.54) + (hash01(k, 5, 11) - 0.5) * 0.08;
     for (const s of [-1, 1]) {
-      f.acc.boxAt(f.lm.ashlar, s * (L / 2 - len / 2), y + h / 2, 0.02, len, h - 0.025, 0.06, { color: shade(color, 0.95 + ((k * 7) % 5) * 0.025), s: 1.3, skip: SKIP_NZ });
+      ashlarBlock(f.acc, f.lm.ashlar, s * (L / 2 - len / 2 + 0.03), y + h / 2, len, h - 0.014, 0.045, shade(color, 0.9 + hash01(k, 7 + s, 11) * 0.16), { c: 0.018 });
     }
     y += h;
     k++;

@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { Acc, type PO, type V3 } from './mesh';
+import { coneTiles, fascia, ridgeTiles, smin, soffit, thatchHull, tileSlope, type RoofNear, type Slope } from './roofs_near';
 
 /**
  * Teil B1 – Dachformen. Alle Dächer liegen im aktuellen Rahmen des Sammlers, First entlang lokal X,
@@ -48,15 +49,112 @@ export interface RoofOpts {
   /** Windbretter am Ortgang */
   barge?: { mat: THREE.Material; color: string };
   cast?: boolean;
+  /** ausmodellierte Nahfassung (Lagen, Traufziegel, Strohhülle); die einfache Dachplatte bleibt Fernform und Schatten */
+  near?: RoofNear;
 }
 
 export function buildRoof(acc: Acc, mat: THREE.Material, R: RoofSpec, opt: RoofOpts = {}): RoofInfo {
+  const info = roofSlab(acc, mat, R, opt);
+  if (opt.near) roofNear(acc, R, opt.near, info);
+  return info;
+}
+
+/** Nahfassung passend zur Dachplatte (gleiche Ebenen, Überstände und Höhen) */
+function roofNear(acc: Acc, R: RoofSpec, near: RoofNear, info: RoofInfo): void {
+  const r: RoofNear = { ...near, s: near.kind === 'thatch' ? near.s : R.s ?? near.s };
+  const p = R.pitch, tp = Math.tan(p), cp = Math.cos(p), sp = Math.sin(p);
+  const tv = R.t / cp;
+  const ye = R.y0 - R.ovE * tp;
+  const thatch = r.kind === 'thatch';
+  if (R.kind === 'cone') {
+    const Re = R.W / 2 + R.ovE;
+    coneTiles(acc, r, Re, ye + tv, info.yTop);
+    // Untersicht
+    const n = 20;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2, Ri = R.W / 2 - 0.05;
+      const q = (a: number, rr: number, y: number): V3 => [Math.sin(a) * rr, y, Math.cos(a) * rr];
+      soffit(acc, r, q(a0, Ri, R.y0), q(a1, Ri, R.y0), q(a1, Re, ye), q(a0, Re, ye));
+    }
+    return;
+  }
+  const Zw = R.D / 2;
+  if (R.kind === 'lean') {
+    const X = R.W / 2 + R.ovG, Zlo = Zw + R.ovE, Zhi = -Zw;
+    const yb = (z: number) => R.y0 - (z + Zw) * tp;
+    if (thatch) {
+      thatchHull(acc, r, { X, Z: (Zlo - Zhi) / 2, t: tv, cp, axis: () => 'z', ridge: null, top: (_x, z) => yb(z) + tv, soft: (_x, z) => yb(z + (Zlo + Zhi) / 2) + tv, leanBack: true });
+      return;
+    }
+    tileSlope(acc, { o: [0, yb(Zlo) + tv, Zlo], u: [1, 0, 0], v: [0, sp, -cp], n: [0, cp, sp], len: (Zlo - Zhi) / cp, left: () => -X, right: () => X, eave: true }, r);
+    soffit(acc, r, [-X, yb(Zhi), Zhi], [X, yb(Zhi), Zhi], [X, yb(Zlo), Zlo], [-X, yb(Zlo), Zlo], 0.42, 0.7);
+    fascia(acc, r, [-X, yb(Zlo) - 0.02, Zlo - 0.02], [X, yb(Zlo) - 0.02, Zlo - 0.02], tv + 0.04, [0, 0, 1]);
+    for (const sx of [-1, 1]) fascia(acc, r, [sx * X, yb(Zlo) - 0.03, Zlo], [sx * X, yb(Zhi) - 0.03, Zhi], tv + 0.05, [sx, 0, 0]);
+    return;
+  }
+  const hip = R.kind === 'hip' || R.kind === 'pyramid';
+  const W = R.kind === 'pyramid' ? R.D : R.W;
+  const X = W / 2 + (hip ? R.ovE : R.ovG), Z = Zw + R.ovE;
+  const yR = R.y0 + Zw * tp + tv;
+  const zK = R.kind === 'halfhip' ? (R.hipFrac ?? 0.4) * Zw : 0;
+  const yK = R.y0 + (Zw - zK) * tp + tv;
+  const xr = R.kind === 'halfhip' ? X - zK : hip ? Math.max(0, (W - R.D) / 2) : X;
+  if (thatch) {
+    const k = 0.34;
+    const soft = (x: number, z: number) => {
+      let y = smin(yR - z * tp, yR + z * tp, k);
+      if (R.kind !== 'gable') {
+        const e = hip ? ye + tv : yK;
+        y = smin(smin(y, e + (X - x) * tp, k), e + (X + x) * tp, k);
+      }
+      return y;
+    };
+    thatchHull(acc, r, {
+      X, Z, t: tv, cp, top: (x, z) => info.top(x, z), soft, ridge: r.ridge === false ? null : xr,
+      axis: (x, z) => (R.kind !== 'gable' && (hip ? ye + tv : yK) + (X - Math.abs(x)) * tp < yR - Math.abs(z) * tp ? 'x' : 'z'),
+    });
+    for (const sz of [1, -1]) soffit(acc, r, [-X + 0.3, R.y0 + 0.02, sz * (Zw - 0.1)], [X - 0.3, R.y0 + 0.02, sz * (Zw - 0.1)], [X - 0.3, ye + 0.02, sz * (Z - 0.3)], [-X + 0.3, ye + 0.02, sz * (Z - 0.3)]);
+    return;
+  }
+  const S = hip ? 0 : r.sag ?? 0;
+  const len = Z / cp;
+  const sag = S ? (u: number, v: number) => S * Math.sin((Math.PI * (u + X)) / (2 * X)) * Math.max(0, v / len) ** 1.4 : undefined;
+  const vK = (Z - zK) / cp;
+  const left = (v: number) => (hip ? -X + v * cp : R.kind === 'halfhip' ? -X + Math.max(0, v - vK) * cp : -X);
+  for (const sz of [1, -1]) {
+    const sl: Slope = { o: [0, ye + tv, sz * Z], u: [1, 0, 0], v: [0, sp, -sz * cp], n: [0, cp, sz * sp], len, left, right: (v) => -left(v), sag, eave: true };
+    tileSlope(acc, sl, r);
+    // Untersicht: Überstand hell, Dachraum dunkel
+    const xe = hip ? W / 2 : X;
+    soffit(acc, r, [-xe, R.y0, sz * Zw], [xe, R.y0, sz * Zw], [X, ye, sz * Z], [-X, ye, sz * Z]);
+    if (R.kind === 'gable') soffit(acc, r, [-X, yR - tv, 0], [X, yR - tv, 0], [X, R.y0, sz * Zw], [-X, R.y0, sz * Zw], 0.5, 0.5);
+    fascia(acc, r, [-X, ye - 0.02, sz * (Z - 0.02)], [X, ye - 0.02, sz * (Z - 0.02)], tv + 0.04, [0, 0, sz]);
+    if (!hip) for (const sx of [-1, 1]) fascia(acc, r, [sx * X, ye - 0.02, sz * Z], [sx * X, (R.kind === 'gable' ? yR : yK) - tv - 0.02, sz * zK], tv + 0.04, [sx, 0, 0]);
+  }
+  if (hip || R.kind === 'halfhip') {
+    const zE = hip ? Z : zK, yE = hip ? ye + tv : yK;
+    for (const sx of [1, -1]) {
+      tileSlope(acc, { o: [sx * X, yE, 0], u: [0, 0, 1], v: [-sx * cp, sp, 0], n: [sx * sp, cp, 0], len: zE / cp, left: (v) => -zE + v * cp, right: (v) => zE - v * cp, eave: true }, r);
+      if (hip) soffit(acc, r, [sx * (W / 2), R.y0, -Zw], [sx * (W / 2), R.y0, Zw], [sx * X, ye, Z], [sx * X, ye, -Z]);
+      fascia(acc, r, [sx * (X - 0.02), yE - tv - 0.02, -zE], [sx * (X - 0.02), yE - tv - 0.02, zE], tv + 0.04, [sx, 0, 0]);
+    }
+  }
+  if (r.ridge === false) return;
+  const rad = r.kind === 'slate' ? 0.11 : 0.125;
+  if (xr > 0.05) ridgeTiles(acc, r, [-xr - (hip ? 0 : 0.04), yR - 0.045, 0], [xr + (hip ? 0 : 0.04), yR - 0.045, 0], rad, S / cp);
+  if (hip || R.kind === 'halfhip') {
+    const zE = hip ? Z : zK, yE = hip ? ye + tv : yK;
+    for (const sx of [1, -1]) for (const sz of [1, -1]) ridgeTiles(acc, r, [sx * (X + 0.02), yE - 0.035, sz * (zE + 0.02)], [sx * xr, yR - 0.05, 0], rad * 0.92);
+  }
+}
+
+function roofSlab(acc: Acc, mat: THREE.Material, R: RoofSpec, opt: RoofOpts): RoofInfo {
   const p = R.pitch;
   const tp = Math.tan(p);
   const cp = Math.cos(p);
   const tv = R.t / cp;
   const s = R.s ?? 1.6;
-  const o: PO = { cast: opt.cast };
+  const o: PO = { cast: opt.cast, detail: opt.near ? 'far' : undefined };
   const ok: PO = { ...o, uv: 'keep' };
   const ridgeR = opt.ridge === 'thatch' ? 0.3 : 0.12;
 
