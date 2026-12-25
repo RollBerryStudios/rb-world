@@ -34,7 +34,8 @@ export function creatureDetailTier(dist: number, current: DetailTier, nearDistan
 /**
  * Dreiecksbudget je Art und Stufe [Fern, Mittel, Fein].
  * Seit 3.1.0 sind Körper und Köpfe geformte, durchgehende Oberflächen (sculpt.ts) mit aufgesetztem Fell; dafür sind
- * Mittel und Fein angehoben (bis 3.0.0: Tiere 4,6 k/12 k, einfache Goblins/Skelette 8 k/16 k, Anführer 9 k/18 k).
+ * Mittel und Fein angehoben (bis 3.0.0: Tiere 4,6 k/12 k, Spinnen 4 k/12 k, einfache Goblins/Skelette 8 k/16 k,
+ * Anführer 9 k/18 k).
  * Die Fernstufe ist unverändert. Zum Vergleich: Figuren der Feinstufe liegen bei 40 k bis 47 k.
  */
 export const CREATURE_TRI_BUDGET: Record<MonsterModelKind, [number, number, number]> = {

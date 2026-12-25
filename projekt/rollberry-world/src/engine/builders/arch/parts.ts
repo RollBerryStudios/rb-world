@@ -201,6 +201,8 @@ function shutterPair(f: FC, cx: number, y0: number, w: number, h: number): void 
     acc.in(P(hinge, y0 - 0.03, 0.095, -side * open), () => {
       const nb = Math.max(2, Math.round(sw / 0.16));
       const bw = sw / nb;
+      // dunkle Lage hinter den Brettern: sonst blitzt die helle Wand durch die Fugen
+      acc.boxAt(lm.wood, side * sw * 0.5, (h + 0.06) / 2, -0.005, sw - 0.012, h + 0.05, 0.014, { color: shade(col, 0.4), uv: 'beam', s: 1, skip: SKIP_NZ });
       for (let k = 0; k < nb; k++) {
         const c = shade(col, 0.88 + rnd() * 0.2);
         acc.boxAt(lm.wood, side * bw * (k + 0.5), (h + 0.06) / 2, 0, bw - 0.008, h + 0.06, 0.03, { color: c, uv: 'beam', s: 1 });
