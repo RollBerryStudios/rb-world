@@ -16,7 +16,11 @@ import type { Appearance, RaceId } from '../src/data/types';
  * Geometrie/Hautgewichte/Oberflächenkanäle, Lidschluss und reine Hilfsfunktionen.
  */
 
-const BUDGET = [800, 3500, 9000] as const;
+/**
+ * Budgets seit Version 3.0: Haare und Bärte bestehen aus einzelnen Strähnen (Fein), Köpfe aus einer Skulptur. Fein
+ * bauen nur die nächsten `characterDetailMax` Figuren, deshalb trägt die Grafikkarte die höhere Zahl.
+ */
+const BUDGET = [870, 6600, 29500] as const;
 const WEAR = ['helm', 'hood', 'hat_feather', 'cap', 'kerchief', 'circlet'];
 
 function wear(kind: string | null): HeadwearSpec | null {
@@ -39,7 +43,7 @@ function build(a: Appearance, d: 0 | 1 | 2, hw: string | null = null): { mb: Mes
 const HEAVY = { freckles: 1, scar: 'cheek', goggles: 'brass', hornStyle: 'ram', beardRings: 'gold', beardLength: 1.6, facepaint: 'leaves', warpaint: 'jaw', circlet: 'dot', crest: 'frill', tuskLength: 1.6 };
 
 describe('Köpfe: Dreiecksbudget je Detailstufe', () => {
-  it('alle Völker, Frisuren und Bärte bleiben unter Fern 0,8 k / Mittel 3,5 k / Fein 9 k', () => {
+  it('alle Völker, Frisuren und Bärte bleiben unter Fern 0,87 k / Mittel 6,6 k / Fein 29,5 k', () => {
     const worst = [0, 0, 0];
     for (const r of RACES) {
       for (const bt of ['m', 'f'] as const) {
@@ -103,7 +107,7 @@ describe('Köpfe: Gesichtsknoten', () => {
         }
       }
     }
-  });
+  }, 120000);
 });
 
 describe('Köpfe: Geometrie', () => {

@@ -32,6 +32,14 @@ export interface Garment {
   scaleTorso: boolean;
   quilted: boolean;
   colorFn: ((x: number, y: number, z: number, a: number) => RGB | null) | null;
+  /** Höhe des Gürtels: hier endet das Oberteil und beginnt der Schoß/Rock (Naht liegt unter dem Gürtel) */
+  beltY: number;
+  /** Faltenstärke des Stoffs (0 = steif wie Leder und Metall) */
+  soft: number;
+  /** über dem Gürtel aufgebauschter Stoff (m) */
+  blouse: number;
+  /** vorn bis zu diesem Winkel faltenfrei (Knopfleiste, Latz, Stola liegen glatt auf) */
+  flat: number;
 }
 
 export interface LegWear {
@@ -71,6 +79,10 @@ export function deriveGarment(bs: BodySpec, o: Outfit): Garment {
     scaleTorso: false,
     quilted: false,
     colorFn: null,
+    beltY: bs.hipY + 0.06 * T,
+    soft: 0.8,
+    blouse: 0,
+    flat: 0.3,
   };
   if (!b) return g;
   const L = b.length;
@@ -122,6 +134,7 @@ export function deriveGarment(bs: BodySpec, o: Outfit): Garment {
       g.sleeveEnd = 0.92;
       g.sleeveCol = b.c2;
       g.puff = true;
+      g.vNeck = 0;
       g.cuffCol = b.c2;
       g.neckY = bs.shoulderY - 0.02 * s;
       g.hemY = bs.hipY;
@@ -141,10 +154,6 @@ export function deriveGarment(bs: BodySpec, o: Outfit): Garment {
       g.vNeck = 0.1 * s;
       g.hemY = bs.hipY - 0.02 * s;
       g.skirt = { top: bs.hipY + 0.1 * T, hem: bs.crotchY - 0.04 * s, flare: 0.06, col: b.c1, trim: scaleRGB(b.c1, 0.75), metal: false, split: false, strips: true };
-      g.colorFn = (_x, y, _z, a) => {
-        if (Math.cos(a) > 0.96 && y > bs.waistY && y < g.neckY - 0.05 * s) return b.c2;
-        return null;
-      };
       break;
     case 'apron':
       g.off = 0.007 * s;
@@ -234,6 +243,27 @@ export function deriveGarment(bs: BodySpec, o: Outfit): Garment {
       break;
     default:
       g.sleeveEnd = 0.9;
+  }
+  // Gürtelhöhe und Stofflichkeit je Art; Schoß und Rock setzen genau am Gürtel an
+  const fit: Record<string, [number, number, number, number]> = {
+    // Gürtel (Anteil am Rumpf bzw. −1 = Taille), Falten, Bausch (·s), glatte Vorderseite (Winkel)
+    shirt: [0.14, 1, 0.011, 0.22],
+    tunic: [0.2, 1, 0.012, 0.2],
+    robe: [0.2, 0.9, 0.012, 0.3],
+    vestment: [0.2, 0.9, 0.012, 0.95],
+    dress: [-1, 0.45, 0, 0.5],
+    apron: [-1, 1, 0.003, 0.75],
+    doublet: [0.14, 0.45, 0.003, 0.3],
+    jerkin: [0.2, 0.35, 0.002, 0.3],
+  };
+  const f = fit[b.kind];
+  g.soft = f ? f[1] : 0;
+  g.blouse = f ? f[2] * s : 0;
+  g.flat = f ? f[3] : 0;
+  g.beltY = f ? (f[0] < 0 ? bs.waistY : bs.hipY + f[0] * T) : bs.hipY + 0.2 * T;
+  if (g.skirt) {
+    g.skirt.top = g.beltY;
+    g.hemY = g.beltY - 0.004 * s;
   }
   return g;
 }

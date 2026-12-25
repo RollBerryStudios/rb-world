@@ -9,14 +9,16 @@ import { B } from './rig';
 import { buildHandsTiered } from './hands';
 import { garmentSurf, polyK, skinSurf, tierOf, withSurf } from './body_detail';
 
-import { torsoStations, torsoSkin, sectionAt, sectionPoint, skirtSection, skirtSkin, legEnvelope, type Section } from './body_section';
+import { torsoStations, torsoSkin, sectionAt, sectionPoint, shoulderDrape, skirtSection, skirtSkin, legEnvelope, type Section } from './body_section';
 import { deriveGarment, deriveLegs, type Garment, type LegWear } from './body_garment';
 import { bootShaftR, bootTopY, buildFeet } from './body_feet';
 import { buildGarmentExtras } from './garment_extras';
+import { foldShade, legFold, shaded, skirtFold, topOff, torsoFold } from './cloth';
 
 export { torsoStations, sectionAt, sectionPoint, torsoSkin, legEnvelope, skirtSection, skirtSkin, type Section } from './body_section';
 export { deriveGarment, deriveLegs, type Garment, type LegWear } from './body_garment';
 export { buildFeet } from './body_feet';
+export { buildArms } from './body_arms';
 export { buildGarmentExtras } from './garment_extras';
 
 const PI = Math.PI;
@@ -59,9 +61,9 @@ export function buildTorso(mb: MeshBuilder, c: BodyBuildCtx): void {
     ys.push(st[i].y);
     if (i === 0 || i === st.length - 1) continue;
     const gap = st[i + 1].y - st[i].y;
-    if (d === 1 && gap > 0.09 * s) ys.push((st[i].y + st[i + 1].y) / 2);
+    if (d === 1 && gap > 0.05 * s) ys.push((st[i].y + st[i + 1].y) / 2);
     if (d === 2) {
-      const n = gap > 0.09 * s ? 3 : gap > 0.03 * s ? 2 : 1;
+      const n = Math.max(1, Math.round(gap / (0.0165 * s)));
       for (let q = 1; q < n; q++) ys.push(lerp(st[i].y, st[i + 1].y, q / n));
     }
   }
@@ -93,41 +95,43 @@ export function buildTorso(mb: MeshBuilder, c: BodyBuildCtx): void {
   rows[0].sec.rx = 0;
   rows[0].sec.zf = 0;
   rows[0].sec.zb = 0;
-  const cols = tierOf(mb, 10, 16, 28);
+  const softFold = d === 2 && g.soft > 0 && !g.metalTorso && !g.scaleTorso;
+  const cols = tierOf(mb, 10, 18, softFold ? 64 : 32);
   // Querschnitt so weiten, dass die Fläche (Silhouette) der von Mittel entspricht
-  const kPoly = polyK(cols) / polyK(16);
+  const kPoly = polyK(cols) / polyK(18);
   const skinCol = bs.skin;
   const legOff = g.skirt ? Math.min(legs.off, g.off * 0.3) : legs.off;
-  const off = (r: Row) => (r.region === 'top' ? g.off : r.region === 'leg' ? legOff * (r.y < bs.crotchY ? 0.5 : 1) : 0);
+  const off = (r: Row) => (r.region === 'top' ? topOff(c, r.y) : r.region === 'leg' ? legOff * (r.y < bs.crotchY ? 0.5 : 1) : 0);
   const armorGroup = g.metalTorso ? G_METAL : g.scaleTorso ? G_SCALES : -1;
   // Schuppen ≈ 2,5 cm breit (8 Schuppen je Texturkachel)
   const armorTile = g.metalTorso ? 0.012 : 0.2;
   const legCol = legs.col;
-  // Fein: Stoff staut sich über dem Gürtel (Taille) in weichen Falten
-  const foldY = bs.hipY + 0.2 * (bs.shoulderY - bs.hipY);
-  const softFold = d === 2 && !g.metalTorso && !g.scaleTorso;
+  // Fein: Falten (Raffung am Gürtel, Zugfalten von der Achsel), Täler liegen auf der Grundfläche
+  const amp = 0.0115 * s;
   const fold = (r: Row, a: number) => {
     if (!softFold || r.region !== 'top') return 0;
-    const w = Math.exp(-Math.pow((r.y - foldY - 0.03 * s) / (0.035 * s), 2));
-    return w * 0.0045 * s * (0.6 + 0.4 * Math.sin(a * 7 + 1.3)) * Math.max(0, Math.sin(a * 11 + bs.seed * 6));
+    const f = torsoFold(c, r.y, a);
+    return amp * f.e * (f.h - 0.45);
   };
   // V-Ausschnitt als Einsatz ab Mittel (Fern: Vertexfarbe)
   const fineV = d > 0 && g.vNeck > 0 && !g.colorFn && !g.metalTorso && !g.scaleTorso;
   // Vertexfarbe nur noch, wo kein Einsatz entsteht; Fern ohne (die Farbfläche wäre bei 10 Spalten viel zu groß)
   const vertexV = g.vNeck > 0 && !fineV && (d > 0 || !!g.colorFn);
-  const buildPart = (sel: Row[], group: number, tile: number, surf: number) => {
+  const buildPart = (sel: Row[], group: number, tile: number, surf: number, fineCols = cols) => {
     if (sel.length < 2) return;
+    const cc = Math.min(cols, fineCols);
+    const kP = polyK(cc) / polyK(18);
     withSurf(mb, surf, () =>
       mb.grid(
         sel.length,
-        cols,
+        cc,
         true,
         (i, j, out) => {
           const r = sel[i];
-          const a = (j / cols) * PI * 2;
+          const a = (j / cc) * PI * 2;
           sectionPoint(r.sec, a, off(r) + fold(r, a), out);
-          out.x *= kPoly;
-          out.z = out.z * kPoly - 0.004 * s;
+          out.x *= kP;
+          out.z = out.z * kP - 0.004 * s;
         },
         {
           group,
@@ -136,7 +140,7 @@ export function buildTorso(mb: MeshBuilder, c: BodyBuildCtx): void {
           jitter: 0.02,
           color: (i, j, x, y, z, out) => {
             const r = sel[i];
-            const a = (j / cols) * PI * 2;
+            const a = (j / cc) * PI * 2;
             let col: RGB;
             if (r.region === 'skin') {
               col = bs.scaled && Math.cos(a) > 0.3 ? mix(skinCol, bs.belly, 0.8) : skinCol;
@@ -155,9 +159,10 @@ export function buildTorso(mb: MeshBuilder, c: BodyBuildCtx): void {
               if (quiltLines.length) {
                 for (const ql of quiltLines) if (Math.abs(y - ql) < 0.002 * s) col = scaleRGB(g.col2, 0.9);
               }
-              // Faltentiefe etwas dunkler
-              const f = fold(r, a);
-              if (f > 0) col = scaleRGB(col, 1 - 0.1 * (1 - f / (0.0045 * s)));
+              if (softFold) {
+                shaded(col, foldShade(torsoFold(c, r.y, a)), out);
+                return;
+              }
             }
             out[0] = col[0];
             out[1] = col[1];
@@ -177,9 +182,9 @@ export function buildTorso(mb: MeshBuilder, c: BodyBuildCtx): void {
     // Anschluss an die vorige Zeile (gleiche Höhe an Schnitten, sonst die Zeile darunter)
     if (i0 > 0 && rows[i0 - 1].y !== rows[i0].y) run.unshift(rows[i0 - 1]);
     const reg = rows[i0].region;
-    if (reg === 'skin') buildPart(run, c.skinGroup, c.skinTile, skinSurf(c));
+    if (reg === 'skin') buildPart(run, c.skinGroup, c.skinTile, skinSurf(c), 32);
     else if (reg === 'top') buildPart(run, armorGroup >= 0 ? armorGroup : G_MATTE, armorGroup >= 0 ? armorTile : 0.03, topSurf);
-    else buildPart(run, G_MATTE, 0.03, legSurf);
+    else buildPart(g.skirt ? run.filter((_, q) => q % 3 === 0 || q === run.length - 1) : run, G_MATTE, 0.03, legSurf, 24);
     i0 = i;
   }
   if (fineV) vNeckInsert(mb, c, kPoly);
@@ -193,7 +198,7 @@ function vNeckInsert(mb: MeshBuilder, c: BodyBuildCtx, kPoly: number): void {
   const { bs, g, st } = c;
   const s = bs.s;
   const vb = g.neckY - g.vNeck;
-  const lift = g.off + 0.0012 * s;
+  const lift = g.off + 0.0022 * s;
   const sec: Section = { y: 0, rx: 0, zf: 0, zb: 0, n: 2, bust: 0 };
   const P = new THREE.Vector3();
   // Winkel auf dem Querschnitt, an dem die Fläche die Breite x erreicht (Bisektion)
@@ -279,225 +284,6 @@ export function buildNeck(mb: MeshBuilder, c: BodyBuildCtx): void {
   );
 }
 
-export function buildArms(mb: MeshBuilder, c: BodyBuildCtx): void {
-  const { bs, g } = c;
-  const s = bs.s;
-  const d = mb.detail;
-  const len = bs.uArm + bs.fArm;
-  const seg = tierOf(mb, 6, 8, 12);
-  const kp = polyK(seg) / polyK(8);
-  const sleeveSurf = g.metalTorso ? SURF.metal : g.scaleTorso ? SURF.scales : SURF.cloth;
-  for (const side of [1, -1]) {
-    const L = side === 1;
-    const UA = L ? B.L_UARM : B.R_UARM;
-    const FA = L ? B.L_FARM : B.R_FARM;
-    const x = side * bs.shoulderX;
-    const z0 = -0.012 * s;
-    const top = bs.shoulderY;
-    const rD = bs.rUArm * 1.22;
-    // Profil: [dy, r] (Schulterkappe → Oberarm → Ellbogen → Unterarm → Handgelenk → Abschluss in der Hand).
-    // Die Kappe liegt flach und nach innen versetzt auf der Schulter (Deltamuskel geht in den Trapez über) und ragt
-    // kaum über die Schulterlinie des Rumpfes (kein „Schulterpolster“).
-    let prof: [number, number][] = [
-      [rD * 0.32, 0],
-      [rD * 0.27, rD * 0.6],
-      [rD * 0.15, rD * 0.88],
-      [0, rD],
-      [-0.2 * bs.uArm, bs.rUArm * 1.1],
-      [-0.45 * bs.uArm, bs.rUArm],
-      [-0.86 * bs.uArm, bs.rElbow * 1.18],
-      [-bs.uArm, bs.rElbow * 1.02],
-      [-bs.uArm - 0.1 * bs.fArm, bs.rElbow * 1.08],
-      [-bs.uArm - 0.3 * bs.fArm, bs.rFArm],
-      [-bs.uArm - 0.75 * bs.fArm, bs.rFArm * 0.72],
-      [-bs.uArm - bs.fArm, bs.rWrist],
-      // Abschluss rasch verjüngt: liegt ganz in der Hand (keine Zacken am Handgelenk)
-      [-bs.uArm - bs.fArm - 0.012 * s, bs.rWrist * 0.6],
-      [-bs.uArm - bs.fArm - 0.02 * s, 0],
-    ];
-    if (d === 0) prof = [0, 2, 3, 5, 7, 9, 11, 13].map((i) => prof[i]);
-    else if (d === 2) {
-      // Zwischenringe (weich interpoliert) im Ober- und Unterarm
-      const out: [number, number][] = [];
-      for (let q = 0; q < prof.length; q++) {
-        out.push(prof[q]);
-        const nx = prof[q + 1];
-        if (!nx || q < 3 || q >= prof.length - 3) continue;
-        const gap = prof[q][0] - nx[0];
-        const n = gap > 0.1 * s ? 3 : gap > 0.04 * s ? 2 : 1;
-        for (let k = 1; k < n; k++) {
-          const t = k / n;
-          const tt = t * t * (3 - 2 * t) * 0.5 + t * 0.5;
-          out.push([lerp(prof[q][0], nx[0], t), lerp(prof[q][1], nx[1], tt)]);
-        }
-      }
-      prof = out;
-    }
-    // Ärmel-Schnitt einfügen
-    type R = { dy: number; r: number; region: 'sleeve' | 'under' | 'skin' };
-    const rows: R[] = [];
-    const fracOf = (dy: number) => -dy / len;
-    const sleeveEnd = g.sleeveEnd;
-    const underEnd = g.underEnd;
-    const regionOf = (f: number): R['region'] => (f < sleeveEnd || (sleeveEnd > 0 && f < 0)) ? 'sleeve' : f < underEnd ? 'under' : 'skin';
-    const cutsF: number[] = [];
-    if (sleeveEnd > 0 && sleeveEnd < 1) cutsF.push(sleeveEnd);
-    if (underEnd > sleeveEnd && underEnd < 1) cutsF.push(underEnd);
-    const radiusAt = (dy: number) => {
-      for (let q = 0; q < prof.length - 1; q++) {
-        if (dy <= prof[q][0] && dy >= prof[q + 1][0]) return lerp(prof[q][1], prof[q + 1][1], (dy - prof[q][0]) / (prof[q + 1][0] - prof[q][0]));
-      }
-      return 0;
-    };
-    const pts: [number, number][] = [...prof];
-    for (const cf of cutsF) {
-      const dy = -cf * len;
-      const r = radiusAt(dy);
-      pts.push([dy, r], [dy - 1e-6, r]);
-    }
-    // Fein: Stoff staut sich in der Ellenbeuge und über dem Ärmelende (kleine Wülste)
-    const wr: number[] = [];
-    if (d === 2 && sleeveEnd > 0.6 && !g.metalTorso && !g.scaleTorso) {
-      for (const k of [-0.06, -0.02, 0.02, 0.06]) wr.push(-bs.uArm + k * s * 1.4);
-      if (!g.wideSleeve) for (const k of [0.035, 0.06]) wr.push(-sleeveEnd * len + k * s);
-      for (const dy of wr) if (dy > -sleeveEnd * len) pts.push([dy, radiusAt(dy)]);
-    }
-    pts.sort((a, b) => b[0] - a[0]);
-    for (const [dy, r] of pts) {
-      let region: R['region'] = regionOf(fracOf(dy));
-      if (sleeveEnd === 0 && dy > 0) region = 'skin';
-      rows.push({ dy, r, region });
-    }
-    const offOf = (row: R) => {
-      if (row.r === 0) return 0;
-      if (row.region === 'sleeve') {
-        let o = g.sleeveOff + (g.wideSleeve ? 0.004 * s : 0);
-        if (g.puff && -row.dy < bs.uArm * 0.55) o += 0.018 * s * Math.sin(clamp(-row.dy / (bs.uArm * 0.55), 0, 1) * PI) + 0.004 * s;
-        // Wülste
-        for (let k = 0; k < wr.length; k++) if (Math.abs(row.dy - wr[k]) < 1e-7) o += (k % 2 ? 0.0028 : 0.0042) * s;
-        return o;
-      }
-      if (row.region === 'under') return 0.008 * s;
-      return 0;
-    };
-    const armorSleeve = g.metalTorso ? G_METAL : g.scaleTorso ? G_SCALES : -1;
-    const ringsAll: (Ring & { region: R['region'] })[] = rows.map((row) => {
-      const y = top + row.dy;
-      // Kappe nach innen (zum Hals) versetzt
-      const capIn = row.dy > 0 ? rD * 0.55 * smoothstep(0, rD * 0.32, row.dy) : 0;
-      let sk: SkinW;
-      const elbow = -bs.uArm;
-      if (row.dy > elbow + 0.14 * bs.uArm) sk = skin1(UA);
-      else if (row.dy > elbow - 0.12 * bs.fArm) sk = skin2(UA, FA, smoothstep(elbow + 0.14 * bs.uArm, elbow - 0.12 * bs.fArm, row.dy));
-      else sk = skin1(FA);
-      const rr = (row.r + offOf(row)) * kp;
-      let col: RGB;
-      if (row.region === 'sleeve') col = g.sleeveCol;
-      else if (row.region === 'under') col = g.underCol;
-      else col = bs.skin;
-      // Bizeps vorn, Trizeps hinten etwas voller (nur am Oberarm)
-      const ua = clamp(-row.dy / bs.uArm, 0, 1);
-      const mus = row.dy < 0 && row.dy > elbow ? Math.sin(ua * PI) : 0;
-      return { c: v3(x - side * capIn, y, z0), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: rr * 0.95, rv: rr * (1.04 + 0.05 * mus), rvn: rr * (1.04 + 0.03 * mus), skin: sk, col, region: row.region };
-    });
-    // Zusammenhängende Bereiche (Ärmel, Unterärmel, Haut) je eigenes Rohr mit eigener Gruppe und Oberfläche
-    let i0 = 0;
-    for (let i = 1; i <= ringsAll.length; i++) {
-      if (i < ringsAll.length && ringsAll[i].region === ringsAll[i0].region) continue;
-      const run = ringsAll.slice(i0, i);
-      const reg = ringsAll[i0].region;
-      if (reg === 'sleeve' && armorSleeve >= 0) {
-        // Kettenärmel: Rand nach innen umgeschlagen
-        const e = run[run.length - 1];
-        if (e.ru > 0 && i < ringsAll.length) run.push({ ...e, ru: e.ru * 0.7, rv: e.rv * 0.7, rvn: (e.rvn ?? e.rv) * 0.7 });
-        withSurf(mb, sleeveSurf, () => mb.tube(run, seg, { group: armorSleeve, uvTile: g.metalTorso ? 0.012 : 0.2 }));
-      } else if (reg === 'sleeve') withSurf(mb, sleeveSurf, () => mb.tube(run, seg, { group: G_MATTE, uvTile: 0.03 }));
-      else if (reg === 'under') withSurf(mb, SURF.cloth, () => mb.tube(run, seg, { group: G_MATTE, uvTile: 0.03 }));
-      else withSurf(mb, skinSurf(c), () => mb.tube(run, seg, { group: c.skinGroup, uvTile: c.skinTile }));
-      i0 = i;
-    }
-    // Manschette (Fern ohne)
-    if (g.cuffCol && g.sleeveEnd > 0 && !g.wideSleeve && d > 0) {
-      const dy = -g.sleeveEnd * len;
-      const y = top + dy;
-      const r = (radiusAt(dy) + g.sleeveOff + 0.004 * s) * kp;
-      const sk = -dy > bs.uArm ? skin1(FA) : skin1(UA);
-      const ring = (yy: number, k: number, k2: number): Ring => ({ c: v3(x, yy, z0), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: r * k, rv: r * k2 });
-      withSurf(mb, SURF.cloth, () => {
-        if (d === 2) {
-          // Manschette mit gerolltem Rand und Naht
-          mb.tube([ring(y + 0.024 * s, 0.95, 1.02), ring(y + 0.022 * s, 1.01, 1.08), ring(y + 0.012 * s, 1.0, 1.07), ring(y + 0.004 * s, 1.02, 1.09), ring(y + 0.0015 * s, 1.0, 1.06), ring(y - 0.001 * s, 0.9, 0.96)], seg, { color: g.cuffCol!, skin: sk, uvTile: 0.03 });
-          mb.tube([ring(y + 0.0135 * s, 1.0, 1.07), ring(y + 0.0125 * s, 1.025, 1.095), ring(y + 0.0115 * s, 1.0, 1.07)], seg, { color: scaleRGB(g.cuffCol!, 0.78), skin: sk });
-        } else {
-          mb.tube([ring(y + 0.02 * s, 0.96, 1.04), ring(y + 0.018 * s, 1.0, 1.08), ring(y + 0.002 * s, 1.0, 1.08), ring(y, 0.9, 0.96)], 8, { color: g.cuffCol!, skin: sk });
-        }
-      });
-    }
-    // Trompetenärmel
-    if (g.wideSleeve) buildWideSleeve(mb, c, side, x, z0, FA, UA);
-  }
-}
-
-/** Weiter Trompetenärmel (Roben): Außenseite mit Falten (Fein), Innenfutter, Borte an der Öffnung */
-function buildWideSleeve(mb: MeshBuilder, c: BodyBuildCtx, side: number, x: number, z0: number, FA: number, UA: number): void {
-  const { bs, g } = c;
-  const s = bs.s;
-  const d = mb.detail;
-  const top = bs.shoulderY;
-  const yE = top - bs.uArm;
-  const yW = yE - bs.fArm;
-  const rE = bs.rElbow + 0.012 * s;
-  // Stationen: [y, ru, rv, zVersatz, Borte?]
-  const stn: [number, number, number, number, boolean][] = [
-    [yE + 0.02 * s, rE, rE, 0, false],
-    [yE - 0.3 * bs.fArm, rE + 0.012 * s, rE + 0.02 * s, -0.004 * s, false],
-    [yW + 0.01 * s, bs.rWrist + 0.04 * s, bs.rWrist + 0.055 * s, -0.012 * s, false],
-    [yW - 0.03 * s, bs.rWrist + 0.05 * s, bs.rWrist + 0.07 * s, -0.02 * s, true],
-    [yW - 0.045 * s, bs.rWrist + 0.05 * s, bs.rWrist + 0.07 * s, -0.022 * s, true],
-  ];
-  const sk = skin2(FA, UA, 0);
-  const cols = tierOf(mb, 7, 10, 16);
-  const trim = g.cuffCol ?? g.col;
-  // Fein: Zwischenreihen für die Falten
-  const rowsN = d === 2 ? [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4] : [0, 1, 2, 3, 4];
-  const at = (f: number) => {
-    const i = Math.min(3, Math.floor(f));
-    const t = f - i;
-    const a = stn[i], b = stn[Math.min(4, i + 1)];
-    return { y: lerp(a[0], b[0], t), ru: lerp(a[1], b[1], t), rv: lerp(a[2], b[2], t), z: lerp(a[3], b[3], t), trim: t < 0.5 ? a[4] : b[4] };
-  };
-  const pos = (f: number, j: number, inset: number, out: THREE.Vector3) => {
-    const p = at(f);
-    const a = (j / cols) * PI * 2;
-    // Falten nehmen zur Öffnung hin zu
-    const fold = d === 2 ? 1 + 0.07 * Math.sin(a * 6 + side) * smoothstep(0.5, 3, f) : 1;
-    return out.set(x + Math.cos(a) * (p.ru * fold - inset), p.y, z0 + p.z + Math.sin(a) * (p.rv * fold - inset));
-  };
-  withSurf(mb, SURF.cloth, () => {
-    mb.grid(rowsN.length, cols, true, (i, j, out) => pos(rowsN[i], j, 0, out), {
-      skin: sk,
-      uvTile: 0.03,
-      color: (i, _j, _x, _y, _z, out) => {
-        const col = at(rowsN[i]).trim ? trim : g.col;
-        out[0] = col[0];
-        out[1] = col[1];
-        out[2] = col[2];
-      },
-    });
-    // Innenfutter (gröber)
-    if (d > 0) mb.grid(rowsN.length, cols, true, (i, j, out) => pos(rowsN[i], j, 0.003 * s, out), { skin: sk, orient: -1, color: scaleRGB(g.col2, 0.6) });
-    if (d === 2) {
-      // Borte: gerollter Rand und Ziernaht
-      const ring: THREE.Vector3[] = [];
-      for (let j = 0; j <= cols; j++) ring.push(pos(4, j, -0.001 * s, new THREE.Vector3()));
-      mb.sweep(ring, [[0.0035 * s, 0.0035 * s]], 4, { color: scaleRGB(trim, 0.85), skin: sk });
-      const ring2: THREE.Vector3[] = [];
-      for (let j = 0; j <= cols; j++) ring2.push(pos(2.75, j, -0.0012 * s, new THREE.Vector3()));
-      mb.sweep(ring2, [[0.0016 * s, 0.0016 * s]], 3, { color: mix(trim, [1, 0.9, 0.6], 0.3), skin: sk });
-    }
-  });
-}
-
 /** Hände je Detailstufe (Fäustling / einfache Finger / gegliederte Finger mit Nägeln) – siehe hands.ts */
 export function buildHands(mb: MeshBuilder, c: BodyBuildCtx): void {
   buildHandsTiered(mb, c);
@@ -506,160 +292,131 @@ export function buildHands(mb: MeshBuilder, c: BodyBuildCtx): void {
 export function buildLegs(mb: MeshBuilder, c: BodyBuildCtx): void {
   const { bs, legs, g } = c;
   const s = bs.s;
-  const d = mb.detail;
+  const dt = mb.detail;
   const legLen = bs.hipY - bs.ankleY;
-  const seg = tierOf(mb, 6, 8, 12);
-  const kp = polyK(seg) / polyK(8);
-  const legSurf = c.o.legs ? garmentSurf(c.o.legs) : SURF.cloth;
   const trousers = legs.kind === 'trousers';
+  // unter bodenlangen Gewändern genügt ein schlichtes Bein
+  const hidden = !!g.skirt && g.skirt.hem < bs.kneeY - 0.1 * s;
+  const seg = tierOf(mb, 6, 9, hidden ? 12 : 22);
+  const kp = polyK(seg) / polyK(9);
+  const legSurf = c.o.legs ? garmentSurf(c.o.legs) : SURF.cloth;
+  const total = bs.thigh + bs.shin;
+  // Stiefel: das Beinkleid steckt im Schaft (bleibt darin, kein Durchstechen)
+  const bootTop = c.barefoot ? -Infinity : bootTopY(bs, c.o.feet?.kind);
+  const inBoot = bootTop > -1e9;
+  // Strecke bis zum sichtbaren Ende der Hose (Schaft bzw. Knöchel)
+  const visEnd = inBoot ? bs.hipY - bootTop : total - 0.02 * s;
+  // Profil: [Strecke unter der Hüfte, Radius, Faktor hinten (Gesäß, Wade), Faktor vorn]
+  const rT = bs.rThigh;
+  const P: [number, number, number, number][] = [
+    [-0.72 * rT, rT * 0.72, 1, 1],
+    [-0.36 * rT, rT * 0.94, 1, 1],
+    [0, rT * 1.01, 1.02, 1],
+    [0.14 * bs.thigh, rT * 1.02, 1.04, 1.02],
+    [0.45 * bs.thigh, rT * 0.91, 1.03, 1.05],
+    [0.86 * bs.thigh, bs.rKnee * 1.16, 1, 1.02],
+    [bs.thigh, bs.rKnee * 1.02, 0.96, 1.05],
+    [bs.thigh + 0.12 * bs.shin, bs.rKnee * 0.98, 1.1, 0.98],
+    [bs.thigh + 0.32 * bs.shin, bs.rCalf, 1.24, 0.94],
+    [bs.thigh + 0.7 * bs.shin, bs.rCalf * 0.7, 1.08, 0.98],
+    [total, bs.rAnkle, 1, 1],
+    [total + 0.02 * s, bs.rAnkle * 0.85, 1, 1],
+    [total + 0.035 * s, 0, 1, 1],
+  ];
+  const at = (d: number): [number, number, number] => {
+    if (d <= P[0][0]) return [P[0][1], 1, 1];
+    for (let i = 0; i < P.length - 1; i++) {
+      if (d > P[i + 1][0]) continue;
+      const t = (d - P[i][0]) / (P[i + 1][0] - P[i][0]);
+      const tt = t * t * (3 - 2 * t) * 0.5 + t * 0.5;
+      return [lerp(P[i][1], P[i + 1][1], tt), lerp(P[i][2], P[i + 1][2], tt), lerp(P[i][3], P[i + 1][3], tt)];
+    }
+    return [0, 1, 1];
+  };
+  const endD = legs.end * legLen;
+  // ── Zeilen
+  const ds: number[] = [];
+  const add = (a: number, b: number, n: number) => {
+    for (let q = 0; q < n; q++) ds.push(lerp(a, b, q / n));
+  };
+  const stop = [-0.72 * rT, 0, bs.thigh - 0.09 * s, bs.thigh + 0.08 * s, bs.thigh + 0.32 * bs.shin, total];
+  const n = dt === 0 ? [1, 1, 1, 1, 2] : dt === 1 || hidden ? [1, 3, 3, 2, 3] : [2, 10, 12, 5, 13];
+  for (let q = 0; q < n.length; q++) add(stop[q], stop[q + 1], n[q]);
+  ds.push(total, total + 0.02 * s, total + 0.035 * s);
+  if (inBoot && dt > 0) ds.push(visEnd - 0.012 * s, visEnd, visEnd + 0.006 * s);
+  if (legs.end < 1) ds.push(endD, endD + 1e-6);
+  ds.sort((a, b) => a - b);
+  const split = legs.end < 1 ? ds.findIndex((d) => d > endD + 5e-7) : ds.length;
+  const soft = trousers && dt === 2 && !hidden;
+  const amp = 0.0115 * s;
   for (const side of [1, -1]) {
     const L = side === 1;
     const TH = L ? B.L_THIGH : B.R_THIGH;
     const SH = L ? B.L_SHIN : B.R_SHIN;
     const x = side * bs.hipX;
-    const top = bs.hipY;
-    const rT = bs.rThigh;
-    let prof: [number, number, number][] = [
-      // dy, r, rückseitiger Faktor (Wade)
-      [rT, 0, 1],
-      [rT * 0.72, rT * 0.7, 1],
-      [rT * 0.38, rT * 0.93, 1],
-      [0, rT, 1],
-      [-0.12 * bs.thigh, rT * 1.02, 1],
-      [-0.42 * bs.thigh, rT * 0.92, 1],
-      [-0.86 * bs.thigh, bs.rKnee * 1.18, 1],
-      [-bs.thigh, bs.rKnee, 1],
-      [-bs.thigh - 0.12 * bs.shin, bs.rKnee * 0.98, 1.12],
-      [-bs.thigh - 0.32 * bs.shin, bs.rCalf, 1.22],
-      [-bs.thigh - 0.7 * bs.shin, bs.rCalf * 0.7, 1.05],
-      [-bs.thigh - bs.shin, bs.rAnkle, 1],
-      [-bs.thigh - bs.shin - 0.02 * s, bs.rAnkle * 0.85, 1],
-      [-bs.thigh - bs.shin - 0.035 * s, 0, 1],
-    ];
-    if (d === 0) prof = [0, 2, 3, 5, 7, 9, 11, 13].map((i) => prof[i]);
-    else if (d === 2) {
-      const out: [number, number, number][] = [];
-      for (let q = 0; q < prof.length; q++) {
-        out.push(prof[q]);
-        const nx = prof[q + 1];
-        if (!nx || q < 3 || q >= prof.length - 3) continue;
-        const gap = prof[q][0] - nx[0];
-        const n = gap > 0.12 * s ? 3 : gap > 0.05 * s ? 2 : 1;
-        for (let k = 1; k < n; k++) {
-          const t = k / n;
-          const tt = t * t * (3 - 2 * t) * 0.5 + t * 0.5;
-          out.push([lerp(prof[q][0], nx[0], t), lerp(prof[q][1], nx[1], tt), lerp(prof[q][2], nx[2], tt)]);
+    const skinAt = (d: number): SkinW => skin2(TH, SH, smoothstep(bs.thigh * 0.85, bs.thigh + 0.12 * bs.shin, d));
+    const point = (d: number, a: number, covered: boolean, lift: number, out: THREE.Vector3): THREE.Vector3 => {
+      const [r0, kb, kf] = at(d);
+      const ca = Math.cos(a), sa = Math.sin(a);
+      let r = r0, back = kb, front = kf;
+      if (covered && r0 > 0) {
+        if (trousers) {
+          // Hosenbein fällt unter dem Knie gerade
+          const w = smoothstep(bs.thigh * 0.5, bs.thigh, d);
+          r = lerp(r, Math.max(r, bs.rCalf * 0.98), w);
+          back = lerp(back, 1.05, w);
+          front = lerp(front, 1.02, w);
         }
-      }
-      prof = out;
-    }
-    const endDy = -legs.end * legLen;
-    // Stiefel: das Beinkleid steckt im Schaft (bleibt darin, kein Durchstechen)
-    const bootTop = c.barefoot ? -Infinity : bootTopY(bs, c.o.feet?.kind);
-    const rows: { dy: number; r: number; back: number; covered: boolean; bump: number }[] = [];
-    for (const p of prof) rows.push({ dy: p[0], r: p[1], back: p[2], covered: p[0] >= endDy, bump: 0 });
-    const interp = (dy: number) => {
-      for (let q = 0; q < prof.length - 1; q++) {
-        if (dy <= prof[q][0] && dy >= prof[q + 1][0]) {
-          const t = (dy - prof[q][0]) / (prof[q + 1][0] - prof[q][0]);
-          return { r: lerp(prof[q][1], prof[q + 1][1], t), back: lerp(prof[q][2], prof[q + 1][2], t) };
+        r += legs.off;
+        if (trousers && dt > 0) {
+          // Stoff staut sich über Schaft bzw. Knöchel
+          const tc = (visEnd - d) / (0.09 * s);
+          if (tc > 0) r += 0.011 * s * smoothstep(0, 0.3, tc) * (1 - smoothstep(0.3, 1.5, tc));
         }
+        if (soft) {
+          const f = legFold(c, side, d, a, visEnd);
+          r += amp * f.e * (f.h - 0.5);
+        }
+        if (inBoot && d > visEnd - 0.002 * s) r = Math.min(r, bootShaftR(bs, legs.off, bs.hipY - d) * 0.88);
       }
-      return { r: 0, back: 1 };
+      r = (r + (r > 0 ? lift : 0)) * kp;
+      return out.set(x + side * ca * r, bs.hipY - d, sa * r * (sa > 0 ? front : back));
     };
-    if (legs.end < 1) {
-      const { r, back } = interp(endDy);
-      rows.push({ dy: endDy, r, back, covered: true, bump: 0 }, { dy: endDy - 1e-6, r, back, covered: false, bump: 0 });
-    }
-    // Fein: Hose staut sich über dem Knöchel (in Stiefeln: über dem Stiefelschaft) und hinter dem Knie
-    if (d === 2 && trousers) {
-      const ank = -bs.thigh - bs.shin;
-      const base = bootTop > -1e9 ? bootTop - top + 0.004 * s : ank + 0.072 * s;
-      for (const [k, b] of [[0, 0.004], [0.03, 0.003], [0.06, 0.0035]] as [number, number][]) {
-        const dy = base + k * s;
-        if (dy > -bs.thigh - 0.05 * s) continue;
-        rows.push({ dy, ...interp(dy), covered: true, bump: b * s });
-      }
-      for (const [k, b] of [[-0.03, 0.002], [0.0, 0.003], [0.03, 0.002]] as [number, number][]) {
-        const dy = -bs.thigh + k * s;
-        rows.push({ dy, ...interp(dy), covered: true, bump: b * s });
-      }
-    }
-    rows.sort((a, b) => b.dy - a.dy);
-    const rings: (Ring & { cov: boolean })[] = rows.map((row) => {
-      let sk: SkinW;
-      const knee = -bs.thigh;
-      if (row.dy > knee + 0.15 * bs.thigh) sk = skin1(TH);
-      else if (row.dy > knee - 0.12 * bs.shin) sk = skin2(TH, SH, smoothstep(knee + 0.15 * bs.thigh, knee - 0.12 * bs.shin, row.dy));
-      else sk = skin1(SH);
-      let r = row.r;
-      let back = row.back;
-      if (row.covered && r > 0) {
-        if (trousers && row.dy < -bs.thigh * 0.5) {
-          r = Math.max(r, bs.rCalf * 0.95);
-          back = 1.05;
-        }
-        r += legs.off + row.bump;
-        const y = top + row.dy;
-        if (y < bootTop - 0.004 * s) r = Math.min(r, bootShaftR(bs, legs.off, y) * 0.88);
-      }
-      r *= kp;
-      return { c: v3(x, top + row.dy, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: r, rv: r, rvn: r * back, skin: sk, col: row.covered ? legs.col : bs.skin, cov: row.covered };
-    });
-    const firstSkin = rings.findIndex((r) => !r.cov && r.ru > 0);
-    if (firstSkin < 0) withSurf(mb, legSurf, () => mb.tube(rings, seg, { uvTile: 0.03 }));
-    else {
-      withSurf(mb, legSurf, () => mb.tube(rings.slice(0, firstSkin), seg, { uvTile: 0.03 }));
-      withSurf(mb, skinSurf(c), () => mb.tube(rings.slice(firstSkin), seg, { group: c.skinGroup, uvTile: c.skinTile }));
-    }
+    const part = (i0: number, i1: number, covered: boolean) => {
+      const run = ds.slice(i0, i1);
+      if (run.length < 2) return;
+      const col = covered ? legs.col : bs.skin;
+      withSurf(mb, covered ? legSurf : skinSurf(c), () =>
+        mb.grid(run.length, seg, true, (q, j, out) => point(run[q], (j / seg) * PI * 2, covered, 0, out), {
+          group: covered ? G_MATTE : c.skinGroup,
+          uvTile: covered ? 0.03 : c.skinTile,
+          skin: (q) => skinAt(run[q]),
+          color: covered && soft ? (q, j, _x, _y, _z, out) => shaded(col, foldShade(legFold(c, side, run[q], (j / seg) * PI * 2, visEnd), 0.4), out) : col,
+        }),
+      );
+    };
+    part(0, split, true);
+    if (split < ds.length) part(split, ds.length, false);
     const ring = (y: number, ru: number, rv: number): Ring => ({ c: v3(x, y, 0), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: ru * kp, rv: rv * kp });
-    // Hosensaum (Fern ohne)
-    if (trousers && d > 0 && bootTop > -1e9) {
-      // in Stiefeln: Saum unsichtbar; Fein: Außennaht bis zum Schaft
-      if (d === 2) {
-        const pts: THREE.Vector3[] = [];
-        const dyEnd = bootTop - top + 0.03 * s;
-        for (let q = 0; q <= 6; q++) {
-          const dy = lerp(-0.02 * bs.thigh, dyEnd, q / 6);
-          const rr = interp(dy).r;
-          const w = dy < -bs.thigh * 0.5 ? Math.max(rr, bs.rCalf * 0.95) : rr;
-          pts.push(v3(x + side * (w + legs.off) * kp, top + dy, 0));
-        }
-        withSurf(mb, legSurf, () =>
-          mb.sweep(pts, [[0.0018 * s, 0.0012 * s]], 3, {
-            color: scaleRGB(legs.col, 0.72),
-            skins: pts.map((p) => (p.y > bs.kneeY + 0.04 * s ? skin1(TH) : p.y > bs.kneeY - 0.04 * s ? skin2(TH, SH, 0.5) : skin1(SH))),
-          }),
-        );
-      }
-    } else if (trousers && d > 0) {
+    if (trousers && dt === 2 && !hidden) {
+      // Außennaht
+      const pts: THREE.Vector3[] = [];
+      const seamD: number[] = [];
+      for (let q = 0; q <= 22; q++) seamD.push(lerp(0.02 * bs.thigh, visEnd - 0.01 * s, q / 22));
+      for (const d of seamD) pts.push(point(d, 0, true, 0.0004 * s, new THREE.Vector3()));
+      withSurf(mb, legSurf, () => mb.sweep(pts, [[0.0016 * s, 0.0011 * s]], 3, { color: scaleRGB(legs.col, 0.7), skins: seamD.map(skinAt) }));
+    }
+    if (trousers && dt > 0 && !inBoot) {
       const yH = bs.ankleY + 0.02 * s;
-      const r = bs.rAnkle + legs.off + 0.008 * s;
-      withSurf(mb, legSurf, () => {
-        mb.tube([ring(yH + 0.03 * s, bs.rAnkle * 1.2 + legs.off, bs.rAnkle * 1.2 + legs.off), ring(yH + 0.01 * s, r, r * 1.08), ring(yH, r, r * 1.08), ring(yH - 0.002 * s, r * 0.8, r * 0.85)], seg, {
-          color: scaleRGB(legs.col, 0.9),
-          skin: skin1(SH),
-        });
-        if (d === 2) {
-          // Außennaht entlang des Beins
-          const pts: THREE.Vector3[] = [];
-          for (let q = 0; q <= 8; q++) {
-            const dy = lerp(-0.02 * bs.thigh, -bs.thigh - bs.shin + 0.04 * s, q / 8);
-            const rr = interp(dy).r;
-            const w = trousers && dy < -bs.thigh * 0.5 ? Math.max(rr, bs.rCalf * 0.95) : rr;
-            pts.push(v3(x + side * (w + legs.off) * kp * 1.0, top + dy, 0));
-          }
-          mb.sweep(pts, [[0.0018 * s, 0.0012 * s]], 3, {
-            color: scaleRGB(legs.col, 0.72),
-            skins: pts.map((p) => (p.y > bs.kneeY + 0.04 * s ? skin1(TH) : p.y > bs.kneeY - 0.04 * s ? skin2(TH, SH, 0.5) : skin1(SH))),
-          });
-        }
-      });
-    } else if (legs.kind === 'underpants' && !g.skirt && d > 0) {
-      const yH = top + endDy;
-      const r = bs.rThigh * 0.95 + legs.off + 0.003 * s;
+      const r = bs.rAnkle + legs.off + 0.01 * s;
+      withSurf(mb, legSurf, () =>
+        mb.tube([ring(yH + 0.03 * s, r * 0.96, r * 1.02), ring(yH + 0.026 * s, r * 1.04, r * 1.12), ring(yH + 0.002 * s, r * 1.04, r * 1.12), ring(yH, r, r * 1.08), ring(yH - 0.001 * s, r * 0.8, r * 0.85)], seg, { color: scaleRGB(legs.col, 0.9), skin: skin1(SH) }),
+      );
+    } else if (legs.kind === 'underpants' && !g.skirt && dt > 0) {
+      const yH = bs.hipY - endD;
+      const r = at(endD)[0] + legs.off + 0.003 * s;
       withSurf(mb, SURF.cloth, () =>
-        mb.tube([ring(yH + 0.012 * s, r, r), ring(yH, r, r), ring(yH - 0.002 * s, r * 0.9, r * 0.9)], seg, { color: scaleRGB(legs.col, 0.9), skin: skin1(TH) }),
+        mb.tube([ring(yH + 0.012 * s, r, r * 1.04), ring(yH, r, r * 1.04), ring(yH - 0.002 * s, r * 0.9, r * 0.94)], seg, { color: scaleRGB(legs.col, 0.9), skin: skin1(TH) }),
       );
     }
   }
@@ -673,75 +430,105 @@ export function buildSkirt(mb: MeshBuilder, c: BodyBuildCtx): void {
   const d = mb.detail;
   const top = sk.top;
   const hem = sk.hem;
-  const N = tierOf(mb, 3, 6, 9);
+  const long = top - hem > 0.45 * s;
+  const hard = sk.metal || !!sk.scales;
+  const cloth = !hard && !sk.strips;
+  const N = tierOf(mb, 3, 6, long ? 16 : 10);
+  // Borte am Saum (doppelte Zeile als scharfe Farbkante)
+  const trimW = (long ? 0.042 : 0.026) * s;
   const ys: number[] = [];
   for (let q = 0; q <= N; q++) ys.push(lerp(top, hem, Math.pow(q / N, 0.9)));
   if (sk.trim && d > 0) {
-    const hy = hem + 0.025 * s;
-    ys.splice(ys.length - 1, 0, hy, hy);
+    ys.push(hem + trimW + 1e-6, hem + trimW);
+    ys.sort((a, b) => b - a);
   }
-  const rowSec = (y: number) => skirtSection(c, y);
-  const cols = tierOf(mb, 10, 16, sk.strips ? 30 : 32);
-  const kp = polyK(cols) / polyK(16);
+  const cols = tierOf(mb, 10, 20, cloth ? (long ? 84 : 64) : sk.strips ? 40 : 36);
+  const kp = polyK(cols) / polyK(20);
   const skinFn = (_i: number, _j: number, x: number, y: number, _z: number): SkinW => skirtSkin(c, x, y, hem);
-  const trimStart = sk.trim && d > 0 ? ys.length - 2 : 99;
-  const hard = sk.metal || sk.scales;
   const seed = bs.seed * 17;
+  // Falten: lange Röcke tief und breit, Schöße eng und flach
+  const pleats = Math.round((long ? 15 : 17) * clamp(bs.ws, 0.8, 1.25));
+  const depthMax = (long ? 0.042 : 0.02) * s * Math.max(0.55, g.soft);
+  const span = top - hem;
   // Lederstreifen (Fein): 10 Streifen mit Schlitzen, leicht unterschiedlich lang
   const strips = 10;
   const stripOf = (a: number) => {
     const u = ((a / (PI * 2)) * strips) % 1;
     return Math.min(u, 1 - u) * 2; // 0 an der Kante … 1 Mitte
   };
-  const point = (i: number, j: number, inset: number, out: THREE.Vector3, cc = cols) => {
+  const angleOf = (j: number, cc = cols) => (sk.split ? 0.08 + (j / cc) * (PI * 2 - 0.16) : (j / cc) * PI * 2); // vorne leicht geöffnet
+  // unter Vorderborte und Stola liegt der Rock glatt
+  const flat = long ? g.flat * 0.8 : 0;
+  const foldAt = (y: number, a: number) => {
+    const f = skirtFold(bs.seed, a, (top - y) / span, pleats);
+    if (flat > 0) f.e *= smoothstep(flat * 0.35, flat, Math.min(a, PI * 2 - a));
+    return f;
+  };
+  const point = (i: number, j: number, inset: number, out: THREE.Vector3, cc = cols, lining = false) => {
     let y = ys[i];
-    const r = rowSec(y);
-    let a = (j / cc) * PI * 2;
-    if (sk.split) a = 0.08 + (j / cc) * (PI * 2 - 0.16); // vorne leicht geöffnet
+    const r = skirtSection(c, y);
+    const a = angleOf(j, cc);
     const sa = Math.sin(a), ca = Math.cos(a);
     const ex = 2 / 2.3;
     const px = Math.sign(sa) * Math.pow(Math.abs(sa), ex);
     const pz = Math.sign(ca) * Math.pow(Math.abs(ca), ex);
-    // Faltenwurf: Mittel ein Sinus, Fein unregelmäßige tiefe Falten, Fern glatt
-    const depth = smoothstep(top, hem, y);
-    let famp = 0.035 * depth * (hard ? 0.3 : 1);
-    let wave = Math.sin(a * 9);
-    if (d === 2) {
-      famp = (hard ? 0.012 : 0.05) * depth;
-      wave = 0.62 * Math.sin(a * 9 + seed) + 0.38 * Math.sin(a * 17 + seed * 1.7);
-      if (sk.strips) wave = -0.5 * (1 - stripOf(a)) * (1 - stripOf(a));
-    }
-    if (d === 0) famp = 0;
-    const fold = inset > 0 ? 1 - famp : 1 + famp * wave;
+    const t = (top - y) / span;
+    let push = 0;
+    if (lining && cloth) push = -depthMax * 0.42 * t;
+    else if (cloth && d === 2) {
+      const f = foldAt(y, a);
+      push = depthMax * f.e * (f.h - 0.5) * lerp(0.35, 1, t);
+      // Saum schwingt leicht
+      if (i === ys.length - 1) y += 0.006 * s * (f.h - 0.5) * f.e;
+    } else if (cloth && d === 1) push = depthMax * 0.55 * t * Math.sin(a * 7 + seed);
+    else if (d === 2 && sk.strips) push = -0.5 * (1 - stripOf(a)) * (1 - stripOf(a)) * 0.014 * s * t;
+    else if (d > 0) push = 0.006 * s * t * Math.sin(a * 9 + seed);
+    const o = push - inset;
     // Fein: Saum gezackt (Kettenhemd) bzw. Streifen unterschiedlich lang
     if (d === 2 && i === ys.length - 1) {
       if (sk.metal) y -= 0.01 * s * Math.abs(((a / (PI * 2)) * 28) % 1 - 0.5) * 2;
       else if (sk.strips) y += 0.008 * s * Math.sin(Math.floor((a / (PI * 2)) * strips) * 2.3 + seed);
     }
-    out.set(px * (r.rx - inset) * fold * kp, y, ((pz >= 0 ? pz * (r.zf - inset) : pz * (r.zb - inset)) * fold) * kp - 0.004 * s);
+    out.set(px * (r.rx + o) * kp, y, (pz >= 0 ? pz * (r.zf + o) : pz * (r.zb + o)) * kp - 0.004 * s);
     return out;
   };
   const surf = c.o.body ? garmentSurf(c.o.body) : SURF.cloth;
+  // bestickte Borte (Stoff): eigene Zeilen unter der Schnittkante
+  const band = cloth && !!sk.trim && d > 0;
+  const iCut = band ? ys.findIndex((y) => y <= hem + trimW + 1e-7) : ys.length;
+  const inTrim = (i: number) => !!sk.trim && d > 0 && ys[i] < hem + trimW + 5e-7;
+  if (band) {
+    const n = ys.length - iCut;
+    // u in Bortenbreiten, auf ganze Rapporte gerundet (Rapport = 1,25 Breiten)
+    const r = skirtSection(c, hem);
+    const reps = Math.max(8, Math.round((PI * (r.rx + (r.zf + r.zb) / 2)) / (trimW * 1.25)));
+    withSurf(mb, SURF.trim, () =>
+      mb.grid(n, sk.split ? cols + 1 : cols, !sk.split, (i, j, out) => point(iCut + i, j, -0.0006 * s, out), {
+        skin: skinFn,
+        uv: (i, j) => [(j / cols) * reps * 1.25, (ys[iCut + i] - hem) / trimW],
+        color: (i, j, _x, _y, _z, out) => shaded(sk.trim!, d === 2 ? foldShade(foldAt(ys[iCut + i], angleOf(j)), 0.46) : 1, out),
+      }),
+    );
+  }
   withSurf(mb, surf, () => {
-    mb.grid(ys.length, sk.split ? cols + 1 : cols, !sk.split, (i, j, out) => point(i, j, 0, out), {
+    mb.grid(band ? iCut : ys.length, sk.split ? cols + 1 : cols, !sk.split, (i, j, out) => point(i, j, 0, out), {
       group: sk.metal ? G_METAL : sk.scales ? G_SCALES : G_MATTE,
       uvTile: sk.metal ? 0.012 : sk.scales ? 0.2 : 0.03,
       skin: skinFn,
-      jitter: 0.03,
+      jitter: cloth && d === 2 ? 0 : 0.03,
       color: (i, j, _x, _y, _z, out) => {
-        let col = i >= trimStart ? sk.trim! : sk.col;
+        let col = inTrim(i) ? sk.trim! : sk.col;
+        const a = angleOf(j);
+        let k = 1;
         if (sk.strips && i > 1) {
           if (d === 2) {
-            const e = stripOf(((j / cols) * PI * 2));
-            if (e < 0.25) col = scaleRGB(col, 0.62 + 0.38 * (e / 0.25));
-          } else if (j % 4 === 0) col = scaleRGB(col, 0.6);
+            const e = stripOf(a);
+            if (e < 0.25) k = 0.62 + 0.38 * (e / 0.25);
+          } else if (j % 4 === 0) k = 0.6;
         }
-        // Fein: Faltentiefe dunkler
-        if (d === 2 && !hard && !sk.strips) {
-          const a = (j / cols) * PI * 2;
-          const w = 0.62 * Math.sin(a * 9 + seed) + 0.38 * Math.sin(a * 17 + seed * 1.7);
-          col = scaleRGB(col, 1 + 0.07 * w * smoothstep(top, hem, ys[i]));
-        }
+        if (cloth && d === 2) k = foldShade(foldAt(ys[i], a), 0.46);
+        else if (cloth && d === 1) k = 1 + 0.09 * Math.sin(a * 7 + seed) * ((top - ys[i]) / span);
+        col = scaleRGB(col, k);
         out[0] = col[0];
         out[1] = col[1];
         out[2] = col[2];
@@ -749,20 +536,30 @@ export function buildSkirt(mb: MeshBuilder, c: BodyBuildCtx): void {
     });
     // Innenseite (gröber – liegt innen; Fern ohne)
     if (d > 0) {
-      const ic = d === 2 ? 16 : 10;
-      mb.grid(ys.length, sk.split ? ic + 1 : ic, !sk.split, (i, j, out) => point(i, Math.round(((j * cols) / ic) * 1000) / 1000, 0.006 * s, out), {
+      const ic = d === 2 ? 28 : 10;
+      const irows = d === 2 ? [0, Math.floor(ys.length * 0.4), Math.floor(ys.length * 0.75), ys.length - 1] : ys.map((_, i) => i);
+      mb.grid(irows.length, sk.split ? ic + 1 : ic, !sk.split, (i, j, out) => point(irows[i], Math.round(((j * cols) / ic) * 1000) / 1000, (cloth ? 0.008 : 0.006) * s, out, cols, true), {
         group: sk.metal ? G_METAL : G_MATTE,
         skin: skinFn,
         orient: -1,
-        color: scaleRGB(hard ? sk.col : g.col2, 0.45),
+        color: scaleRGB(hard ? sk.col : g.col2, 0.4),
       });
     }
-    // Fein: gerollter Saum (Stoff) bzw. Saumkante
-    if (d === 2 && !sk.metal && !sk.scales && !sk.strips) {
-      const ring: THREE.Vector3[] = [];
-      const n = sk.split ? cols : cols;
-      for (let j = 0; j <= n; j++) ring.push(point(ys.length - 1, sk.split ? j : j % cols, -0.0015 * s, new THREE.Vector3()).add(v3(0, 0.003 * s, 0)));
-      mb.sweep(ring, [[0.0032 * s, 0.0032 * s]], 4, { color: scaleRGB(sk.trim ?? sk.col, 0.86), skins: ring.map((p) => skirtSkin(c, p.x, p.y, hem)) });
+    // Fein: gerollter Saum und Ziernaht über der Borte
+    if (d === 2 && cloth) {
+      const n = cols;
+      const ringAt = (i: number, lift: number, dy: number) => {
+        const ring: THREE.Vector3[] = [];
+        for (let j = 0; j <= n; j++) ring.push(point(i, sk.split ? j : j % cols, -lift, new THREE.Vector3()).add(v3(0, dy, 0)));
+        return ring;
+      };
+      const h0 = ringAt(ys.length - 1, 0.0012 * s, 0.002 * s);
+      mb.sweep(h0, [[0.0028 * s, 0.0028 * s]], 4, { color: scaleRGB(sk.trim ?? sk.col, 0.86), skins: h0.map((p) => skirtSkin(c, p.x, p.y, hem)) });
+      if (sk.trim) {
+        const i = ys.findIndex((y) => y <= hem + trimW + 1e-7);
+        const h1 = ringAt(i, 0.0008 * s, 0);
+        mb.sweep(h1, [[0.0017 * s, 0.0017 * s]], 3, { color: mix(sk.trim, [1, 0.92, 0.7], 0.25), skins: h1.map((p) => skirtSkin(c, p.x, p.y, hem)) });
+      }
     }
   });
 }
@@ -789,44 +586,40 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
   const tail = bs.race.features.tail ? 0.05 * s : 0;
   const skirtOut = g.skirt ? g.skirt.flare : 0;
   const shR = bs.shoulderX + bs.rUArm * 1.3 + g.sleeveOff + 0.02 * s;
-  // Aufbau (Version 2.5): ein Schulterkragen liegt über Nacken und Schultern, darunter fällt eine Rückenbahn in
-  // tiefen Falten bis zum Saum. Die Arme bleiben frei – von hinten ist die Figur zu sehen statt einer Glocke.
-  const yTop = bs.shoulderY + 0.06 * s;
-  const yCap = bs.shoulderY - 0.078 * s; // Saum des Schulterkragens
-  const yBack = bs.shoulderY - 0.02 * s; // Ansatz der Rückenbahn (unter dem Kragen)
+  // Aufbau: ein Schulterkragen liegt auf Nacken und Schultern (Hülle aus Rumpf und Schulterkugeln), darunter fällt
+  // eine Rückenbahn in tiefen Falten bis zum Saum. Die Arme bleiben frei.
+  const yTop = bs.shoulderY + 0.05 * s;
+  const yCap = bs.shoulderY - 0.125 * s; // Saum des Schulterkragens
+  const yBack = yCap + 0.05 * s; // Ansatz der Rückenbahn (unter dem Kragen)
   const yHem = bs.shoulderY - cl.length * (bs.shoulderY - 0.1 * bs.H);
-  const capW = Math.max(bs.shoulderW + 0.035 * s, shR);
-  const cols = tierOf(mb, 8, 14, 22);
+  const cols = tierOf(mb, 8, 16, 40);
 
   /** Faltenwurf quer über die Bahn (u = −1 … 1): wenige breite Falten, fein dazu schmale, unregelmäßige */
   const wave = (u: number) => (dt === 2 ? 0.62 * Math.sin(u * 8.5 + seed) + 0.38 * Math.sin(u * 17 + seed * 1.9) : Math.sin(u * 8.5 + seed));
 
-  // ── Schulterkragen: vom Hals schräg über die Schultern, vorn bis an die Schulterkugel
-  const RC = tierOf(mb, 3, 4, 6);
+  // ── Schulterkragen: vom Hals über die Schulterkugel, vorn offen
+  const capOff = Math.max(g.off, g.sleeveOff + (g.puff ? 0.014 * s : 0.004 * s)) + 0.008 * s;
+  const drape = shoulderDrape(bs, st, capOff);
+  const RC = tierOf(mb, 4, 6, 12);
   const capYs: number[] = [];
-  for (let q = 0; q < RC; q++) capYs.push(lerp(yTop, yCap, q / (RC - 1)));
-  const capProf = (y: number) => {
-    const t = clamp((yTop - y) / (yTop - yCap), 0, 1);
-    // abfallende Schulterlinie statt Kleiderbügel: erst schräg nach außen, dann über die Schulterkugel nach unten
-    const f = Math.pow(Math.sin((Math.min(1, t / 0.7) * PI) / 2), 0.85);
-    const lip = smoothstep(0.7, 1, t);
-    return {
-      rx: lerp(bs.rNeck * 1.45 + 0.01 * s, capW, f) + 0.014 * s * lip,
-      zb: lerp(bs.rNeck * 1.4, bs.dChestB + 0.048 * s, smoothstep(0, 0.62, t)) + 0.01 * s * lip,
-      zf: lerp(bs.rNeck * 1.2, bs.dChestF * 0.62, t),
-      arc: lerp(2.45, 1.9, t),
-    };
-  };
+  // oben dicht: dort läuft der Stoff fast waagrecht nach außen
+  for (let q = 0; q < RC; q++) capYs.push(lerp(yTop, yCap, Math.pow(q / (RC - 1), 1.15)));
   const capPoint = (i: number, j: number, inset: number, out: THREE.Vector3) => {
     const y = capYs[i];
-    const p = capProf(y);
-    const u = (j / cols) * 2 - 1;
-    const a = PI + u * p.arc;
-    const sa = Math.sin(a), ca = Math.cos(a);
     const t = i / (RC - 1);
-    const fold = 1 + (dt === 0 ? 0 : 0.035 * t * t) * Math.sin(u * 15 + seed * 0.7);
-    const z = ca < 0 ? ca * (p.zb - inset) : ca * (p.zf - inset);
-    return out.set(sa * (p.rx - inset) * fold, y, z * fold - 0.01 * s);
+    const u = (j / cols) * 2 - 1;
+    // vorn vom Schlüsselbein schräg zur Seite geschnitten
+    const a = PI + u * lerp(2.62, 2.0, smoothstep(0, 1, t));
+    const f = dt === 0 ? 0 : (0.5 + 0.5 * Math.sin(u * 15 + seed * 0.7)) * (dt === 2 ? 0.011 : 0.007) * s * t * t;
+    const r = drape(y, a) - inset + f + 0.006 * s * smoothstep(0.6, 1, t);
+    return out.set(Math.sin(a) * r, y, Math.cos(a) * r - 0.004 * s);
+  };
+  const capSkin = (i: number, j: number): SkinW => {
+    // Seiten heben sich mit den Oberarmen
+    const u = (j / cols) * 2 - 1;
+    const a = PI + u * 2.2;
+    const w = 0.55 * smoothstep(0.55, 0.98, Math.abs(Math.sin(a))) * smoothstep(0.25, 1, i / (RC - 1));
+    return w > 0.01 ? skin2(B.CHEST, Math.sin(a) > 0 ? B.L_UARM : B.R_UARM, w) : skin1(B.CHEST);
   };
 
   // ── Rückenbahn: liegt auf einer Hüllkurve um Rücken, Arme und Rock; ihre Breite bestimmt der Bogen
@@ -842,7 +635,7 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
     // halbe Breite der Bahn: an den Schultern knapp schulterbreit, zum Saum hin weiter
     const w = cloakPanelHalfWidth(bs, yy, skirtOut);
     // oben dichter am Rücken, damit der Ansatz unter dem Kragen verschwindet
-    return { rx, zb: zb * lerp(0.86, 1, smoothstep(0, 0.12 * s, yBack - y)), arc: Math.asin(Math.min(0.96, w / rx)) };
+    return { rx, zb: zb * lerp(0.9, 1, smoothstep(0, 0.12 * s, yBack - y)), arc: Math.asin(Math.min(0.96, w / rx)) };
   };
   const depthAt = (y: number) => Math.pow(smoothstep(yBack, yHem, y), 0.75);
   const skinFn = (i: number): SkinW => {
@@ -862,7 +655,16 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
     // Falten: zum Saum hin tiefer; Faltenrücken hängen dort etwas tiefer als die Täler (kein Lineal-Saum)
     const fold = 1 + (dt === 2 ? 0.12 : 0.105) * depth * w;
     const hang = 0.014 * s * w * depth * depth;
-    return out.set(Math.sin(a) * (p.rx - inset) * fold, y - hang, Math.cos(a) * (p.zb - inset) * fold - 0.01 * s);
+    out.set(Math.sin(a) * (p.rx - inset) * fold, y - hang, Math.cos(a) * (p.zb - inset) * fold - 0.01 * s);
+    // Ansatz steckt unter dem Kragen
+    if (y > yCap - 0.03 * s) {
+      const lim = drape(y, Math.atan2(out.x, out.z)) - 0.005 * s - inset;
+      const r = Math.hypot(out.x, out.z);
+      const k = lerp(1, Math.min(1, lim / r), smoothstep(yCap - 0.03 * s, yCap, y));
+      out.x *= k;
+      out.z *= k;
+    }
+    return out;
   };
   /** Stofffarbe mit Faltenschatten: Rücken heller, Täler dunkler; unter dem Kragen und am Saum etwas dunkler */
   const shade = (i: number, j: number, out: number[]) => {
@@ -884,12 +686,27 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
     });
     mb.grid(ys.length, cols + 1, false, (i, j, out) => point(i, j, 0.005 * s, out), { color: cl.c2, skin: skinFn, orient: -1 });
     // Schulterkragen
-    mb.grid(RC, cols + 1, false, (i, j, out) => capPoint(i, j, 0, out), { color: cl.c1, skin: skin1(B.CHEST), jitter: 0.04, uvTile: 0.03 });
+    mb.grid(RC, cols + 1, false, (i, j, out) => capPoint(i, j, 0, out), {
+      color: (i, j, _x, _y, _z, out) => shaded(cl.c1, dt === 0 ? 1 : 1 + (0.5 * Math.sin(((j / cols) * 2 - 1) * 15 + seed * 0.7) - 0.3) * 0.22 * Math.pow(i / (RC - 1), 2), out),
+      skin: capSkin,
+      uvTile: 0.03,
+    });
     if (dt > 0) {
       // Kanten: Kragensaum, Seitenkanten der Bahn (schließen den Spalt zum Futter), Saum
       const capHem: THREE.Vector3[] = [];
       for (let j = 0; j <= cols; j++) capHem.push(capPoint(RC - 1, j, 0.001 * s, new THREE.Vector3()));
-      mb.sweep(capHem, [[0.0045 * s, 0.0045 * s]], 3, { color: edgeCol, skin: skin1(B.CHEST) });
+      if (dt === 2) {
+        // bestickte Borte am Kragensaum
+        const reps = 26;
+        const n = 2;
+        withSurf(mb, SURF.trim, () =>
+          mb.grid(n + 1, cols + 1, false, (i, j, out) => {
+            const a = capPoint(RC - 2, j, -0.0012 * s, new THREE.Vector3()), b = capPoint(RC - 1, j, -0.0012 * s, new THREE.Vector3());
+            return out.copy(a).lerp(b, lerp(0.05, 1, i / n));
+          }, { skin: (_i, j) => capSkin(RC - 1, j), color: cl.c1, uv: (i, j) => [(j / cols) * reps * 1.25, 1 - i / n] }),
+        );
+      }
+      mb.sweep(capHem, [[0.0036 * s, 0.0036 * s]], dt === 2 ? 5 : 3, { color: edgeCol, skins: capHem.map((_, j) => capSkin(RC - 1, j)) });
       // Seitenkanten nur in der feinen Stufe (der Spalt zum Futter ist aus der Ferne nicht zu sehen)
       for (const j of dt === 2 ? [0, cols] : []) {
         const edge = ys.map((_, i) => point(i, j, 0.0025 * s, new THREE.Vector3()));
@@ -914,7 +731,7 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
     // Kragenwulst
     const col: THREE.Vector3[] = [];
     for (let j = 0; j <= cols; j++) col.push(capPoint(0, j, -0.004 * s, new THREE.Vector3()).add(v3(0, -0.004 * s, 0)));
-    mb.sweep(col, [[0.012 * s, 0.01 * s]], tierOf(mb, 3, 5, 6), { color: scaleRGB(cl.c1, 0.92), skin: skin2(B.CHEST, B.NECK, 0.15), capStart: true, capEnd: true, jitter: 0.05 });
+    mb.sweep(col, [[0.0105 * s, 0.009 * s]], tierOf(mb, 3, 5, 8), { color: scaleRGB(cl.c1, 0.92), skin: skin2(B.CHEST, B.NECK, 0.15), capStart: true, capEnd: true });
     // Fibel (Fern ohne) und Schnur zur Gegenseite
     if (dt > 0) {
       const P = v3(0.05 * s, bs.shoulderY + 0.015 * s, sectionAt(st, bs.shoulderY).zf * 0.85 + 0.01 * s);
@@ -952,7 +769,7 @@ export function buildAmulet(mb: MeshBuilder, c: BodyBuildCtx): void {
     const u = (q / 14) * 2 - 1;
     const a = u * 2.2;
     const y = lerp(yP, bs.shoulderY + 0.035 * s, Math.pow(Math.abs(u), 0.7));
-    const p = sectionPoint(sectionAt(st, y), a, g.off + 0.004 * s, new THREE.Vector3());
+    const p = sectionPoint(sectionAt(st, y), a, topOff(c, y) + 0.004 * s, new THREE.Vector3());
     p.z -= 0.004 * s;
     pts.push(p);
   }

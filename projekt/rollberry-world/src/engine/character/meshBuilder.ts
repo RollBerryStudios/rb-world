@@ -68,6 +68,12 @@ export interface GridOpts {
   jitter?: number;
   /** UVs in Metern / tile erzeugen (für Schuppen-/Kettenstruktur) */
   uvTile?: number;
+  /** eigene Texturkoordinaten je Punkt (ersetzt uvTile) */
+  uv?: (i: number, j: number) => [number, number];
+  /** Vorderseite zeigt im Mittel in diese Richtung (für fast ebene Flächen; ersetzt die Außenorientierung) */
+  facing?: THREE.Vector3;
+  /** eigene Normalen (Einheitsvektor nach außen) statt der aus dem Netz gemittelten – glatte Skulpturen auch grob */
+  normal?: PosFn;
   /** Abdunklung nach unten (0..0.3) – billige Umgebungsverdeckung */
   shadeBottom?: number;
 }
@@ -120,6 +126,11 @@ export const SURF = {
    * Räumen nicht leuchtet (character/materials.ts, `setCharacterGlintLight`). Nur in G_GLOW verwenden.
    */
   glint: 13,
+  /**
+   * Gestickte Borte: Muster (Rauten zwischen zwei Randlinien) aus eigenen UV – u entlang in Bortenbreiten, v quer 0…1
+   * (`GridOpts.uv`). Nur in G_MATTE verwenden.
+   */
+  trim: 14,
 } as const;
 export type SurfaceKind = (typeof SURF)[keyof typeof SURF];
 
@@ -289,9 +300,25 @@ export class MeshBuilder {
         }
       }
     }
+    if (o.facing) {
+      outward = 0;
+      for (let q = 0; q < n; q++) outward += N[q * 3] * o.facing.x + N[q * 3 + 1] * o.facing.y + N[q * 3 + 2] * o.facing.z;
+    }
     let flip = outward < 0;
     if (o.orient === -1) flip = !flip;
-    const sgn = flip ? -1 : 1;
+    let sgn = flip ? -1 : 1;
+    if (o.normal) {
+      sgn = 1;
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < C; j++) {
+          o.normal(i, wrap && j === cols ? 0 : j, tmpV);
+          const k = (i * C + j) * 3;
+          N[k] = tmpV.x;
+          N[k + 1] = tmpV.y;
+          N[k + 2] = tmpV.z;
+        }
+      }
+    }
 
     // UV (Meter / tile)
     const tile = o.uvTile ?? 0;
@@ -359,6 +386,7 @@ export class MeshBuilder {
           u = ((j / (C - 1)) * avgRow) / tile;
           v = rowV[i] / tile;
         }
+        if (o.uv) [u, v] = o.uv(i, j);
         this.vertex(x, y, z, N[k] * sgn, N[k + 1] * sgn, N[k + 2] * sgn, cc, u, v, s);
       }
     }

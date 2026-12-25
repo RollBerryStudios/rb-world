@@ -17,7 +17,8 @@ import type { AnimActivity, AnimInput } from '../src/engine/types';
 /**
  * Testbühne für das Figurensystem.
  *  /dev/characters.html            – alle 10 Rassen (m/w) mit Ausrüstung und Animationen
- *  ?closeup=1                      – Kopf-Nahaufnahmen (Gesichter prüfen), ?angle=0.4 Blickwinkel
+ *  ?closeup=1                      – Kopf-Nahaufnahmen (Gesichter prüfen), ?angle=0.4 Blickwinkel, ?people=1 Bewohner,
+ *                                    ?pick=0,4 Auswahl, ?hair=bald ?beard=none ?bare=1 nur Kopfform
  *  ?npc=1                          – die 15 Bewohner mit ihrer Ausrüstung
  *  ?act=walk|run|sit|…             – alle Figuren auf eine Tätigkeit setzen
  *  ?t=2.5                          – feste Zeit simulieren und anhalten (für Screenshots)
@@ -369,6 +370,24 @@ if (mode === 'races') {
   let list = SETUPS.filter((s) => !only || s.race === only);
   if (params.get('variants')) list = VARIANTS;
   if (params.get('bodies')) list = BODIES;
+  if (params.get('people')) list = NPCS.map((n) => ({ race: n.appearance.race, bt: n.appearance.bodyType, over: n.appearance, eq: n.equipment, act: 'idle' }));
+  // Frisuren-/Bartschau: styles=short,long:f … (Stil[:m|f[:Volk[:Bart[:Gesicht]]]])
+  const styles = params.get('styles');
+  if (styles) {
+    const COL = ['#5a3a22', '#c98a4a', '#2a1a12', '#8a3a1e', '#d9b56a', '#7a5a3a', '#b8b0a0'];
+    list = styles.split(',').map((x, i) => {
+      const [st, bt = 'm', race = 'human', beard = 'none', face] = x.split(':');
+      const col = params.get('col') ? '#' + params.get('col') : COL[i % COL.length];
+      return { race: race as RaceId, bt: bt as 'm' | 'f', over: { hairStyle: st, beardStyle: beard, hairColor: col, ...(face ? { facePreset: face } : {}) }, eq: { body: 'shirt_plain' }, act: 'idle' };
+    });
+  }
+  const pick = params.get('pick');
+  if (pick) list = pick.split(',').map((q) => list[Number(q)]).filter(Boolean);
+  // ?hair=bald&beard=none&bare=1 – nur die Kopfform zeigen
+  const hairOv = params.get('hair'), beardOv = params.get('beard');
+  if (hairOv || beardOv || params.get('bare')) {
+    list = list.map((s) => ({ ...s, over: { ...s.over, ...(hairOv ? { hairStyle: hairOv } : {}), ...(beardOv ? { beardStyle: beardOv } : {}) } as Partial<Appearance>, eq: params.get('bare') ? { body: 'shirt_plain' } : s.eq }));
+  }
   list.forEach((s, i) => {
     const race = RACES.find((r) => r.id === s.race)!;
     const e = add(app(s.race, s.bt, s.over), s.eq, (i % 10) * 3, Math.floor(i / 10) * 3, forceAct ?? (params.get('natural') ? s.act : 'idle'), `${race.name} (${s.bt})`);
@@ -499,7 +518,8 @@ function render(): void {
       const d = e.model.dims;
       const tgt = new THREE.Vector3(e.model.root.position.x, e.model.root.position.y + (full ? d.height * 0.5 : d.eyeHeight - 0.02 * d.height), e.model.root.position.z);
       const dist = full ? d.height * 3.2 : 0.36 + d.height * 0.22;
-      closeCam.fov = 22;
+      closeCam.fov = 22 / Number(params.get('zoom') ?? 1);
+      tgt.y += Number(params.get('ty') ?? 0);
       closeCam.position.set(tgt.x + Math.sin(angle) * dist, tgt.y + dist * 0.08, tgt.z + Math.cos(angle) * dist);
       closeCam.lookAt(tgt);
       closeCam.updateProjectionMatrix();

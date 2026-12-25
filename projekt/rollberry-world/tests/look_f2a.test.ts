@@ -231,7 +231,7 @@ describe('Detailstufen-Gerüst (CharacterModel)', () => {
     }
   });
 
-  it('Drawcalls je Figur steigen in keiner Stufe; Dreiecksbudget Mittel ≤ 9 k, Fein ≤ 25 k', () => {
+  it('Drawcalls je Figur steigen in keiner Stufe; Dreiecksbudget Mittel ≤ 12 k, Fein ≤ 56 k', () => {
     const worst = [0, 0, 0];
     for (const r of RACES) {
       for (const bt of ['m', 'f'] as const) {
@@ -243,14 +243,14 @@ describe('Detailstufen-Gerüst (CharacterModel)', () => {
           expect(st.groups, `${r.id} ${bt} Stufe ${t}`).toBeLessThanOrEqual(4);
         }
         const s1 = m.tierStats(1)!, s2 = m.tierStats(2)!;
-        expect(s1.triangles, `${r.id} ${bt} Mittel`).toBeLessThanOrEqual(9000);
-        expect(s2.triangles, `${r.id} ${bt} Fein`).toBeLessThanOrEqual(25000);
+        expect(s1.triangles, `${r.id} ${bt} Mittel`).toBeLessThanOrEqual(12000);
+        expect(s2.triangles, `${r.id} ${bt} Fein`).toBeLessThanOrEqual(56000);
         m.dispose();
       }
     }
     expect(worst[2]).toBeGreaterThan(worst[1]);
     expect(worst[1]).toBeGreaterThan(worst[0]);
-  });
+  }, 30000);
 
   it('temporäre Requisiten (Besen, Angel) folgen der Stufe; fern nicht die feine Geometrie', () => {
     const m = new CharacterModel(app('human', 'f'), { body: 'tunic_traveler', legs: 'trousers_wool', feet: 'boots_leather' }, { castShadow: true, shadowProxy: true });

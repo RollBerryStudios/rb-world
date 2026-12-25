@@ -140,7 +140,7 @@ function heavySets(): { a: Appearance; eq: EquipmentMap; label: string }[] {
 }
 
 describe('Budgets je Stufe (Figur inkl. Kopf, ohne Gegenstände)', () => {
-  it('alle Rassen, alle Oberteile, alle Bewohner: Fern ≤ 3 k, Mittel ≤ 9 k, Fein ≤ 25 k; höchstens 4 Drawcalls', { timeout: 60000 }, () => {
+  it('alle Rassen, alle Oberteile, alle Bewohner: Fern ≤ 3 k, Mittel ≤ 12 k, Fein ≤ 56 k; höchstens 4 Drawcalls', { timeout: 60000 }, () => {
     const worst = [0, 0, 0];
     const sets = [
       ...heavySets(),
@@ -156,8 +156,8 @@ describe('Budgets je Stufe (Figur inkl. Kopf, ohne Gegenstände)', () => {
         expect(t[d].groups, `${s.label} Stufe ${d}`).toBeLessThanOrEqual(t[1].groups);
       }
       expect(t[0].body, `${s.label} Fern`).toBeLessThanOrEqual(3000);
-      expect(t[1].body, `${s.label} Mittel`).toBeLessThanOrEqual(9000);
-      expect(t[2].body, `${s.label} Fein`).toBeLessThanOrEqual(25000);
+      expect(t[1].body, `${s.label} Mittel`).toBeLessThanOrEqual(12000);
+      expect(t[2].body, `${s.label} Fein`).toBeLessThanOrEqual(56000);
       // Fein deutlich reicher, Fern deutlich sparsamer
       expect(t[2].body, s.label).toBeGreaterThan(t[1].body * 2);
       expect(t[0].body, s.label).toBeLessThan(t[1].body * 0.45);

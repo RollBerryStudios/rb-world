@@ -13,7 +13,8 @@ import * as THREE from 'three';
  *   Flimmern, keine Kosten für Details, die niemand sieht).
  * - Haut: weiches Umgreiflicht mit rötlicher Streuung am Schattenrand, feine Poren, wärmeres Umgebungslicht.
  * - Stoff/Fell: Webstruktur bzw. Fasern und sanfter Samtglanz am Rand. Leder: Narbung, halbmatter Glanz.
- * - Haar: Strähnen und angedeutet anisotroper Glanz (Glanzring quer zur Fallrichtung, Kajiya-Kay-Näherung).
+ * - Haar: Strähnen und anisotroper Glanz (Glanzring quer zur Wuchsrichtung, Kajiya-Kay-Näherung). Die Richtung kommt
+ *   aus den UV der Locken (hair_locks.ts); Haar ohne UV fällt auf den Meridian zur Weltsenkrechten zurück.
  * - Metall gebürstet/gehämmert, Holz mit Maserung, Augen glänzend, Lippen glatter und wärmer, Horn/Knochen halbmatt,
  *   Schuppen, Stein.
  */
@@ -276,8 +277,8 @@ export function detailAtlas(): THREE.DataTexture {
  */
 const SURF_TABLE: { mask: [number, number, number, number]; geo: [number, number, number, number]; mat: [number, number, number, number] }[] = [
   /* cloth   */ { mask: [0.35, 1, 0, 0], geo: [0.06, 0.012, 0.13, 6], mat: [-1, -1, 0.06, 3] },
-  /* skin    */ { mask: [1, 0, 0, 0], geo: [0.07, 0.0026, 0.05, 3.2], mat: [0.56, 0, 0.12, 1] },
-  /* hair    */ { mask: [0.15, 0, 1, 0], geo: [0.06, 0.005, 0.2, 5], mat: [0.5, 0, 0.12, 2] },
+  /* skin    */ { mask: [1, 0, 0, 0], geo: [0.07, 0.0017, 0.05, 3.2], mat: [0.56, 0, 0.12, 1] },
+  /* hair    */ { mask: [0.15, 0, 1, 0], geo: [0.06, 0.005, 0.14, 5], mat: [0.5, 0, 0.12, 2] },
   /* leather */ { mask: [0.3, 0, 0, 1], geo: [0.07, 0.008, 0.12, 6], mat: [0.62, 0, 0.14, 0] },
   /* metal   */ { mask: [0.15, 0, 0.45, 0.55], geo: [0.12, 0.004, 0.05, 7], mat: [-1, -1, 0.12, 0] },
   /* wood    */ { mask: [0.25, 0, 1, 0], geo: [0.22, 0.006, 0.28, 7], mat: [0.7, 0, 0.1, 0] },
@@ -289,20 +290,40 @@ const SURF_TABLE: { mask: [number, number, number, number]; geo: [number, number
   /* stone   */ { mask: [0.6, 0, 0, 0.5], geo: [0.15, 0.01, 0.18, 7], mat: [0.86, 0, 0.05, 0] },
   /* bone    */ { mask: [0.8, 0, 0.3, 0], geo: [0.08, 0.004, 0.12, 6], mat: [0.6, 0, 0.1, 0] },
   /* glint   */ { mask: [0, 0, 0, 0], geo: [1, 0, 0, 1], mat: [0.07, 0, 0, 4] }, // eigentlich nur Leuchtgruppe; wie Auge
+  /* trim    */ { mask: [0.35, 1, 0, 0], geo: [0.05, 0.012, 0.13, 6], mat: [-1, -1, 0.06, 3] },
 ];
 
 const f = (x: number) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 const vec4Array = (name: string, rows: number[][]) =>
   `const vec4 ${name}[${rows.length}] = vec4[${rows.length}](\n  ${rows.map((r) => `vec4(${r.map(f).join(', ')})`).join(',\n  ')}\n);`;
 
+/** Gestickte Borte (SURF.trim): Rauten mit Kern, Häkchen dazwischen, zwei Randlinien; Garn hell auf dunklem, dunkel auf hellem Grund */
+const FRAG_TRIM = /* glsl */ `
+void rbcTrim( inout vec3 col, vec2 uv ) {
+  vec2 q = vec2( fract( uv.x * 0.8 ) - 0.5, uv.y - 0.5 );
+  float aa = clamp( ( length( dFdx( uv ) ) + length( dFdy( uv ) ) ) * 0.6, 0.012, 0.3 );
+  float r = abs( q.x ) + abs( q.y );
+  float d1 = abs( r - 0.25 ) - 0.034;
+  float d2 = r - 0.085;
+  float d3 = abs( abs( abs( q.x ) - 0.5 ) * 0.9 + abs( q.y ) - 0.13 ) - 0.026;
+  float d4 = abs( abs( q.y ) - 0.38 ) - 0.03;
+  float d = min( min( d1, d2 ), min( d3, d4 ) );
+  float m = ( 1.0 - smoothstep( -aa, aa, d ) ) * ( 1.0 - smoothstep( 0.12, 0.3, aa ) );
+  float lum = dot( col, vec3( 0.3, 0.59, 0.11 ) );
+  vec3 yarn = lum > 0.22 ? col * vec3( 0.34, 0.27, 0.24 ) : mix( col * 2.2, vec3( 0.62, 0.45, 0.18 ), 0.72 );
+  col = mix( col, yarn, m * 0.86 );
+}
+`;
+
 const VERT_PARS = /* glsl */ `
 attribute float surface;
 flat varying float vRbcSurf;
 varying vec3 vRbcPos;
 varying vec3 vRbcNrm;
+varying vec2 vRbcUv;
 `;
 
-const FRAG_PARS = /* glsl */ `
+const FRAG_PARS = FRAG_TRIM + /* glsl */ `
 uniform vec3 uRim;
 uniform vec3 rbcFill;
 uniform sampler2D rbcDetail;
@@ -311,6 +332,7 @@ uniform float rbcOn;
 flat varying float vRbcSurf;
 varying vec3 vRbcPos;
 varying vec3 vRbcNrm;
+varying vec2 vRbcUv;
 ${vec4Array('RBC_MASK', SURF_TABLE.map((r) => r.mask))}
 ${vec4Array('RBC_GEO', SURF_TABLE.map((r) => r.geo))}
 ${vec4Array('RBC_MAT', SURF_TABLE.map((r) => r.mat))}
@@ -319,6 +341,9 @@ int rbcSpecial;
 float rbcFade;
 vec3 rbcHairT;
 float rbcShift;
+// Haar mit eigener Strähnenrichtung (UV in Metern: u quer, v entlang): Relief je Bildpunkt und Gültigkeit
+bool rbcStrand;
+vec2 rbcStrandDh;
 
 // Höhe (0..1 je Maske) und ihr Gradient im Objektraum (je Meter) aus dem Atlas: dreiseitige Projektion in
 // Ruhelage-Koordinaten (Seiten: u = z bzw. x, v = y → Fasern verlaufen senkrecht). Der Gradient kommt aus
@@ -393,8 +418,11 @@ vec3 rbcPerturb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir ) {
 /** Lichtschleife: Standard-PBR + Hautstreuung, Haarglanz, Samtglanz (nur Direktlicht) */
 const FRAG_LIGHT = /* glsl */ `
 void RE_Direct_Rbc( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+  vec3 specBefore = reflectedLight.directSpecular;
   RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   float nl = dot( geometryNormal, directLight.direction );
+  // Haar glänzt über die Glanzbänder, nicht wie Kunststoff
+  if ( rbcSpecial == 2 ) reflectedLight.directSpecular = mix( specBefore, reflectedLight.directSpecular, 0.18 );
   if ( rbcSpecial == 1 ) {
     // Haut: Licht greift weich um den Schattenrand, gestreutes Licht ist rötlich
     float wrapNL = max( ( nl + 0.45 ) / 1.45, 0.0 );
@@ -409,7 +437,7 @@ void RE_Direct_Rbc( const in IncidentLight directLight, const in vec3 geometryPo
     float s1 = pow( max( 1.0 - t1 * t1, 0.0 ), 70.0 );
     float s2 = pow( max( 1.0 - t2 * t2, 0.0 ), 16.0 );
     float vis = smoothstep( -0.05, 0.35, nl ) * rbcFade;
-    reflectedLight.directSpecular += directLight.color * vis * ( s1 * 0.06 + s2 * 0.16 * material.diffuseColor );
+    reflectedLight.directSpecular += directLight.color * vis * ( s1 * 0.032 + s2 * 0.24 * material.diffuseColor );
   } else if ( rbcSpecial == 3 ) {
     // Stoff/Fell: Samtglanz am Rand (Fasern streuen flach einfallendes Licht zurück)
     float nv = saturate( dot( geometryNormal, geometryViewDir ) );
@@ -429,7 +457,7 @@ const FRAG_COLOR = /* glsl */ `
 #elif RBC_KIND == 2
   if ( rbcS == 0 ) rbcS = 10; // Schuppengruppe: ohne Kanal Schuppen
 #endif
-  rbcS = clamp( rbcS, 0, 13 );
+  rbcS = clamp( rbcS, 0, 14 );
   vec4 rbcM = RBC_MASK[ rbcS ];
   vec4 rbcG = RBC_GEO[ rbcS ];
   vec4 rbcK = RBC_MAT[ rbcS ];
@@ -437,10 +465,25 @@ const FRAG_COLOR = /* glsl */ `
   float rbcDist = length( vViewPosition );
   float rbcR = rbcRange * rbcOn; // global (Qualität) × je Figur (nur feine Stufe)
   rbcFade = rbcR > 0.0 ? 1.0 - smoothstep( rbcG.w * 0.35 * rbcR, rbcG.w * rbcR, rbcDist ) : 0.0;
-  rbcSample( vRbcPos, vRbcNrm, rbcG.x, rbcM );
+  rbcStrand = false;
+  rbcStrandDh = vec2( 0.0 );
+  vec2 rbcUx = dFdx( vRbcUv ), rbcUy = dFdy( vRbcUv );
+  if ( rbcS == 2 && dot( abs( rbcUx ) + abs( rbcUy ), vec2( 1.0 ) ) > 1e-9 ) {
+    // Strähnen laufen entlang der Locke: quer dicht, längs weit gestreckt
+    rbcStrand = true;
+    const vec2 k = vec2( 1.0 / 0.042, 1.0 / 0.3 );
+    rbcH = 0.5 * ( rbcM.x + rbcM.z );
+    if ( rbcFade > 0.0 ) {
+      vec4 r = rbcPlane( vRbcUv * k, rbcUx * k, rbcUy * k, rbcM );
+      rbcH = r.x;
+      vec2 g = r.yz * 256.0 * k * ( 0.00042 * rbcFade );
+      rbcStrandDh = vec2( dot( g, rbcUx ), dot( g, rbcUy ) );
+    }
+  } else rbcSample( vRbcPos, vRbcNrm, rbcG.x, rbcM );
   float rbcW = rbcM.x + rbcM.y + rbcM.z + rbcM.w;
   float rbcC = rbcW > 0.0 ? ( rbcH / rbcW - 0.5 ) * rbcFade : 0.0;
   diffuseColor.rgb *= 1.0 + 2.0 * rbcG.z * rbcC;
+  if ( rbcS == 14 ) rbcTrim( diffuseColor.rgb, vRbcUv );
   if ( rbcS == 7 ) diffuseColor.rgb *= vec3( 1.05, 0.96, 0.95 ); // Lippen etwas wärmer
 `;
 
@@ -458,7 +501,7 @@ const FRAG_NORMAL = /* glsl */ `
     // Feinrelief: Höhe in Metern (Kachel × Reliefanteil), mit der Entfernung ausgeblendet. Kettenregel: Ableitung
     // je Bildpunkt = Gradient (Objektraum) · Positionsänderung je Bildpunkt (je Dreieck konstant → glatt)
     vec3 gm = rbcGrad * ( rbcG.x * rbcG.y * rbcFade );
-    vec2 dh = vec2( dot( gm, dFdx( vRbcPos ) ), dot( gm, dFdy( vRbcPos ) ) );
+    vec2 dh = rbcStrand ? rbcStrandDh : vec2( dot( gm, dFdx( vRbcPos ) ), dot( gm, dFdy( vRbcPos ) ) );
     normal = rbcPerturb( - vViewPosition, normal, dh, faceDirection );
     // Haar: Fallrichtung = Meridian zur Weltsenkrechten; Strähnenrauschen verschiebt das Glanzband
     vec3 upV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
@@ -466,6 +509,17 @@ const FRAG_NORMAL = /* glsl */ `
     float sl = length( side );
     side = sl > 1e-3 ? side / sl : vec3( 1.0, 0.0, 0.0 );
     rbcHairT = normalize( cross( normal, side ) );
+    if ( rbcStrand ) {
+      // Wuchsrichtung im Bildraum aus Positions- und UV-Ableitungen, zur Spitze zeigend; mit umgekehrtem Vorzeichen
+      // wie der Meridian (zeigt zum Ansatz), damit die Glanzbänder gleich verschoben sind
+      vec3 px = dFdx( - vViewPosition ), py = dFdy( - vViewPosition );
+      vec2 ux = dFdx( vRbcUv ), uy = dFdy( vRbcUv );
+      float dt = ux.x * uy.y - ux.y * uy.x;
+      vec3 tv = ( py * ux.x - px * uy.x ) * sign( dt );
+      tv -= normal * dot( tv, normal );
+      float tl = length( tv );
+      if ( tl > 1e-9 ) rbcHairT = - tv / tl;
+    }
     rbcShift = rbcC * 0.5;
   }
 `;
@@ -487,12 +541,14 @@ const FRAG_LIGHT_END = /* glsl */ `
 const VERT_PARS_SIMPLE = /* glsl */ `
 attribute float surface;
 flat varying float vRbcSurf;
+varying vec2 vRbcUv;
 `;
 
-const FRAG_PARS_SIMPLE = /* glsl */ `
+const FRAG_PARS_SIMPLE = FRAG_TRIM + /* glsl */ `
 uniform vec3 uRim;
 uniform vec3 rbcFill;
 flat varying float vRbcSurf;
+varying vec2 vRbcUv;
 ${vec4Array('RBC_MAT', SURF_TABLE.map((r) => r.mat))}
 bool rbcSkin;
 `;
@@ -518,9 +574,10 @@ const FRAG_COLOR_SIMPLE = /* glsl */ `
 #elif RBC_KIND == 2
   if ( rbcS == 0 ) rbcS = 10;
 #endif
-  rbcS = clamp( rbcS, 0, 13 );
+  rbcS = clamp( rbcS, 0, 14 );
   vec4 rbcK = RBC_MAT[ rbcS ];
   rbcSkin = rbcS == 1;
+  if ( rbcS == 14 ) rbcTrim( diffuseColor.rgb, vRbcUv );
   if ( rbcS == 7 ) diffuseColor.rgb *= vec3( 1.05, 0.96, 0.95 );
 `;
 
@@ -541,7 +598,7 @@ function addSurfaceShadingSimple(m: THREE.MeshStandardMaterial, kind: SurfKind, 
     sh.uniforms.rbcFill = fillUniform;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS_SIMPLE)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRbcSurf = surface;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRbcSurf = surface;\nvRbcUv = uv;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS_SIMPLE)
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + FRAG_LIGHT_SIMPLE)
@@ -589,7 +646,7 @@ export function addSurfaceShading(
     sh.uniforms.rbcFill = fillUniform;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRbcSurf = surface;\nvRbcPos = position;\nvRbcNrm = normal;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRbcSurf = surface;\nvRbcPos = position;\nvRbcNrm = normal;\nvRbcUv = uv;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + FRAG_LIGHT)
@@ -600,7 +657,7 @@ export function addSurfaceShading(
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FRAG_LIGHT_END);
   };
-  m.customProgramCacheKey = () => 'rollberry-char-surf-1-' + kind;
+  m.customProgramCacheKey = () => 'rollberry-char-surf-3-' + kind;
   return u;
 }
 
@@ -632,7 +689,7 @@ function addGlintDimming(m: THREE.MeshBasicMaterial): void {
     sh.uniforms.rbcGlint = glintUniform;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float surface;\nvarying float vRbcGlint;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRbcGlint = surface > 12.5 ? 1.0 : 0.0;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRbcGlint = surface > 12.5 && surface < 13.5 ? 1.0 : 0.0;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float rbcGlint;\nvarying float vRbcGlint;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix( 1.0, rbcGlint, vRbcGlint );');

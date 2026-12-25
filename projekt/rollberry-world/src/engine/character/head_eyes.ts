@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { G_GLOW, G_MATTE, G_SCALES, SURF, clamp, hash3, lerp, mix, rgb, scaleRGB, smoothstep, v3, type MeshBuilder, type RGB } from './meshBuilder';
 import type { BodySpec } from './proportions';
 import { HeadShape, PI, SKIN_BROW, SKIN_EYE, SKIN_HEAD, SKIN_LIDS, lod, setRGB } from './head_shape';
-import type { FaceAnchors } from './head';
-import { FIGURE_STYLE } from './proportions';
+import type { FaceAnchors, FaceColor } from './head';
 
 /**
  * Augen (Augapfel mit Iris/Pupille, Ober- und Unterlid, Wimpern, Glanzlicht) und Augenbrauen.
@@ -30,26 +29,27 @@ export interface EyeFrame {
   R: THREE.Vector3;
   /** Augapfelradius */
   r: number;
-  S: THREE.Vector3;
-  N: THREE.Vector3;
 }
 
 export function eyeFrame(hs: HeadShape, side: number, bs: BodySpec): EyeFrame {
-  const th = side * hs.eyeTh;
-  const ph = hs.eyePh;
-  // Lage aus der Form ohne Augenhöhle: der Augapfel schließt vorn etwa mit der Gesichtsfläche ab
-  const S = hs.dragon ? hs.point(th, ph, new THREE.Vector3()) : hs.pointNoSocket(th, ph, new THREE.Vector3());
-  const N = hs.dragon ? hs.normal(th, ph, new THREE.Vector3()) : hs.normalNoSocket(th, ph, new THREE.Vector3());
-  const f = bs.face;
-  const r = (hs.dragon ? 0.0135 : 0.0165) * FIGURE_STYLE.eyes * hs.k * bs.style.eye * lerp(0.88, 1.2, f.eyeSize) * (bs.female ? 1.04 : 1);
-  const E = S.clone().addScaledVector(N, -r * (hs.dragon ? 0.4 : 0.95));
+  let r: number;
+  const E = new THREE.Vector3();
+  if (hs.sculpt) {
+    // Lage aus der Skulptur: Augenhöhle und Lidwulst sind um genau diesen Augapfel geformt
+    const s = hs.sculpt;
+    r = s.er * hs.k;
+    E.set(hs.c.x + side * s.ex * s.sx * hs.k, hs.c.y + s.ey * s.sy * hs.k, hs.c.z + s.ez * s.sz * hs.k);
+  } else {
+    r = 0.0178 * hs.k * bs.style.eye * lerp(0.88, 1.2, bs.face.eyeSize) * (bs.female ? 1.04 : 1);
+    hs.point(side * hs.eyeTh, hs.eyePh, E).addScaledVector(hs.normal(side * hs.eyeTh, hs.eyePh, new THREE.Vector3()), -r * 0.4);
+  }
   // Ruheblick nur leicht nach außen (bis 2.4: 0,16): beim Blick auf ein Gegenüber stand die Iris sonst im inneren
   // Lidwinkel – die Figur schielte
   const outward = hs.dragon ? 0.55 : 0.09;
   const F = new THREE.Vector3(Math.sin(side * outward), -0.03, Math.cos(outward)).normalize();
   const U = new THREE.Vector3(0, 1, 0).addScaledVector(F, -F.y).normalize();
   const R = new THREE.Vector3().crossVectors(U, F).normalize();
-  return { E, F, U, R, r, S, N };
+  return { E, F, U, R, r };
 }
 
 /** Lidform je Figur (Winkel im Augenrahmen: α Höhe über dem Ruheblick, β seitlich, + = Richtung R) */
@@ -70,14 +70,14 @@ function lidShape(hs: HeadShape, bs: BodySpec): LidShape {
   const race = bs.race.id;
   const f = bs.face;
   const elf = race === 'high_elf' || race === 'wood_elf';
-  const heavy = hs.brow > 0.03 ? 0.04 : 0;
+  const heavy = f.brow > 0.72 && !bs.female ? 0.04 : 0;
   // Summe aus Ober- und Unterlid (Mitte) < LID_CLOSE → schließt beim Blinzeln vollständig
-  const up0 = clamp(0.54 + (f.eyeSize - 0.5) * 0.06 - heavy - (race === 'orc' ? 0.05 : 0), 0.38, 0.56);
-  const low0 = -Math.min(clamp(0.42 + (f.eyeSize - 0.5) * 0.04 + (race === 'gnome' || race === 'halfling' ? 0.01 : 0), 0.33, 0.44), LID_CLOSE - 0.02 - up0);
+  const up0 = clamp((bs.female ? 0.47 : 0.45) + (f.eyeSize - 0.5) * 0.08 - heavy - (race === 'orc' ? 0.03 : 0), 0.42, 0.52);
+  const low0 = -Math.min(clamp(0.43 + (f.eyeSize - 0.5) * 0.04 + (race === 'gnome' || race === 'halfling' ? 0.01 : 0), 0.33, 0.44), LID_CLOSE - 0.02 - up0);
   const tilt = elf ? 0.11 : race === 'tiefling' || race === 'half_elf' ? 0.07 : race === 'orc' ? -0.02 : 0.03;
   // Iris mit der höheren Lidspalte mitgewachsen: das Oberlid deckt sie weiter leicht an (kein erschrockener Blick)
-  const iris = race === 'gnome' || race === 'halfling' ? 0.54 : race === 'orc' ? 0.47 : 0.52;
-  return { up0, low0, cIn: -0.07, cOut: -0.03 + tilt, B: 0.9, iris, pupil: race === 'orc' ? 0.165 : 0.19 };
+  const iris = race === 'gnome' || race === 'halfling' ? 0.62 : race === 'orc' ? 0.53 : 0.59;
+  return { up0, low0, cIn: -0.07, cOut: -0.03 + tilt, B: 0.9, iris, pupil: race === 'orc' ? 0.19 : 0.235 };
 }
 
 /**
@@ -121,7 +121,7 @@ function lidPoint(fr: EyeFrame, a: number, b: number, roll: number, rad: number,
   return out.copy(fr.F).multiplyScalar(f2 * rad).addScaledVector(fr.U, u2 * rad).addScaledVector(fr.R, vR * rad).add(fr.E);
 }
 
-export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors: FaceAnchors): void {
+export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors: FaceAnchors, tint: FaceColor | null = null): void {
   const glow = bs.race.id === 'tiefling' && bs.optS('eyeGlow', 'glow') === 'glow';
   const dragon = hs.dragon;
   const eye = bs.eye;
@@ -159,7 +159,7 @@ export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors:
         [0, pupilR, irisR * 0.75, irisR + 0.04, 1.0, 1.55],
         [0, pupilR, pupilR + 0.03, irisR * 0.6, irisR * 0.85, irisR - 0.015, irisR + 0.03, 0.95, 1.5],
       );
-      cols = lod(mb, 6, 8, 12);
+      cols = lod(mb, 6, 10, 18);
     }
     const ni = alphas.length;
     const colAt = (a: number, j: number, out: RGB) => {
@@ -175,6 +175,12 @@ export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors:
       } else if (a < irisR + 0.01) c = mb.detail === 2 ? limbus : irisOut;
       else if (a < irisR + 0.05) c = mix(limbus, sclera, 0.55);
       else c = mix(sclera, scleraBack, smoothstep(0.7, 1.5, a));
+      if (mb.detail > 0 && !glow && !dragon) {
+        // Schatten des Oberlids auf dem Augapfel; unten fängt die Iris Licht
+        const y = Math.cos((j / cols) * PI * 2) * Math.sin(a);
+        c = scaleRGB(c, 1 - 0.42 * smoothstep(0.12, 0.46, y));
+        if (a > pupilR + 0.01 && a < irisR - 0.02) c = scaleRGB(c, 1 + 0.45 * smoothstep(0.02, -0.4, y));
+      }
       setRGB(out, c);
     };
     mb.grid(
@@ -208,11 +214,11 @@ export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors:
       // Glanzlichter folgen dem Umgebungslicht (Kanal glint), leuchtende Augen bleiben hell
       const glintSurf = mb.surface;
       mb.surface = glow ? SURF.eye : SURF.glint;
-      mb.ellipsoid(P, r * gs, r * gs, r * 0.006, 2, mb.detail === 2 ? 8 : 6, { group: G_GLOW, color: glow ? [1.4, 1.35, 1.2] : [0.95, 0.95, 0.93], skin: SKIN_HEAD }, q);
+      mb.ellipsoid(P, r * gs, r * gs, r * 0.006, mb.detail === 2 ? 6 : 4, mb.detail === 2 ? 10 : 6, { group: G_GLOW, color: glow ? [1.4, 1.35, 1.2] : [0.95, 0.95, 0.93], skin: SKIN_HEAD }, q);
       if (mb.detail === 2 && !glow) {
         const d2 = F.clone().multiplyScalar(Math.cos(0.3)).addScaledVector(U, -Math.sin(0.3) * 0.6).addScaledVector(R, side * Math.sin(0.3) * 0.8).normalize();
         const q2 = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), d2);
-        mb.ellipsoid(E.clone().addScaledVector(d2, r * 1.003), r * 0.06, r * 0.045, r * 0.005, 2, 5, { group: G_GLOW, color: [0.72, 0.74, 0.76], skin: SKIN_HEAD }, q2);
+        mb.ellipsoid(E.clone().addScaledVector(d2, r * 1.003), r * 0.06, r * 0.045, r * 0.005, 4, 6, { group: G_GLOW, color: [0.72, 0.74, 0.76], skin: SKIN_HEAD }, q2);
       }
       mb.surface = glintSurf;
     }
@@ -224,8 +230,29 @@ export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors:
     const lashCol = dragon ? scaleRGB(bs.skin, 0.55) : mix(rgb('#1a1310'), bs.hair, 0.15);
     const waterCol = scaled ? scaleRGB(bs.skin, 0.8) : mix(bs.skin, rgb('#c8786e'), 0.45);
     const Bc = L.B;
-    const ucols = lod(mb, 4, 8, 10);
+    const ucols = lod(mb, 4, 8, 17);
     const uOf = (j: number) => lerp(-1.25, 1.25, j / (ucols - 1));
+    /** Lidschalen laufen in Farbe und Normale in die Gesichtshaut über (w: 0 Lidkante … 1 Rand der Schale) */
+    const _p = new THREE.Vector3(), _hn = new THREE.Vector3();
+    const angOf = (x: number, y: number, z: number): [number, number] => {
+      const dx = (x - hs.c.x) / hs.hw, dy = (y - hs.c.y) / hs.hh, dz = (z - hs.c.z) / hs.hd;
+      return [Math.atan2(dx, dz), Math.acos(clamp(dy / Math.hypot(dx, dy, dz), -1, 1))];
+    };
+    const blendNormal = (w: number, out: THREE.Vector3) => {
+      _p.copy(out);
+      out.sub(E).normalize();
+      if (w > 0) {
+        const [th, ph] = angOf(_p.x, _p.y, _p.z);
+        out.lerp(hs.normal(th, ph, _hn), w).normalize();
+      }
+    };
+    const blendColor = (w: number, x: number, y: number, z: number, c: RGB): RGB => {
+      if (!tint || w <= 0) return c;
+      const [th, ph] = angOf(x, y, z);
+      const t: RGB = [0, 0, 0];
+      tint(th, ph, t);
+      return mix(c, t, w);
+    };
     // Oberlid: Zeilen von der Lidkante (eingerollt) nach oben in den Schädel
     const upRows: [number, number][] = lod(
       mb,
@@ -233,25 +260,31 @@ export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors:
       [[-0.01, 1.01], [0.05, 1.05], [0.6, 1.058], [1.2, 1.045], [1.85, 1.0]],
       [[-0.02, 1.0], [0.012, 1.032], [0.06, 1.045], [0.25, 1.05], [0.5, 1.05], [0.75, 1.047], [1.05, 1.04], [1.4, 1.028], [1.85, 1.0]],
     );
+    const upAt = (i: number, j: number, out: THREE.Vector3) => {
+      const uo = uOf(j);
+      const [da, rr] = upRows[i];
+      lidPoint(fr, upperEdge(L, uo), side * uo * Bc, da, r * rr, out);
+    };
+    const upBlend = (i: number, j: number) => Math.max(smoothstep(0.3, 0.85, upRows[i][0]), smoothstep(0.92, 1.12, Math.abs(uOf(j))));
     mb.grid(
       upRows.length,
       ucols,
       false,
-      (i, j, out) => {
-        const uo = uOf(j);
-        const [da, rr] = upRows[i];
-        lidPoint(fr, upperEdge(L, uo), side * uo * Bc, da, r * rr, out);
-      },
+      upAt,
       {
+        normal: dragon ? undefined : (i, j, out) => {
+          upAt(i, j, out);
+          blendNormal(upBlend(i, j), out);
+        },
         group: skinGroup,
         uvTile: skinTile,
         skin: SKIN_LIDS,
-        color: (i, _j, _x, _y, _z, out) => {
+        color: (i, j, x, y, z, out) => {
           const da = upRows[i][0];
           let c = i === 0 ? waterCol : lidCol;
-          if (i === 1 && !dragon) c = mix(lidCol, lashCol, (mb.detail === 2 ? 0.42 : 0.55) * (bs.female ? 1.25 : 0.8));
+          if (i === 1 && !dragon) c = mix(lidCol, lashCol, (mb.detail === 2 ? 0.4 : 0.5) * (bs.female ? 1.2 : 0.7));
           if (da > 0.25 && da < 0.9) c = mix(c, creaseCol, 0.3);
-          setRGB(out, c);
+          setRGB(out, i < 2 ? c : blendColor(upBlend(i, j), x, y, z, c));
         },
       },
     );
@@ -262,7 +295,7 @@ export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors:
       const lashLen = (j: number) => {
         const uo = lerp(-1.05, 1.08, j / (lcols - 1));
         const outer = smoothstep(-0.2, 1, uo);
-        return { uo, len: (fem ? 0.16 : 0.09) * (0.5 + 0.8 * outer) * (1 - smoothstep(0.92, 1.08, uo) * 0.6) * (1 - smoothstep(-0.8, -1.05, uo) * 0.7) };
+        return { uo, len: (fem ? 0.115 : 0.05) * (0.5 + 0.8 * outer) * (1 - smoothstep(0.92, 1.08, uo) * 0.6) * (1 - smoothstep(-0.8, -1.05, uo) * 0.7) };
       };
       const lashPt = (q: number, j: number, out: THREE.Vector3) => {
         const { uo, len } = lashLen(j);
@@ -288,29 +321,35 @@ export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors:
       mb,
       [[0.0, 1.07], [-1.2, 1.0]],
       [[0.01, 1.02], [-0.05, 1.06], [-1.2, 0.9]],
-      [[0.015, 1.0], [-0.01, 1.045], [-0.06, 1.062], [-0.22, 1.056], [-0.55, 1.0], [-1.2, 0.9]],
+      [[0.015, 1.0], [-0.01, 1.045], [-0.05, 1.066], [-0.18, 1.07], [-0.42, 1.045], [-0.75, 0.98], [-1.2, 0.9]],
     );
+    const lowAt = (i: number, j: number, out: THREE.Vector3) => {
+      const uo = uOf(j);
+      const [da, rr] = lowRows[i];
+      // jenseits der Lidwinkel in den Schädel einziehen
+      const tuck = 1 - 0.05 * smoothstep(1.0, 1.25, Math.abs(uo));
+      lidPoint(fr, lowerEdge(L, uo), side * uo * Bc, da, r * rr * tuck, out);
+    };
+    const lowBlend = (i: number, j: number) => Math.max(smoothstep(0.05, 0.42, -lowRows[i][0]), smoothstep(0.92, 1.12, Math.abs(uOf(j))));
     mb.grid(
       lowRows.length,
       ucols,
       false,
-      (i, j, out) => {
-        const uo = uOf(j);
-        const [da, rr] = lowRows[i];
-        // jenseits der Lidwinkel in den Schädel einziehen
-        const tuck = 1 - 0.05 * smoothstep(1.0, 1.25, Math.abs(uo));
-        lidPoint(fr, lowerEdge(L, uo), side * uo * Bc, da, r * rr * tuck, out);
-      },
+      lowAt,
       {
+        normal: dragon ? undefined : (i, j, out) => {
+          lowAt(i, j, out);
+          blendNormal(lowBlend(i, j), out);
+        },
         group: skinGroup,
         uvTile: skinTile,
         skin: SKIN_HEAD,
         orient: 1,
-        color: (i, _j, _x, _y, _z, out) => {
+        color: (i, j, x, y, z, out) => {
           let c = i === 0 ? waterCol : scaleRGB(bs.skin, 0.96);
           if (i === 1 && !dragon) c = mix(bs.skin, lashCol, mb.detail === 2 ? 0.28 : 0.2);
           if (lowRows[i][0] < -0.08 && lowRows[i][0] > -0.9 && !scaled) c = mix(c, mix(scaleRGB(bs.skin, 0.9), rgb('#6a4a60'), 0.1), 0.25);
-          setRGB(out, c);
+          setRGB(out, i < 2 ? c : blendColor(lowBlend(i, j), x, y, z, c));
         },
       },
     );
@@ -318,7 +357,7 @@ export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors:
     if (mb.detail === 2 && !dragon) {
       mb.surface = SURF.lip;
       const P = eyeDir(fr, (L.cIn + 0.0) * 0.5, -side * Bc * 0.93, tA).multiplyScalar(r * 1.0).add(E);
-      mb.ellipsoid(P.clone(), r * 0.11, r * 0.09, r * 0.09, 2, 5, { color: mix(bs.skin, rgb('#d07a76'), 0.55), skin: SKIN_HEAD });
+      mb.ellipsoid(P.clone(), r * 0.085, r * 0.07, r * 0.07, 4, 7, { color: mix(bs.skin, rgb('#d07a76'), 0.55), skin: SKIN_HEAD });
     }
   }
   mb.surface = prevSurf;
@@ -326,87 +365,86 @@ export function buildEyes(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors:
 
 // ───────────────────────────── Brauen ─────────────────────────────
 
-/** Brauenbogen (Punkte auf der Haut), Dicke und Drehpunkt – unabhängig von der Detailstufe */
-function browPath(bs: BodySpec, hs: HeadShape, side: number): { th: number[]; ph: number[]; thick: number } {
+/** Brauenbogen (Punkte auf der Haut), halbe Höhe und Drehpunkt – unabhängig von der Detailstufe */
+function browPath(bs: BodySpec, hs: HeadShape, side: number): { at: (t: number) => { th: number; ph: number }; half: (t: number) => number; lift: number } {
   const f = bs.face;
   const race = bs.race.id;
-  const thick = (0.0038 + 0.003 * f.brow) * hs.k * (bs.female ? 0.72 : 1) * (race === 'dwarf' || race === 'gnome' ? 1.35 : 1);
-  const grim = (f.brow - 0.5) * 0.12;
-  const ph0 = hs.eyePh - 0.29;
-  const th: number[] = [];
-  const ph: number[] = [];
-  const N = 6;
+  const s = hs.sculpt!;
+  const bushy = race === 'dwarf' ? 1.5 : race === 'gnome' ? 1.35 : race === 'orc' ? 1.15 : 1;
+  const thick = (0.0021 + 0.0017 * f.brow) * (bs.female ? 0.66 : 1) * bushy;
+  const grim = (f.brow - 0.5) * 0.006 * (bs.female ? 0.5 : 1);
+  const slant = race === 'high_elf' || race === 'wood_elf' || race === 'tiefling' ? 0.0045 : race === 'half_elf' ? 0.002 : 0;
+  const x0 = s.ex - 0.0205, x1 = s.ex + 0.0205;
+  const N = 8;
+  const pts: { th: number; ph: number }[] = [];
   for (let q = 0; q <= N; q++) {
     const t = q / N;
-    th.push(side * (hs.eyeTh - 0.22 + t * 0.48));
-    const arch = Math.sin(t * PI) * 0.05 + (race === 'high_elf' || race === 'tiefling' ? t * 0.05 : 0);
-    ph.push(ph0 - arch + grim * (1 - t) * 1.2 - (bs.female ? 0.02 : 0));
+    // Bogen: steigt bis zum äußeren Drittel, fällt zur Schläfe ab
+    const arch = 0.0052 * (bs.female ? 1.25 : 0.85) * Math.sin(Math.pow(t, 1.25) * PI) - 0.0025 * smoothstep(0.7, 1, t);
+    pts.push(hs.anglesAt(lerp(x0, x1, t), s.browY + 0.0035 + arch - grim * (1 - t) * 1.3 + slant * t));
   }
-  return { th, ph, thick };
+  return {
+    at: (t) => {
+      const q = clamp(t, 0, 1) * N;
+      const i = Math.min(N - 1, Math.floor(q));
+      return { th: side * lerp(pts[i].th, pts[i + 1].th, q - i), ph: lerp(pts[i].ph, pts[i + 1].ph, q - i) };
+    },
+    // innen voll und stumpf, zur Schläfe spitz auslaufend
+    half: (t) => thick * (0.72 + 0.4 * smoothstep(0, 0.22, t)) * (1 - 0.86 * smoothstep(0.42, 1, t)),
+    lift: 0.0011 * bushy * bushy * hs.k,
+  };
 }
 
+/** Brauen als flaches Haarband auf der Haut: in der Mitte gewölbt, Ränder laufen in die Hautfarbe aus */
 export function buildBrows(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors: FaceAnchors): void {
-  const browCol = mix(bs.hair, rgb('#2a2018'), bs.app.hairStyle === 'bald' ? 0.3 : 0.12);
-  const browLight = mix(browCol, bs.skin, 0.25);
+  const browCol = mix(scaleRGB(bs.hair, 0.8), rgb('#241a14'), bs.app.hairStyle === 'bald' ? 0.4 : 0.25);
+  const edgeCol = mix(browCol, bs.skin, 0.62);
   const scar = bs.optS('scar', 'none') === 'brow';
   const prevSurf = mb.surface;
   mb.surface = SURF.hair;
+  const cols = lod(mb, 4, 9, 22);
+  const across = lod(mb, [-1, 1], [-1, 0, 1], [-1, -0.62, 0, 0.62, 1]);
   for (const side of [1, -1]) {
-    const { th, ph, thick } = browPath(bs, hs, side);
-    const N = th.length - 1;
-    const up = hs.normal(side * hs.eyeTh, hs.eyePh - 0.3, new THREE.Vector3());
-    const p3 = hs.surf(th[3], ph[3], thick * 0.4, new THREE.Vector3());
-    // Drehpunkt der Braue: Mitte des Bogens, leicht unter der Oberfläche
-    (side > 0 ? anchors.browL : anchors.browR).copy(p3).addScaledVector(up, -thick * 0.4);
+    const B0 = browPath(bs, hs, side);
+    const mid = B0.at(0.5);
+    // Drehpunkt der Braue: Mitte des Bogens, auf der Haut
+    (side > 0 ? anchors.browL : anchors.browR).copy(hs.point(mid.th, mid.ph, new THREE.Vector3()));
     anchors.hasBrows = true;
     const sk = SKIN_BROW(side);
-    if (mb.detail < 2) {
-      // Mittel/Fern: ein verjüngter Strang
-      const M = mb.detail === 0 ? 2 : N;
-      const pts: THREE.Vector3[] = [];
-      const radii: [number, number][] = [];
-      for (let q = 0; q <= M; q++) {
-        const t = q / M;
-        const qi = t * N;
-        const i0 = Math.min(N - 1, Math.floor(qi));
-        const u = qi - i0;
-        pts.push(hs.surf(lerp(th[i0], th[i0 + 1], u), lerp(ph[i0], ph[i0 + 1], u), thick * 0.4, new THREE.Vector3()));
-        const w = thick * (t < 0.3 ? 0.9 + t : 1.2 - t * 0.9);
-        radii.push([thick * 0.42, w]);
-      }
-      if (scar && side === 1 && mb.detail === 1) {
-        mb.sweep(pts.slice(0, 3), radii.slice(0, 3), 4, { color: browCol, skin: sk, up, capStart: true, capEnd: true });
-        mb.sweep(pts.slice(4), radii.slice(4), 4, { color: browCol, skin: sk, up, capStart: true, capEnd: true });
-      } else {
-        mb.sweep(pts, radii, mb.detail === 0 ? 3 : 4, { color: browCol, skin: sk, up, capStart: true, capEnd: true });
-      }
-      continue;
-    }
-    // Fein: dichter Strang mit Haarbüscheln – abwechselnd breitere/schmalere Ringe (gezackter Rand), Farbwechsel
-    // in Wuchsrichtung, innen etwas aufgerichtet
-    const M = 12;
-    const pts: THREE.Vector3[] = [];
-    const radii: [number, number][] = [];
-    const cols: RGB[] = [];
-    for (let q = 0; q <= M; q++) {
-      const t = q / M;
-      const qi = t * N;
-      const i0 = Math.min(N - 1, Math.floor(qi));
-      const u = qi - i0;
-      const tuft = q % 2 ? 1 : -1;
-      const phq = lerp(ph[i0], ph[i0 + 1], u) + tuft * 0.006 * (1 - t);
-      pts.push(hs.surf(lerp(th[i0], th[i0 + 1], u), phq, thick * (0.32 + 0.06 * tuft), new THREE.Vector3()));
-      const w = thick * (t < 0.3 ? 0.85 + t : 1.15 - t * 0.9) * (1 + 0.1 * tuft);
-      radii.push([thick * (0.34 + 0.06 * tuft) * (1 - 0.35 * t), Math.max(w, thick * 0.12)]);
-      cols.push(scaleRGB(tuft > 0 ? mix(browCol, browLight, 0.3) : browCol, 0.96 + 0.08 * hash3(q, side, 9)));
-    }
-    if (scar && side === 1) {
-      const cut = Math.round(M * 0.45), cut2 = Math.round(M * 0.6);
-      mb.sweep(pts.slice(0, cut), radii.slice(0, cut), 5, { cols: cols.slice(0, cut), skin: sk, up, capStart: true, capEnd: true });
-      mb.sweep(pts.slice(cut2), radii.slice(cut2), 5, { cols: cols.slice(cut2), skin: sk, up, capStart: true, capEnd: true });
-    } else {
-      mb.sweep(pts, radii, 5, { cols, skin: sk, up, capStart: true, capEnd: true });
-    }
+    const strip = (t0: number, t1: number, n: number) =>
+      mb.grid(
+        across.length,
+        n,
+        false,
+        (i, j, out) => {
+          const t = lerp(t0, t1, j / (n - 1));
+          const a = B0.at(t);
+          const v = across[i];
+          // Härchen: Ober- und Unterkante leicht unregelmäßig
+          const rag = mb.detail === 2 ? 1 + 0.22 * (hash3(j * 3.1, i, side) - 0.5) * Math.abs(v) : 1;
+          const dph = (v * B0.half(t) * rag) / 0.1175;
+          hs.surf(a.th, a.ph + dph, B0.lift * (0.25 + 0.75 * (1 - v * v)) * (1 - 0.5 * t), out);
+        },
+        {
+          skin: sk,
+          normal: (_i, j, out) => {
+            const a = B0.at(lerp(t0, t1, j / (n - 1)));
+            hs.normal(a.th, a.ph, out);
+          },
+          color: (i, j, _x, _y, _z, out) => {
+            const t = lerp(t0, t1, j / (n - 1));
+            const v = Math.abs(across[i]);
+            let c = mix(browCol, edgeCol, mb.detail === 0 ? 0.2 : Math.pow(v, 3) * 0.9);
+            c = mix(c, edgeCol, 0.5 * smoothstep(0.1, 0, t));
+            if (mb.detail === 2) c = scaleRGB(c, 0.88 + 0.24 * hash3(j * 1.3, i * 2.7, side * 9));
+            setRGB(out, c);
+          },
+        },
+      );
+    if (scar && side === 1 && mb.detail > 0) {
+      strip(0, 0.5, Math.ceil(cols * 0.5));
+      strip(0.6, 1, Math.ceil(cols * 0.45));
+    } else strip(0, 1, cols);
   }
   mb.surface = prevSurf;
 }

@@ -35,10 +35,10 @@ export function torsoStations(bs: BodySpec): Section[] {
     // Stelle liegt etwas unter dem Gelenk; darüber steigt der Rumpf über zwei Stufen zum Hals an (Trapezmuskel),
     // statt als flache Kante vom Hals bis zur Schulter zu laufen.
     { y: bs.chestY, rx: bs.chestW, zf: bs.dChestF, zb: bs.dChestB, n: 2.35, bust: bs.bust },
-    { y: bs.hipY + 0.885 * T, rx: lerp(bs.chestW, bs.shoulderX + 0.012 * bs.ws, 0.6), zf: bs.dChestF * 0.9, zb: bs.dChestB * 0.98, n: 2.3, bust: bs.bust * 0.35 },
-    { y: bs.shoulderY - 0.03 * s, rx: bs.shoulderX + 0.014 * bs.ws, zf: bs.dChestF * 0.8, zb: bs.dChestB * 0.9, n: 2.25, bust: 0 },
-    { y: bs.shoulderY - 0.004 * s, rx: lerp(bs.shoulderX + 0.014 * bs.ws, bs.rNeck * 1.3, 0.2), zf: bs.dChestF * 0.68, zb: bs.dChestB * 0.8, n: 2.15, bust: 0 },
-    { y: bs.shoulderY + 0.024 * s, rx: lerp(bs.shoulderX, bs.rNeck * 1.3, 0.6), zf: bs.dChestF * 0.52, zb: bs.dChestB * 0.62, n: 2.1, bust: 0 },
+    { y: bs.hipY + 0.885 * T, rx: lerp(bs.chestW, bs.shoulderX, 0.65), zf: bs.dChestF * 0.92, zb: bs.dChestB * 0.98, n: 2.3, bust: bs.bust * 0.35 },
+    { y: bs.shoulderY - 0.03 * s, rx: bs.shoulderX * 0.955, zf: bs.dChestF * 0.8, zb: bs.dChestB * 0.92, n: 2.25, bust: 0 },
+    { y: bs.shoulderY - 0.004 * s, rx: lerp(bs.shoulderX * 0.955, bs.rNeck * 1.3, 0.24), zf: bs.dChestF * 0.68, zb: bs.dChestB * 0.8, n: 2.15, bust: 0 },
+    { y: bs.shoulderY + 0.024 * s, rx: lerp(bs.shoulderX * 0.955, bs.rNeck * 1.3, 0.66), zf: bs.dChestF * 0.52, zb: bs.dChestB * 0.62, n: 2.1, bust: 0 },
     { y: bs.shoulderY + 0.042 * s, rx: bs.rNeck * 1.22, zf: bs.rNeck * 1.0, zb: bs.rNeck * 1.12, n: 2.1, bust: 0 },
     { y: bs.shoulderY + 0.055 * s, rx: bs.rNeck * 1.02, zf: bs.rNeck * 0.9, zb: bs.rNeck * 1.02, n: 2, bust: 0 },
   ];
@@ -101,6 +101,64 @@ export function torsoSkin(bs: BodySpec, y: number): SkinW {
 }
 
 
+// ───────────────────────────── Überwurf auf den Schultern ─────────────────────────────
+
+/** Schulterkugel: Mitte und Radius des Schulterbogens (gemeinsam mit body_arms.armGeom) */
+export function shoulderArc(bs: BodySpec): { rD: number; rb: number; dBend: number; cy: number } {
+  const rD = bs.rUArm * 1.2;
+  const rb = rD * 0.62;
+  const dBend = rb + rD - 0.004 * bs.s;
+  return { rD, rb, dBend, cy: bs.shoulderY - dBend };
+}
+
+/**
+ * Hülle für Stoff, der auf den Schultern liegt (Umhangkragen, Gugel): Abstand von der Halsachse in Richtung a
+ * (0 = vorn, π/2 = links) auf Höhe y. Die Hülle ist die konvexe Hülle aus Rumpf und beiden Schultern und wird nach
+ * unten nie enger – Stoff spannt sich über Mulden und fällt an der Schulter senkrecht.
+ */
+export function shoulderDrape(bs: BodySpec, st: Section[], off: number): (y: number, a: number) => number {
+  const { rD, rb, cy } = shoulderArc(bs);
+  const K = 40;
+  const R = rb + rD + off, Rz = rD * 1.12 + off, x0 = bs.shoulderX - rb;
+  const sec: Section = { y: 0, rx: 0, zf: 0, zb: 0, n: 2, bust: 0 };
+  const cache = new Map<number, Float64Array>();
+  const support = (y: number): Float64Array => {
+    const key = Math.round(y * 1e5);
+    let h = cache.get(key);
+    if (h) return h;
+    h = new Float64Array(K);
+    sectionAt(st, y, sec);
+    const u = (y - cy) / R;
+    const w = u >= 1 ? -1 : u <= 0 ? 1 : Math.sqrt(1 - u * u);
+    for (let k = 0; k < K; k++) {
+      const p = (k / K) * Math.PI * 2;
+      const sa = Math.sin(p), ca = Math.cos(p);
+      const zr = ca >= 0 ? sec.zf + off : sec.zb + off;
+      const torso = Math.hypot((sec.rx + off) * sa, zr * ca);
+      const arm = w < 0 ? 0 : Math.abs(sa) * x0 + w * Math.hypot(R * sa, Rz * ca) - 0.006 * bs.s * ca;
+      h[k] = Math.max(torso, arm);
+    }
+    cache.set(key, h);
+    return h;
+  };
+  const radius = (y: number, a: number): number => {
+    const h = support(y);
+    let r = Infinity;
+    for (let k = 0; k < K; k++) {
+      const c = Math.cos(a - (k / K) * Math.PI * 2);
+      if (c > 0.05) r = Math.min(r, h[k] / c);
+    }
+    return r;
+  };
+  // nach unten nie enger: gröbste Stelle darüber zählt
+  const yTop = bs.shoulderY + 0.05 * bs.s;
+  return (y, a) => {
+    let r = 0;
+    for (let q = 0; q <= 5; q++) r = Math.max(r, radius(lerp(y, Math.max(y, yTop), q / 5), a));
+    return r;
+  };
+}
+
 // ───────────────────────────── Röcke, Säume ─────────────────────────────
 
 
@@ -121,7 +179,7 @@ export function skirtSection(c: BodyBuildCtx, y: number): { rx: number; zf: numb
   const d = Math.max(0, top - y);
   const sec = sectionAt(c.st, Math.max(y, bs.crotchY + 0.005 * s), _skSec);
   const tFromTop = smoothstep(top, top - 0.08 * s, y);
-  const extra = g.off * (0.6 + 0.4 * tFromTop) + sk.flare * d * 0.55 * smoothstep(top, bs.crotchY, y);
+  const extra = g.off * (0.94 + 0.06 * tFromTop) + sk.flare * d * 0.55 * smoothstep(top, bs.crotchY, y);
   const t = clamp((bs.hipY - y) / (bs.hipY - bs.ankleY), 0, 1);
   let legR: number;
   const rT = bs.rThigh * 1.02;
@@ -129,9 +187,11 @@ export function skirtSection(c: BodyBuildCtx, y: number): { rx: number; zf: numb
     const dy = y - bs.hipY;
     legR = Math.sqrt(Math.max(0, rT * rT - dy * dy));
   } else legR = t < 0.47 ? lerp(rT, bs.rKnee, t / 0.47) : lerp(bs.rCalf * 1.2, bs.rAnkle, (t - 0.47) / 0.53);
+  // lange Gewänder fallen ab der Hüfte in einer Linie (kein Knick am Knie, keine Taille an der Wade)
+  if (y <= bs.hipY && sk.hem < bs.kneeY - 0.1 * s) legR = Math.max(legR, lerp(rT, bs.rCalf * 1.3, t));
   const has = legR > 0 ? 1 : 0;
   legR += c.legs.off;
-  const clear = 0.014 * s;
+  const clear = 0.021 * s;
   const legX = (bs.hipX + legR + clear) * has;
   const legZf = (legR + clear + 0.03 * s * smoothstep(bs.crotchY, bs.crotchY - 0.1 * s, y)) * has;
   const legZb = (legR * 1.05 + clear) * has;

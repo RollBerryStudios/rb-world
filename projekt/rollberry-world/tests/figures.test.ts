@@ -1,9 +1,11 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { defaultAppearance } from '../src/data/races';
 import { cloakPanelHalfWidth } from '../src/engine/character/body';
 import { torsoStations } from '../src/engine/character/body_section';
 import { FACE_SHAPES } from '../src/engine/character/face';
-import { hairStyleParams, hairVolume, lockWidth } from '../src/engine/character/hair';
+import { hairStyleParams, hairVolume } from '../src/engine/character/hair';
+import { lockTaper } from '../src/engine/character/hair_locks';
 import { LID_CLOSE, eyeFrame, eyeLidAngles } from '../src/engine/character/head_eyes';
 import { HeadShape } from '../src/engine/character/head_shape';
 import { FIGURE_STYLE, computeBody } from '../src/engine/character/proportions';
@@ -75,8 +77,8 @@ describe('Figuren: Proportionen und Rumpf', () => {
       }
       const lids = eyeLidAngles(bs);
       expect(lids.up - lids.low, race).toBeLessThan(LID_CLOSE);
-      // runde, offene Augen: Lidspalte mindestens 0,85 rad hoch
-      expect(lids.up - lids.low, race).toBeGreaterThan(0.85);
+      // runde, offene Augen: Lidspalte mindestens 0,8 rad hoch (seit 3.0 liegt das Oberlid leicht auf der Iris)
+      expect(lids.up - lids.low, race).toBeGreaterThan(0.8);
     }
   });
 
@@ -97,24 +99,29 @@ describe('Figuren: Proportionen und Rumpf', () => {
     expect(v('long')).toBeGreaterThan(0.023 * k);
   });
 
-  it('Gesichtsform: Kiefer verjüngt sich bei Menschen und Elfen stärker als bei Orks und Zwergen; Kinn schmaler', () => {
-    const hs = (race: RaceId): HeadShape => new HeadShape(computeBody(defaultAppearance(race, 'm')));
-    for (const race of ['human', 'high_elf', 'wood_elf', 'half_elf', 'tiefling', 'halfling', 'gnome'] as RaceId[]) expect(hs(race).jawTaper, race).toBeGreaterThan(1.15);
-    for (const race of ['orc', 'dwarf'] as RaceId[]) expect(hs(race).jawTaper, race).toBeCloseTo(1.05, 6);
-    expect(hs('human').chinWide).toBeLessThan(hs('dwarf').chinWide);
-    expect(hs('high_elf').chinWide).toBeLessThan(hs('human').chinWide);
+  it('Gesichtsform (Skulptur): Orks und Zwerge haben breitere Kiefer und Kinne als Menschen, Elfen schmalere; Frauen schmaler als Männer', () => {
+    const sc = (race: RaceId, body: 'm' | 'f' = 'm') => new HeadShape(computeBody(defaultAppearance(race, body))).sculpt!;
+    for (const race of ['orc', 'dwarf'] as RaceId[]) {
+      expect(sc(race).jawW, race).toBeGreaterThan(sc('human').jawW);
+      expect(sc(race).chinW, race).toBeGreaterThan(sc('human').chinW);
+    }
+    expect(sc('high_elf').chinW).toBeLessThan(sc('human').chinW);
+    for (const race of ['human', 'high_elf', 'orc', 'dwarf'] as RaceId[]) expect(sc(race, 'f').jawW, race).toBeLessThan(sc(race, 'm').jawW);
+    // gemessen an der Oberfläche: Kieferwinkel des Orks breiter als der des Menschen (je Kopfbreite)
+    const width = (race: RaceId): number => {
+      const hs = new HeadShape(computeBody(defaultAppearance(race, 'm')));
+      return hs.surf(Math.PI / 2, 2.05, 0, new THREE.Vector3()).x / hs.surf(Math.PI / 2, 1.3, 0, new THREE.Vector3()).x;
+    };
+    expect(width('orc')).toBeGreaterThan(width('human'));
   });
 
-  it('Strähnen: bis über die Mitte fast voll breit, dann rund auslaufend – stetig und ohne Zacke', () => {
-    expect(lockWidth(0)).toBeCloseTo(0.75, 6);
-    expect(lockWidth(0.5)).toBeGreaterThan(0.85);
-    expect(lockWidth(0.8)).toBeGreaterThan(0.7);
-    expect(lockWidth(1)).toBe(0);
-    // stetig an den Übergängen, zur Spitze hin fallend
-    expect(Math.abs(lockWidth(0.1499) - lockWidth(0.1501))).toBeLessThan(0.01);
-    expect(Math.abs(lockWidth(0.5999) - lockWidth(0.6001))).toBeLessThan(0.01);
-    for (let t = 0.2; t < 1; t += 0.05) expect(lockWidth(t + 0.05)).toBeLessThanOrEqual(lockWidth(t) + 1e-9);
-    // rund statt spitz: kurz vor dem Ende noch deutlich breiter als bei geradem Zulaufen (dort wären es etwa 0,1)
-    expect(lockWidth(0.92)).toBeGreaterThan(0.45);
+  it('Strähnen: am Ansatz schmal, in der Mitte voll, zur Spitze stetig auf null auslaufend', () => {
+    expect(lockTaper(0)).toBeLessThan(0.5);
+    expect(lockTaper(0.35)).toBeGreaterThan(0.95);
+    expect(lockTaper(1)).toBeCloseTo(0, 6);
+    for (let t = 0; t < 1; t += 0.01) expect(Math.abs(lockTaper(t + 0.01) - lockTaper(t)), `t=${t}`).toBeLessThan(0.08);
+    for (let t = 0.45; t < 0.99; t += 0.05) expect(lockTaper(Math.min(1, t + 0.05))).toBeLessThan(lockTaper(t));
+    // läuft rund aus: kurz vor der Mitte des freien Endes noch deutlich breiter als bei geradem Zulaufen
+    expect(lockTaper(0.7)).toBeGreaterThan(0.6);
   });
 });

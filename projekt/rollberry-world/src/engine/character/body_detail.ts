@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { G_MATTE, G_METAL, MeshBuilder, SURF, mix, scaleRGB, type RGB, type SkinW } from './meshBuilder';
 import type { BodyBuildCtx } from './body';
-import { sectionAt, sectionPoint, type Section } from './body_section';
+import { sectionAt, sectionPoint, skirtSection, type Section } from './body_section';
 import type { VisualPart } from './outfit';
+import { topOff } from './cloth';
 
 /**
  * Hilfen für Körper und Kleidung je Detailstufe (mb.detail: 0 Fern, 1 Mittel, 2 Fein) und kleine Bauteile
@@ -77,7 +78,7 @@ export function torsoLine(
 ): void {
   const { st, g } = c;
   const path = pts.map(([y, a]) => {
-    const p = sectionPoint(sectionAt(st, y, _sec), a, g.off + lift, new THREE.Vector3());
+    const p = sectionPoint(sectionAt(st, y, _sec), a, topOff(c, y) + lift, new THREE.Vector3());
     p.z -= 0.004 * c.bs.s;
     return p;
   });
@@ -130,4 +131,83 @@ export function buckle(mb: MeshBuilder, P: THREE.Vector3, n: THREE.Vector3, h: n
     // Dorn
     mb.box(off(-w * 0.12, 0, d * 0.35), w * 0.62, t * 0.6, t * 0.6, { group, color: mix(col, [1, 1, 1], 0.2), skin, q });
   });
+}
+
+const _rp = new THREE.Vector3(), _rq = new THREE.Vector3(), _rn = new THREE.Vector3(), _rt = new THREE.Vector3(), _rs = new THREE.Vector3();
+
+/** Punkt auf der Kleidung: am Rumpf über dem Oberteil, unter dem Gürtel auf dem Rock (Grundfläche ohne Falten) */
+export function clothPoint(c: BodyBuildCtx, y: number, a: number, lift: number, out: THREE.Vector3): THREE.Vector3 {
+  const { g, st, bs } = c;
+  if (g.skirt && y < g.skirt.top) {
+    const r = skirtSection(c, y);
+    const ex = 2 / 2.3;
+    const sa = Math.sin(a), ca = Math.cos(a);
+    out.set(Math.sign(sa) * Math.pow(Math.abs(sa), ex) * (r.rx + lift), y, Math.sign(ca) * Math.pow(Math.abs(ca), ex) * ((ca >= 0 ? r.zf : r.zb) + lift));
+  } else sectionPoint(sectionAt(st, y, _sec), a, topOff(c, y) + lift, out);
+  out.z -= 0.004 * bs.s;
+  return out;
+}
+
+/**
+ * Band auf der Kleidung (Borte, Träger, Stola): Mittellinie als [Höhe, Winkel], halbe Breite w (je Punkt), Dicke t.
+ * Der Querschnitt ist leicht gewölbt, die Kanten liegen auf der Fläche; endet in sauberer Kante.
+ */
+export function ribbon(
+  mb: MeshBuilder,
+  c: BodyBuildCtx,
+  path: [number, number][],
+  w: number | ((i: number) => number),
+  t: number,
+  lift: number,
+  color: RGB | ((i: number, j: number) => RGB),
+  skin: (p: THREE.Vector3) => SkinW,
+  o: { cols?: number; uvTile?: number } = {},
+): THREE.Vector3[] {
+  const mid = path.map(([y, a]) => clothPoint(c, y, a, lift, new THREE.Vector3()));
+  const n = mid.length;
+  const J = o.cols ?? (mb.detail === 2 ? 7 : 4);
+  const side: THREE.Vector3[] = [], nor: THREE.Vector3[] = [];
+  for (let i = 0; i < n; i++) {
+    const [y, a] = path[i];
+    clothPoint(c, y, a + 0.03, lift, _rp).sub(clothPoint(c, y, a - 0.03, lift, _rq));
+    _rt.copy(mid[Math.min(i + 1, n - 1)]).sub(mid[Math.max(0, i - 1)]).normalize();
+    // Normale: waagrechte Tangente × Laufrichtung (bzw. nach außen, wenn beide zusammenfallen)
+    _rs.set(mid[i].x, 0, mid[i].z);
+    _rn.copy(_rp).cross(_rq.set(0, 1, 0)).normalize();
+    if (_rn.dot(_rs) < 0) _rn.negate();
+    _rn.addScaledVector(_rt, -_rn.dot(_rt));
+    if (_rn.lengthSq() < 0.05) _rn.set(0, 1, 0).addScaledVector(_rt, -_rt.y);
+    _rn.normalize();
+    nor.push(_rn.clone());
+    side.push(_rt.clone().cross(_rn).normalize());
+  }
+  mb.grid(
+    n,
+    J,
+    false,
+    (i, j, out) => {
+      const u = (j / (J - 1)) * 2 - 1;
+      const ww = typeof w === 'number' ? w : w(i);
+      // äußere Reihen klappen auf die Fläche herunter (sichtbare Dicke)
+      const edge = J > 4 && (j === 0 || j === J - 1);
+      const uu = J > 4 ? clamp1(((j - 1) / (J - 3)) * 2 - 1) : u;
+      out.copy(mid[i]).addScaledVector(side[i], uu * ww).addScaledVector(nor[i], edge ? -t * 0.8 : t * (1 - 0.25 * uu * uu));
+    },
+    {
+      color: typeof color === 'function' ? (i, j, _x, _y, _z, out) => {
+        const k = color(i, j);
+        out[0] = k[0];
+        out[1] = k[1];
+        out[2] = k[2];
+      } : color,
+      skin: (i) => skin(mid[i]),
+      uvTile: o.uvTile ?? 0.03,
+      facing: nor.reduce((v, q) => v.add(q), new THREE.Vector3()),
+    },
+  );
+  return mid;
+}
+
+function clamp1(x: number): number {
+  return x < -1 ? -1 : x > 1 ? 1 : x;
 }

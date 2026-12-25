@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { G_GLOW, G_MATTE, G_METAL, MeshBuilder, SURF, lerp, mix, rgb, scaleRGB, skin1, skin2, smoothstep, v3, type RGB, type Ring, type SkinW } from './meshBuilder';
 import type { BodyBuildCtx } from './body';
 import { legEnvelope, sectionAt, sectionPoint, skirtSection, skirtSkin, torsoSkin, type Section } from './body_section';
-import { accentGroup, buckle, garmentSurf, stud, tierOf, torsoLine, withSurf } from './body_detail';
+import { accentGroup, buckle, clothPoint, garmentSurf, ribbon, stud, tierOf, torsoLine, withSurf } from './body_detail';
+import { armGeom, armPoint, armRadius, armSkin } from './body_arms';
+import { topOff } from './cloth';
 import { B } from './rig';
 
 const PI = Math.PI;
@@ -108,7 +110,7 @@ function beltAt(mb: MeshBuilder, c: BodyBuildCtx, y: number, h: number, col: RGB
 function pouch(mb: MeshBuilder, c: BodyBuildCtx, yTop: number, a: number, col: RGB): void {
   const { bs, st, g } = c;
   const s = bs.s;
-  const P = sectionPoint(sectionAt(st, yTop), a, g.off + 0.02 * s, new THREE.Vector3());
+  const P = sectionPoint(sectionAt(st, yTop), a, topOff(c, yTop) + 0.02 * s, new THREE.Vector3());
   P.z -= 0.004 * s;
   const n = v3(Math.sin(a), 0, Math.cos(a)).normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), n);
@@ -153,7 +155,7 @@ function buttons(mb: MeshBuilder, c: BodyBuildCtx, y0: number, y1: number, n: nu
   withSurf(mb, SURF.metal, () => {
     for (let q = 0; q < n; q++) {
       const y = lerp(y0, y1, n > 1 ? q / (n - 1) : 0);
-      const P = sectionPoint(sectionAt(st, y), 0, g.off + 0.002 * s, new THREE.Vector3());
+      const P = sectionPoint(sectionAt(st, y), 0, topOff(c, y) + 0.002 * s, new THREE.Vector3());
       P.z -= 0.003 * s;
       if (mb.detail === 2) stud(mb, P, v3(0, 0, 1), r, r * 0.6, col, torsoSkin(bs, y));
       else mb.ellipsoid(P, r, r, r * 0.65, 3, 6, { group: G_METAL, color: col, skin: torsoSkin(bs, y) });
@@ -171,7 +173,7 @@ function frontLacing(mb: MeshBuilder, c: BodyBuildCtx, y0: number, y1: number, n
   for (let q = 0; q <= N; q++) {
     const y = lerp(y0, y1, q / N);
     const a = (q % 2 ? 1 : -1) * w;
-    const p = sectionPoint(sectionAt(st, y), a, g.off + 0.002 * s, new THREE.Vector3());
+    const p = sectionPoint(sectionAt(st, y), a, topOff(c, y) + 0.002 * s, new THREE.Vector3());
     p.z -= 0.003 * s;
     pts.push(p);
   }
@@ -183,7 +185,7 @@ function frontLacing(mb: MeshBuilder, c: BodyBuildCtx, y0: number, y1: number, n
         const y = lerp(y0, y1, q / N);
         for (const sd of [-1, 1]) {
           const a = sd * w * 1.12;
-          const P = sectionPoint(sectionAt(st, y), a, g.off + 0.0015 * s, new THREE.Vector3());
+          const P = sectionPoint(sectionAt(st, y), a, topOff(c, y) + 0.0015 * s, new THREE.Vector3());
           P.z -= 0.003 * s;
           stud(mb, P, v3(Math.sin(a), 0, Math.cos(a)), 0.0028 * s, 0.0012 * s, eyelet, torsoSkin(bs, y), grp);
         }
@@ -287,7 +289,7 @@ export function buildGarmentExtras(mb: MeshBuilder, c: BodyBuildCtx): void {
           for (let q = 0; q <= 12; q++) {
             const a = -1.1 + (q / 12) * 2.2;
             const y = bs.chestY + 0.02 * s - Math.cos(a * 1.4) * 0.03 * s;
-            chain.push(sectionPoint(sectionAt(st, y), a, g.off + 0.008 * s, new THREE.Vector3()));
+            chain.push(sectionPoint(sectionAt(st, y), a, topOff(c, y) + 0.008 * s, new THREE.Vector3()));
           }
           withSurf(mb, SURF.metal, () => {
             mb.sweep(chain, [[0.005 * s, 0.005 * s]], d === 2 ? 6 : 5, { group: G_METAL, color: b.c3, cols: d === 2 ? chain.map((_, q) => (q % 2 ? scaleRGB(b.c3, 0.8) : b.c3)) : undefined, skin: skin1(B.CHEST) });
@@ -306,47 +308,42 @@ export function buildGarmentExtras(mb: MeshBuilder, c: BodyBuildCtx): void {
         collarRing(mb, c, g.neckY - 0.004 * s, b.c3, 0.005 * s);
         // Stola
         withSurf(mb, SURF.cloth, () => {
+          const stole = b.c2;
+          const yE = lerp(bs.kneeY, bs.hipY, 0.3);
+          const skS = (p: THREE.Vector3) => (p.y > g.beltY ? torsoSkin(bs, p.y) : skirtSkin(c, p.x, p.y, g.skirt!.hem));
           for (const side of [1, -1]) {
-            const pts: THREE.Vector3[] = [];
-            const N = tierOf(mb, 4, 8, 14);
-            for (let q = 0; q <= N; q++) {
-              const t = q / N;
-              const y = lerp(bs.shoulderY + 0.03 * s, (g.skirt!.hem + bs.kneeY) / 2, t);
-              const a = side * lerp(0.75, 0.32, smoothstep(0, 0.3, t));
-              const yy = Math.max(y, bs.crotchY - 0.02 * s);
-              const sec = sectionAt(st, yy);
-              const p = sectionPoint(sec, a, g.off + 0.004 * s, new THREE.Vector3());
-              if (y < yy) {
-                // unterhalb: frei hängend vor dem Rock
-                const skirtR = Math.max(legEnvelope(bs, y), 0) + (g.skirt!.top - y) * g.skirt!.flare * 0.55;
-                p.set(Math.sin(a) * skirtR * 0.4, y, Math.max(p.z, skirtR * 0.8 + 0.006 * s));
-              }
-              p.y = y;
-              pts.push(p);
+            // vom Nacken über die Schulter nach vorn, dann lotrecht vor dem Rock
+            const path: [number, number][] = [];
+            const nB = tierOf(mb, 2, 4, 7), nF = tierOf(mb, 5, 9, 22);
+            for (let q = 0; q < nB; q++) path.push([lerp(bs.shoulderY - 0.02 * s, g.neckY - 0.012 * s, Math.sin((q / nB) * PI * 0.5)), side * lerp(PI - 0.35, 1.75, q / nB)]);
+            for (let q = 0; q <= nF; q++) {
+              const t = q / nF;
+              path.push([lerp(g.neckY - 0.012 * s, yE, Math.pow(t, 1.15)), side * lerp(1.45, 0.36, smoothstep(0, 0.22, t))]);
             }
-            const skS = pts.map((p) => (p.y > bs.crotchY ? torsoSkin(bs, p.y) : skin1(B.HIPS)));
-            mb.sweep(pts, [[0.002 * s, 0.026 * s]], d === 2 ? 6 : 4, { cols: pts.map((_, q) => (q >= pts.length - 2 ? b.c3 : b.c2)), skins: skS, up: v3(0, 0, 1) });
             if (d === 2) {
-              // Ziersaum an beiden Kanten der Stola und Fransen am Ende
-              for (const e of [-1, 1]) {
-                const edge = pts.map((p, q) => {
-                  const t = (pts[Math.min(q + 1, pts.length - 1)].clone().sub(pts[Math.max(q - 1, 0)])).normalize();
-                  const side2 = v3(0, 0, 1).cross(t).normalize();
-                  return p.clone().addScaledVector(side2, e * 0.024 * s).add(v3(0, 0, 0.0025 * s));
-                });
-                mb.sweep(edge, [[0.0016 * s, 0.0016 * s]], 3, { color: b.c3, skins: skS });
-              }
-              const end = pts[pts.length - 1];
-              for (let k = -3; k <= 3; k++) {
-                const a = end.clone().add(v3(k * 0.0068 * s, 0, 0.002 * s));
-                mb.sweep([a, a.clone().add(v3(0, -0.03 * s, 0.002 * s))], [[0.0013 * s, 0.0013 * s]], 3, { color: b.c3, skin: skS[skS.length - 1] });
+              const yAt = (f: number) => lerp(g.neckY - 0.012 * s, yE, f);
+              for (const f of [0.84, 0.87, 0.93]) for (const e of [1e-4, -1e-4]) path.push([yAt(f) + e * s, side * 0.36]);
+              path.sort((p, q) => (p[1] * side > 1.46 && q[1] * side > 1.46 ? 0 : p[1] * side > 1.46 ? -1 : q[1] * side > 1.46 ? 1 : q[0] - p[0]));
+            }
+            const yBand = [0.84, 0.87, 0.93].map((f) => lerp(g.neckY - 0.012 * s, yE, f));
+            const gold = (y: number) => (y < yBand[0] && y > yBand[1]) || y < yBand[2];
+            const n = path.length;
+            // [Zeile, Spalte] → Farbe: Goldkante, Goldende mit Querstreifen
+            const paint = (i: number, j: number): RGB => (d === 2 && (j < 2 || j > 6) ? b.c3 : (d === 2 ? gold(path[i][0]) : i >= n - 1) ? b.c3 : stole);
+            const mid = ribbon(mb, c, path, (i) => lerp(0.02, 0.031, smoothstep(0, n * 0.8, i)) * s, 0.0028 * s, 0.0035 * s, paint, skS, { cols: d === 2 ? 9 : 4 });
+            if (d === 2) {
+              // Fransen am Ende
+              const end = mid[n - 1];
+              for (let k = -4; k <= 4; k++) {
+                const f0 = end.clone().add(v3(k * 0.0068 * s, 0.002 * s, 0.002 * s));
+                mb.sweep([f0, f0.clone().add(v3(0, -0.03 * s, 0.002 * s))], [[0.0014 * s, 0.0014 * s]], 3, { color: b.c3, skin: skS(end) });
               }
             }
           }
         });
         // Sonnensymbol
         withSurf(mb, SURF.metal, () => {
-          const P = sectionPoint(sectionAt(st, bs.chestY + 0.01 * s), 0, g.off + 0.006 * s, new THREE.Vector3());
+          const P = sectionPoint(sectionAt(st, bs.chestY + 0.01 * s), 0, topOff(c, bs.chestY + 0.01 * s) + 0.006 * s, new THREE.Vector3());
           P.z += bs.bust * 0.5;
           mb.ellipsoid(P, 0.018 * s, 0.018 * s, 0.004 * s, 3, tierOf(mb, 6, 12, 18), { group: G_METAL, color: b.c3, skin: skin1(B.CHEST) });
           if (d > 0) {
@@ -373,6 +370,20 @@ export function buildGarmentExtras(mb: MeshBuilder, c: BodyBuildCtx): void {
     }
     case 'jerkin': {
       beltAt(mb, c, beltY, 0.03 * s, b.c3, rgb('#a89878'), 0, { pouch: scaleRGB(b.c1, 0.9) });
+      // Einsatz aus Stoff hinter der Schnürung, von zwei Lederkanten gefasst
+      if (d > 0) {
+        const path: [number, number][] = [];
+        const nI = d === 2 ? 14 : 5;
+        for (let q = 0; q <= nI; q++) path.push([lerp(g.neckY - g.vNeck * 0.9, g.beltY + 0.012 * s, q / nI), 0]);
+        const wI = (i: number) => lerp(0.03, 0.012, i / nI) * s;
+        withSurf(mb, SURF.cloth, () => ribbon(mb, c, path, wI, 0.0006 * s, 0.0002 * s, b.c2, (p) => torsoSkin(bs, p.y), { cols: d === 2 ? 6 : 4 }));
+        if (d === 2) {
+          for (const sd of [1, -1]) {
+            const pts = path.map(([y], i) => [y, (sd * wI(i)) / Math.max(0.05, sectionAt(st, y).rx * 1.02)] as [number, number]);
+            torsoLine(mb, c, pts, 0.0008 * s, [0.0028 * s, 0.0018 * s], scaleRGB(b.c1, 0.8), (p) => torsoSkin(bs, p.y), { seg: 5 });
+          }
+        }
+      }
       // Schnürung
       frontLacing(mb, c, bs.waistY + 0.03 * s, g.neckY - 0.06 * s, 4, 0.1, b.c3, rgb('#a89878'));
       // Kragen des Hemds
@@ -433,7 +444,7 @@ export function buildGarmentExtras(mb: MeshBuilder, c: BodyBuildCtx): void {
           for (let q = -2; q <= 2; q += 1) {
             const y = bs.chestY - 0.02 * s - r * (d === 2 ? 0.045 : 0.06) * s;
             const a = q * 0.32;
-            const P = sectionPoint(sectionAt(st, y), a, g.off + 0.001 * s, new THREE.Vector3());
+            const P = sectionPoint(sectionAt(st, y), a, topOff(c, y) + 0.001 * s, new THREE.Vector3());
             P.z -= 0.004 * s;
             if (d === 2) stud(mb, P, v3(Math.sin(a), 0, Math.cos(a)), 0.0042 * s, 0.0028 * s, b.c3, torsoSkin(bs, y));
             else mb.ellipsoid(P, 0.0045 * s, 0.0045 * s, 0.003 * s, 2, 5, { group: G_METAL, color: b.c3, skin: torsoSkin(bs, y) });
@@ -475,7 +486,7 @@ export function buildGarmentExtras(mb: MeshBuilder, c: BodyBuildCtx): void {
               const nq = back ? 2 : 3;
               for (let q = -nq; q <= nq; q++) {
                 const a = (back ? PI : 0) + q * 0.3 + (r % 2 ? 0.15 : 0);
-                const P = sectionPoint(sectionAt(st, y), a, g.off + 0.001 * s, new THREE.Vector3());
+                const P = sectionPoint(sectionAt(st, y), a, topOff(c, y) + 0.001 * s, new THREE.Vector3());
                 P.z -= 0.004 * s;
                 if (d === 2) stud(mb, P, v3(Math.sin(a), 0, Math.cos(a)), 0.0045 * s, 0.0038 * s, b.c3, torsoSkin(bs, y));
                 else mb.ellipsoid(P, 0.005 * s, 0.005 * s, 0.005 * s, 2, 4, { group: G_METAL, color: b.c3, skin: torsoSkin(bs, y) });
@@ -509,24 +520,20 @@ function robeFront(mb: MeshBuilder, c: BodyBuildCtx, col: RGB, w: number, surf: 
   const { bs, g, st } = c;
   const s = bs.s;
   const y0 = g.neckY - 0.01 * s;
-  const y1 = yEnd ?? g.skirt?.hem ?? bs.hipY;
-  const pts: THREE.Vector3[] = [];
-  const N = 12;
-  const sec: Section = { y: 0, rx: 0, zf: 0, zb: 0, n: 2, bust: 0 };
-  for (let q = 0; q <= N; q++) {
-    const y = lerp(y0, y1, q / N);
-    let p: THREE.Vector3;
-    if (g.skirt && y < g.skirt.top) {
-      const r = skirtSection(c, y);
-      p = v3(0, y, r.zf * 1.0 + 0.003 * s);
-    } else {
-      p = sectionPoint(sectionAt(st, y, sec), 0, g.off + 0.0015 * s, new THREE.Vector3());
-      p.z -= 0.004 * s;
-    }
-    pts.push(p);
-  }
-  const skins = pts.map((p) => (p.y > bs.hipY ? torsoSkin(bs, p.y) : skirtSkin(c, p.x, p.y, g.skirt?.hem ?? bs.kneeY)));
-  withSurf(mb, surf, () => mb.sweep(pts, [[w, 0.0022 * s]], 4, { color: col, skins, up: v3(1, 0, 0), jitter: surf === SURF.fur ? 0.1 : 0 }));
+  const y1 = yEnd ?? (g.skirt ? g.skirt.hem + 0.002 * s : bs.hipY);
+  const N = 26;
+  const path: [number, number][] = [];
+  for (let q = 0; q <= N; q++) path.push([lerp(y0, y1, q / N), 0]);
+  // am Gürtel unterbrechungsfrei: Zeilen knapp über und unter der Naht
+  path.push([g.beltY + 0.001 * s, 0], [g.beltY - 0.001 * s, 0]);
+  path.sort((p, q) => q[0] - p[0]);
+  const skinOf = (p: THREE.Vector3) => (p.y > g.beltY ? torsoSkin(bs, p.y) : skirtSkin(c, p.x, p.y, g.skirt?.hem ?? bs.kneeY));
+  withSurf(mb, surf, () => {
+    if (surf === SURF.fur) {
+      const mid = path.filter(([y]) => y >= y1).map(([y]) => clothPoint(c, y, 0, 0.002 * s, new THREE.Vector3()));
+      mb.sweep(mid, [[w, 0.0062 * s]], 7, { color: col, skins: mid.map(skinOf), up: v3(1, 0, 0), jitter: 0.1, capStart: true });
+    } else ribbon(mb, c, path.filter(([y]) => y >= y1), w, 0.0022 * s, 0.0008 * s, col, skinOf, { cols: 6 });
+  });
 }
 
 /** Leder: abgesteppte Platten (Brustplatte, Rücken) als Ziernähte (Fein) */
@@ -553,7 +560,7 @@ function leatherPanels(mb: MeshBuilder, c: BodyBuildCtx, col: RGB): void {
       for (let q = 0; q <= 6; q++) pts.push([lerp(bs.chestY + 0.02 * s, bs.shoulderY + 0.005 * s, q / 6), sd * lerp(0.55, 1.4, q / 6)]);
       for (let q = 1; q <= 5; q++) pts.push([lerp(bs.shoulderY + 0.005 * s, bs.chestY - 0.01 * s, q / 5), sd * lerp(1.4, PI - 0.55, q / 5)]);
       torsoLine(mb, c, pts, 0.002 * s, [0.0022 * s, 0.009 * s], scaleRGB(col, 0.9), skF, { seg: 3 });
-      const P = sectionPoint(sectionAt(c.st, bs.chestY + 0.02 * s), sd * 0.55, g.off + 0.0045 * s, new THREE.Vector3());
+      const P = sectionPoint(sectionAt(c.st, bs.chestY + 0.02 * s), sd * 0.55, topOff(c, bs.chestY + 0.02 * s) + 0.0045 * s, new THREE.Vector3());
       P.z -= 0.004 * s;
       buckle(mb, P, v3(Math.sin(sd * 0.55), 0, Math.cos(sd * 0.55)), 0.014 * s, rgb('#a89878'), torsoSkin(bs, P.y), s);
     }
@@ -580,7 +587,7 @@ function apron(mb: MeshBuilder, c: BodyBuildCtx, col: RGB, col3: RGB): void {
   const apronPoint = (y: number, a: number, off: number, out: THREE.Vector3) => {
     // Oberhalb des Rocks am Rumpf, darunter vor dem Rock
     sectionAt(st, Math.max(y, bs.crotchY + 0.005 * s), sec);
-    sectionPoint(sec, a, g.off + off, out);
+    sectionPoint(sec, a, topOff(c, y) + off, out);
     if (g.skirt && y < g.skirt.top) {
       const r = skirtSection(c, y);
       const low = smoothstep(bs.crotchY, bs.kneeY, y);
@@ -619,12 +626,14 @@ function apron(mb: MeshBuilder, c: BodyBuildCtx, col: RGB, col3: RGB): void {
         orient: -1,
       });
     }
-    // Nackenband
+    // Träger: von den Ecken des Latzes über die Schultern in den Nacken
     for (const side of [1, -1]) {
-      const p0 = sectionPoint(sectionAt(st, yTopA), side * 0.58, g.off + 0.007 * s, new THREE.Vector3());
-      const p1 = sectionPoint(sectionAt(st, bs.shoulderY + 0.02 * s), side * 1.2, g.off + 0.004 * s, new THREE.Vector3());
-      const p2 = sectionPoint(sectionAt(st, bs.shoulderY + 0.04 * s), side * 2.2, g.off + 0.003 * s, new THREE.Vector3());
-      mb.sweep([p0, p1, p2], [[0.003 * s, 0.009 * s]], d === 0 ? 3 : 4, { color: col, skin: skin1(B.CHEST), up: v3(0, 0, 1) });
+      const path: [number, number][] = [];
+      const n = tierOf(mb, 3, 5, 9);
+      const yS = bs.shoulderY + 0.024 * s;
+      for (let q = 0; q <= n; q++) path.push([lerp(yTopA - 0.012 * s, yS, Math.sin((q / n) * PI * 0.5)), side * lerp(aw(yTopA) * 0.88, 1.32, Math.pow(q / n, 1.5))]);
+      for (let q = 1; q <= n; q++) path.push([lerp(yS, bs.shoulderY - 0.03 * s, Math.pow(q / n, 1.4)), side * lerp(1.32, PI, Math.pow(q / n, 0.8))]);
+      ribbon(mb, c, path, 0.0105 * s, 0.0026 * s, 0.0085 * s, scaleRGB(col, 0.92), (p) => torsoSkin(bs, p.y), { cols: d === 2 ? 7 : 4 });
     }
     if (d === 2) {
       // Saumnaht rundum und aufgesetzte Tasche mit Naht
@@ -651,7 +660,7 @@ function apron(mb: MeshBuilder, c: BodyBuildCtx, col: RGB, col3: RGB): void {
       withSurf(mb, SURF.wood, () => mb.sweep([h0.clone().add(v3(0, -0.04 * s, -0.002 * s)), h0.clone().add(v3(0.004 * s, 0.03 * s, 0.002 * s))], [[0.005 * s, 0.005 * s]], 5, { color: rgb('#8a6a42'), skin: skirtSkin(c, h0.x, h0.y, yBot), capEnd: true }));
     }
   });
-  beltAt(mb, c, bs.waistY, 0.016 * s, col3, null, 0.006 * s, { surf: SURF.leather });
+  beltAt(mb, c, bs.waistY, 0.016 * s, col3, null, 0.009 * s, { surf: SURF.leather });
 }
 
 /** Schürze auf dem Kleid (Stoff), Fein mit Saumnaht und Bindebändern */
@@ -700,7 +709,7 @@ function dressApron(mb: MeshBuilder, c: BodyBuildCtx, col: RGB): void {
       for (const p of edge) p.z += 0.0035 * s;
       mb.sweep(edge, [[0.001 * s, 0.001 * s]], 3, { color: scaleRGB(col, 0.82), skins: edge.map((p) => skirtSkin(c, p.x, p.y, sk.hem)) });
       // Schleife der Bindebänder am Rücken
-      const P = sectionPoint(sectionAt(c.st, bs.waistY), PI, g.off + 0.012 * s, new THREE.Vector3());
+      const P = sectionPoint(sectionAt(c.st, bs.waistY), PI, topOff(c, bs.waistY) + 0.012 * s, new THREE.Vector3());
       P.z -= 0.004 * s;
       const skB = torsoSkin(bs, bs.waistY);
       for (const sd of [1, -1]) mb.ellipsoid(P.clone().add(v3(sd * 0.022 * s, 0.004 * s, -0.004 * s)), 0.022 * s, 0.012 * s, 0.006 * s, 3, 7, { color: col, skin: skB });
@@ -722,34 +731,45 @@ function shoulderPieces(mb: MeshBuilder, c: BodyBuildCtx): void {
   const pg = plate ? G_METAL : G_MATTE;
   const pc0 = plate ? mix(b.c1, [1, 1, 1], 0.12) : b.c1;
   const pc1 = plate ? scaleRGB(b.c1, 0.85) : b.c2;
-  const rowsN = tierOf(mb, 3, 4, 6);
-  const colsN = tierOf(mb, 6, 9, 13);
+  const rowsN = tierOf(mb, 3, 4, 7);
+  const colsN = tierOf(mb, 6, 9, 17);
+  const layers = tierOf(mb, 2, 3, plate ? 4 : 3);
   withSurf(mb, plate ? SURF.metal : SURF.leather, () => {
     for (const side of [1, -1]) {
-      const UA = side === 1 ? B.L_UARM : B.R_UARM;
       const x = side * bs.shoulderX;
       const y0 = bs.shoulderY;
-      const layers = 2;
-      for (let layer = 0; layer < layers; layer++) {
-        const r = bs.rUArm * 1.22 + 0.012 * s + g.sleeveOff + layer * 0.006 * s;
-        const yy = y0 - layer * 0.04 * s;
-        const P = (i: number, j: number, rr: number, out: THREE.Vector3) => {
-          const ph = (i / (rowsN - 1)) * 1.15;
-          const th = ((j / (colsN - 1)) * 2 - 1) * 1.6;
-          return out.set(x + side * Math.sin(ph) * rr * Math.cos(th) * 1.05, yy + Math.cos(ph) * rr * 0.75, -0.012 * s + Math.sin(ph) * Math.sin(th) * rr);
+      const G = armGeom(bs, side);
+      // Geschübe: überlappende Schienen, die dem Schulterbogen folgen; die oberste liegt außen
+      const dA = -0.55 * G.rD, dB = G.dBend * 1.25;
+      const step = (dB - dA) / (layers + 0.6);
+      // unter Umhang oder Gugel ist nur die unterste Schiene zu sehen
+      const covered = !!c.o.cloak || c.o.head?.kind === 'hood';
+      for (let layer = layers - 1; layer >= (covered ? layers - 1 : 0); layer--) {
+        const d0 = dA + layer * step, d1 = d0 + step * 1.6;
+        const lift = g.sleeveOff + (0.0075 + 0.0034 * (layers - 1 - layer)) * s;
+        const P = (i: number, j: number, inset: number, out: THREE.Vector3) => {
+          const t = i / (rowsN - 1);
+          const u = (j / (colsN - 1)) * 2 - 1;
+          // Unterkante leicht ausgestellt und in der Mitte tiefer gezogen
+          const dd = lerp(d0, d1 + 0.012 * s * (1 - u * u), t);
+          const r = armRadius(G, dd) + lift - inset + 0.0055 * s * t * t;
+          return armPoint(G, dd, u * lerp(1.12, 1.42, layer / Math.max(1, layers - 1)), r, out);
         };
-        mb.grid(rowsN, colsN, false, (i, j, out) => P(i, j, r, out), { group: pg, color: layer % 2 ? pc1 : pc0, skin: skin1(UA), uvTile: plate ? 0 : 0.03 });
-        if (d > 0) mb.grid(4, 7, false, (i, j, out) => P((i / 3) * (rowsN - 1), (j / 6) * (colsN - 1), r - 0.003 * s, out), { color: scaleRGB(pc1, 0.6), skin: skin1(UA), orient: -1 });
+        const skinP = (i: number): SkinW => armSkin(G, lerp(d0, d1, i / (rowsN - 1)));
+        const col = layer % 2 ? pc1 : pc0;
+        mb.grid(rowsN, colsN, false, (i, j, out) => P(i, j, 0, out), { group: pg, color: col, skin: skinP, uvTile: plate ? 0 : 0.03 });
+        if (d > 0) mb.grid(3, 7, false, (i, j, out) => P((i / 2) * (rowsN - 1), (j / 6) * (colsN - 1), 0.003 * s, out), { color: scaleRGB(pc1, 0.5), skin: (i) => skinP((i / 2) * (rowsN - 1)), orient: -1 });
         if (d === 2) {
-          // Kante (Wulst) am unteren Rand und Nieten bzw. Steppnaht
+          // umlaufender Wulst und Nieten an den Enden
           const rim: THREE.Vector3[] = [];
-          for (let j = 0; j < colsN; j++) rim.push(P(rowsN - 1, j, r + 0.001 * s, new THREE.Vector3()));
-          mb.sweep(rim, [[0.0022 * s, 0.0022 * s]], 4, { group: pg, color: scaleRGB(layer % 2 ? pc1 : pc0, 0.85), skin: skin1(UA) });
-          for (let k = 1; k < 4; k++) {
-            const j = Math.round((k / 4) * (colsN - 1));
-            const p = P(rowsN - 2, j, r + 0.0008 * s, new THREE.Vector3());
-            const n = p.clone().sub(v3(x, yy, -0.012 * s)).normalize();
-            stud(mb, p, n, 0.003 * s, 0.002 * s, plate ? mix(pc0, [1, 1, 1], 0.2) : rgb('#a8a8a8'), skin1(UA));
+          for (let i = 0; i < rowsN; i++) rim.push(P(i, 0, -0.0006 * s, new THREE.Vector3()));
+          for (let j = 1; j < colsN; j++) rim.push(P(rowsN - 1, j, -0.0006 * s, new THREE.Vector3()));
+          for (let i = rowsN - 2; i >= 0; i--) rim.push(P(i, colsN - 1, -0.0006 * s, new THREE.Vector3()));
+          mb.sweep(rim, [[0.0023 * s, 0.0023 * s]], 5, { group: pg, color: plate ? mix(col, [1, 1, 1], 0.14) : scaleRGB(col, 0.78), skin: skinP(rowsN - 1) });
+          for (const j of [1, (colsN - 1) / 2, colsN - 2]) {
+            const p = P(rowsN - 2.4, j, -0.0006 * s, new THREE.Vector3());
+            const q = P(rowsN - 2.4, j, -0.012 * s, new THREE.Vector3());
+            stud(mb, p, q.sub(p).normalize(), 0.0042 * s, 0.0026 * s, plate ? mix(pc0, [1, 1, 1], 0.3) : rgb('#b8a070'), skinP(rowsN - 2));
           }
         }
       }

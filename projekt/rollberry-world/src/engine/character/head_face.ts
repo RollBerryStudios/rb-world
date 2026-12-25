@@ -1,192 +1,14 @@
 import * as THREE from 'three';
-import { G_GLOW, G_MATTE, G_METAL, G_SCALES, SURF, hash3, lerp, mix, rgb, scaleRGB, smoothstep, v3, type MeshBuilder, type RGB, type SkinW } from './meshBuilder';
+import { clamp, G_GLOW, G_MATTE, G_METAL, G_SCALES, SURF, hash3, lerp, mix, rgb, scaleRGB, smoothstep, v3, type MeshBuilder, type RGB, type SkinW } from './meshBuilder';
 import type { BodySpec } from './proportions';
 import { B } from './rig';
 import { HeadShape, PI, SKIN_HEAD, SKIN_JAW, faceSkin, lod, mouthBone, setRGB } from './head_shape';
 import type { FaceAnchors } from './head';
 
 /**
- * Gesichtsteile: Nase und Lippen als Flächenstücke auf der Kopfform (Ränder liegen knapp unter der Haut, dadurch ohne
+ * Gesichtsteile: Lippen als Flächenstücke auf der Kopfform (Ränder liegen knapp unter der Haut, dadurch ohne
  * sichtbare Naht), Mundinnenraum mit Zähnen, Ohren mit Muschel und Krempe, Hauer, Bemalung/Narben/Sommersprossen.
  */
-
-/** Haut-Bindung am Flächenpunkt (fein: Gesichtsmimik; sonst starr am Kopf) */
-function faceBind(mb: MeshBuilder, hs: HeadShape, th: number, ph: number): SkinW {
-  return mb.detail === 2 ? hs.skinAtAngles(th, ph) : SKIN_HEAD;
-}
-
-// ───────────────────────────── Nase ─────────────────────────────
-
-interface NoseParams {
-  phTop: number;
-  phTip: number;
-  phBase: number;
-  proj: number;
-  wBridge: number;
-  wTip: number;
-  wBase: number;
-  ala: number;
-  /** Stupsnase (+) / Hakennase (−) */
-  upturn: number;
-  hump: number;
-  /** Knollenradius (> 0: runde Nasenspitze als eigene Kugel, Gnome/Zwerge) */
-  bulbR: number;
-}
-
-function noseParams(bs: BodySpec, hs: HeadShape): NoseParams {
-  const f = bs.face;
-  const race = bs.race.id;
-  const k = hs.k;
-  let size = lerp(0.85, 1.22, f.noseSize) * bs.style.nose;
-  const len = lerp(0.88, 1.18, f.noseLength);
-  let proj = 0.0155 * k * len;
-  let wide = 1;
-  let bulb = 1;
-  let phTip = 1.84 + (len - 1) * 0.1;
-  let upturn = 0;
-  let hump = 0;
-  if (race === 'gnome') {
-    const g = bs.opt('noseSize', 1.1);
-    size *= 1.15 * g;
-    bulb = 1.75 * g;
-    proj *= 1.45 * g;
-    phTip += 0.03;
-  } else if (race === 'dwarf') {
-    bulb = 1.45;
-    proj *= 1.2;
-    phTip += 0.03;
-    hump = 0.12;
-  } else if (race === 'orc') {
-    wide = 1.5;
-    proj *= 0.68;
-    bulb = 1.15;
-    upturn = 0.35;
-  } else if (race === 'halfling') {
-    bulb = 1.25;
-    proj *= 0.8;
-    phTip -= 0.03;
-    upturn = 0.25;
-  } else if (race === 'high_elf' || race === 'wood_elf') {
-    wide = 0.8;
-    bulb = 0.85;
-    proj *= 1.05;
-    upturn = 0.12;
-  } else if (race === 'tiefling') {
-    wide = 0.9;
-    hump = 0.06;
-  } else if (race === 'human' && f.noseLength > 0.6) {
-    hump = 0.08;
-  }
-  const kw = 1 / (hs.hw / k / 0.088);
-  return {
-    phTop: hs.eyePh - 0.05,
-    phTip,
-    phBase: phTip + 0.085 + 0.02 * (bulb - 1),
-    proj,
-    wBridge: 0.065 * size * Math.sqrt(wide) * kw,
-    wTip: 0.14 * size * Math.max(wide, Math.min(1.25, bulb) * 0.92) * kw,
-    wBase: 0.18 * size * wide * kw * (0.9 + 0.1 * Math.min(1.3, bulb)),
-    ala: 0.34 * (race === 'orc' ? 1.3 : 1),
-    upturn,
-    hump,
-    bulbR: bulb > 1.3 ? 0.0085 * k * size * bulb * 0.72 : 0,
-  };
-}
-
-export function buildNose(mb: MeshBuilder, bs: BodySpec, hs: HeadShape): void {
-  const k = hs.k;
-  const P = noseParams(bs, hs);
-  const race = bs.race.id;
-  const rows = lod(mb, 4, 8, 13);
-  const cols = lod(mb, 4, 7, 11);
-  const noseCol = race === 'dwarf' || race === 'gnome' ? mix(bs.skin, rgb('#d26a5a'), 0.12) : mix(bs.skin, rgb('#c87060'), 0.04);
-  const tipCol = mix(noseCol, rgb('#d0645a'), race === 'dwarf' || race === 'gnome' ? 0.14 : 0.07);
-  const nostrilCol = mix(scaleRGB(bs.skin, 0.35), rgb('#4a1e1a'), 0.3);
-  const edge = -0.0013 * k;
-  // Längsprofil: t 0 Wurzel … 0.62 Spitze oben … 0.8 Spitze unten … 1 Ansatz an der Oberlippe
-  const prof = (t: number) => {
-    let ph: number, h: number, w: number;
-    if (t < 0.62) {
-      const u = t / 0.62;
-      ph = lerp(P.phTop, P.phTip - 0.035, u);
-      h = lerp(0.0022 * k, P.proj * 0.88, Math.pow(u, 1.35)) + P.hump * P.proj * Math.sin(u * PI) * 0.6;
-      w = lerp(P.wBridge, P.wTip * 0.82, Math.pow(u, 2.2));
-    } else if (t < 0.8) {
-      const u = (t - 0.62) / 0.18;
-      ph = lerp(P.phTip - 0.035, P.phTip + 0.03, u);
-      h = P.proj * (0.88 + 0.12 * Math.sin(u * PI * 0.85)) * (1 + P.upturn * 0.06 * (1 - u));
-      w = lerp(P.wTip * 0.82, P.wTip, Math.sin(u * PI * 0.5));
-    } else {
-      const u = (t - 0.8) / 0.2;
-      ph = lerp(P.phTip + 0.03, P.phBase, u);
-      h = P.proj * lerp(0.92, 0.1, Math.pow(u, 0.75 - P.upturn * 0.3));
-      w = lerp(P.wTip, P.wBase, Math.pow(u, 0.6));
-    }
-    return { ph, h, w };
-  };
-  const height = (t: number, s: number, h: number) => {
-    const as = Math.abs(s);
-    // runder Querschnitt (Kuppel), der weich in die Wangen ausläuft
-    let v = h * Math.pow(Math.max(0, 1 - as * as), 1.15);
-    // Nasenflügel und Flügelfurche
-    v += P.ala * P.proj * Math.exp(-Math.pow((as - 0.66) / 0.18, 2)) * Math.exp(-Math.pow((t - 0.87) / 0.09, 2)) * smoothstep(1, 0.86, as);
-    if (mb.detail === 2) {
-      v -= 0.12 * P.proj * Math.exp(-Math.pow((as - 0.45) / 0.08, 2)) * Math.exp(-Math.pow((t - 0.8) / 0.07, 2));
-      // Nasenlöcher an der Unterseite
-      v -= 0.22 * P.proj * Math.exp(-Math.pow((as - 0.33) / 0.12, 2)) * Math.exp(-Math.pow((t - 0.93) / 0.045, 2));
-    }
-    return lerp(v, edge, smoothstep(0.86, 1, as));
-  };
-  const prevSurf = mb.surface;
-  mb.surface = SURF.skin;
-  const T: number[] = [];
-  for (let i = 0; i < rows; i++) T.push(i / (rows - 1));
-  mb.grid(
-    rows,
-    cols,
-    false,
-    (i, j, out) => {
-      const t = T[i];
-      const s = (j / (cols - 1)) * 2 - 1;
-      const p = prof(t);
-      const flare = 1 + 0.12 * smoothstep(0.7, 1, t);
-      hs.surf(s * p.w * flare, p.ph, height(t, s, p.h), out);
-    },
-    {
-      group: bs.scaled ? G_SCALES : G_MATTE,
-      skin: (i, j) => {
-        const t = T[i];
-        const s = (j / (cols - 1)) * 2 - 1;
-        const p = prof(t);
-        return faceBind(mb, hs, s * p.w, p.ph);
-      },
-      color: (i, j, _x, _y, _z, out) => {
-        const t = T[i];
-        const s = (j / (cols - 1)) * 2 - 1;
-        const as = Math.abs(s);
-        let c = mix(noseCol, tipCol, Math.exp(-Math.pow((t - 0.72) / 0.14, 2)) * (1 - as * 0.6));
-        // Seiten dunkler, Rücken heller
-        c = scaleRGB(c, 1.03 - 0.07 * smoothstep(0.35, 0.95, as) * (t < 0.7 ? 1 : 0.4));
-        if (mb.detail === 2 && t > 0.86 && t < 0.99 && as > 0.14 && as < 0.55) c = mix(c, nostrilCol, 0.85 * Math.exp(-Math.pow((as - 0.33) / 0.14, 2)) * Math.exp(-Math.pow((t - 0.93) / 0.05, 2)));
-        else if (mb.detail < 2 && t > 0.84 && as > 0.15 && as < 0.55) c = mix(c, nostrilCol, 0.7);
-        setRGB(out, c);
-      },
-    },
-  );
-  if (P.bulbR > 0) {
-    // Knollennase: runde Spitze, sitzt auf dem Nasenrücken
-    const ph = P.phTip + 0.012;
-    const base = hs.point(0, ph, new THREE.Vector3());
-    const n = hs.normal(0, ph, new THREE.Vector3());
-    const c = base.addScaledVector(n, P.proj * 0.92 - P.bulbR * 0.55);
-    mb.ellipsoid(c, P.bulbR * 1.05, P.bulbR * 0.92, P.bulbR, lod(mb, 3, 5, 8), lod(mb, 5, 8, 12), {
-      group: bs.scaled ? G_SCALES : G_MATTE,
-      skin: faceBind(mb, hs, 0, ph),
-      color: (_i, _j, _x, y, _z, out) => setRGB(out, mix(tipCol, scaleRGB(noseCol, 0.86), smoothstep(c.y, c.y - P.bulbR, y) * 0.6)),
-    });
-  }
-  mb.surface = prevSurf;
-}
 
 // ───────────────────────────── Mund ─────────────────────────────
 
@@ -202,18 +24,18 @@ export interface LipShape {
 export function lipShape(bs: BodySpec, hs: HeadShape): LipShape {
   const f = bs.face;
   const race = bs.race.id;
-  const smile = race === 'orc' ? 0.005 : 0.03 + 0.02 * f.cheek;
-  const full = (bs.female ? 1.18 : 1) * (race === 'orc' ? 0.85 : race === 'dwarf' ? 0.85 : race === 'tiefling' ? 1.05 : 1);
+  const smile = race === 'orc' ? 0.0 : 0.012 + 0.014 * f.cheek;
+  const full = (bs.female ? 1.12 : 0.86) * (race === 'orc' ? 0.85 : race === 'dwarf' ? 0.85 : race === 'tiefling' ? 1.05 : 1);
   const bow = bs.female ? 1.3 : 0.9;
   const line = (s: number) => hs.mouthPh - Math.pow(Math.abs(s), 2.2) * smile * 0.8;
   const upper = (s: number) => {
     const as = Math.abs(s);
-    let h = 0.05 * full * Math.pow(Math.max(0, 1 - as * as), 0.55);
+    let h = 0.043 * full * Math.pow(Math.max(0, 1 - as * as), 0.55);
     h -= 0.009 * bow * Math.exp(-(s * s) / 0.01);
     h += 0.005 * bow * Math.exp(-Math.pow(as - 0.24, 2) / 0.008);
     return line(s) - h;
   };
-  const lower = (s: number) => line(s) + 0.064 * full * Math.pow(Math.max(0, 1 - s * s), 0.6);
+  const lower = (s: number) => line(s) + 0.055 * full * Math.pow(Math.max(0, 1 - s * s), 0.6);
   return { line, upper, lower, w: hs.mouthW, full };
 }
 
@@ -254,13 +76,13 @@ export function buildMouth(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors
   };
   const fine = mb.detail === 2;
   const tUp = fine ? [0, 0.12, 0.3, 0.5, 0.7, 0.86, 1.0, 1.14] : [0, 0.35, 0.8, 1.12];
-  const offUp = fine ? [0.0008, 0.0018, 0.0026, 0.0027, 0.0022, 0.0013, 0.0006, -0.0009] : [0.0009, 0.0026, 0.0018, -0.0009];
+  const offUp = fine ? [0.0002, 0.0009, 0.0014, 0.0015, 0.0012, 0.0008, 0.0003, -0.0006] : [0.0009, 0.0026, 0.0018, -0.0009];
   const tLo = tUp;
-  const offLo = fine ? [0.0009, 0.0022, 0.0033, 0.0035, 0.0027, 0.0013, 0.0003, -0.0009] : [0.001, 0.0034, 0.0022, -0.0009];
+  const offLo = fine ? [0.0003, 0.0011, 0.0018, 0.002, 0.0016, 0.0009, 0.0002, -0.0006] : [0.001, 0.0034, 0.0022, -0.0009];
   const cols = fine ? 13 : 9;
   const upCol = scaleRGB(bs.lips, 0.93);
   const loCol = scaleRGB(bs.lips, 1.04);
-  const lineCol = mix(scaleRGB(bs.lips, 0.55), rgb('#3a1814'), 0.3);
+  const lineCol = mix(scaleRGB(bs.lips, 0.5), rgb('#3a1814'), 0.35);
   const lip = (lower: boolean) => {
     const ts = lower ? tLo : tUp;
     const offs = lower ? offLo : offUp;
@@ -292,7 +114,8 @@ export function buildMouth(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors
           if (i === 0) c = lineCol;
           else if (lower && fine && a.t > 0.25 && a.t < 0.6) c = scaleRGB(c, 1.07);
           // Lippenrand weich in die Haut
-          if (a.t >= 0.99) c = mix(c, bs.skin, 0.65);
+          if (a.t >= 0.8) c = mix(c, bs.skin, a.t >= 0.99 ? 0.8 : 0.35);
+          c = mix(c, bs.skin, 0.5 * smoothstep(0.75, 1, Math.abs(a.s)));
           setRGB(out, c);
         },
       },
@@ -304,7 +127,7 @@ export function buildMouth(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors
   // Mundinnenraum: dunkle Tasche, obere Hälfte am Kopf, untere am Kiefer
   mb.surface = SURF.skin;
   const mc = hs.surf(0, hs.mouthPh + 0.004, fine ? -0.0062 * k : -0.0035 * k, new THREE.Vector3());
-  const halfW = Math.sin(L.w) * hs.hw * (fine ? 0.92 : 0.85);
+  const halfW = Math.sin(L.w) * hs.hw * (fine ? 0.74 : 0.8);
   const depth = fine ? 0.0048 * k : 0.004 * k;
   mb.ellipsoid(mc, halfW, (fine ? 0.0072 : 0.0048) * k, depth, lod(mb, 2, 3, 3), lod(mb, 4, 6, 8), {
     color: rgb('#2e1210'),
@@ -421,73 +244,92 @@ export function buildEars(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, cover: s
     flare = race === 'orc' ? 0.6 : 0.4;
     sharp = 0.85;
   }
-  const inner = mix(scaleRGB(bs.skin, 0.74), rgb('#a04a40'), 0.2);
-  const rim = mix(bs.skin, rgb('#d07a6a'), bs.scaled ? 0 : 0.2);
-  const rowsN = lod(mb, 3, 5, 7);
-  const seg = lod(mb, 3, 7, 10);
+  const inner = mix(scaleRGB(bs.skin, 0.62), rgb('#a04a40'), bs.scaled ? 0 : 0.22);
+  const rim = mix(bs.skin, rgb('#d8705e'), bs.scaled ? 0 : 0.2);
+  const rows = lod(mb, 4, 9, 17);
+  const cols = lod(mb, 4, 8, 15);
   const prevSurf = mb.surface;
   mb.surface = bs.scaled ? SURF.scales : SURF.skin;
-  for (const side of [1, -1]) {
-    const th = side * (PI / 2 + 0.06);
-    const ph = PI / 2 + 0.13;
-    const base = hs.surf(th, ph, -0.002 * k, new THREE.Vector3());
-    const A = v3(0, Math.cos(back), -Math.sin(back));
-    const Nout = v3(side * Math.cos(flare * 0.6), 0, -Math.sin(flare * 0.6));
-    const W = new THREE.Vector3().crossVectors(A, Nout).normalize();
-    if (W.z < 0) W.negate();
-    const curl = v3(0, -0.25, -1).normalize();
-    // Mittellinie und Querschnitt je Zeile
-    const C: THREE.Vector3[] = [];
-    const Wd: number[] = [];
-    const Th: number[] = [];
-    const Sh: number[] = [];
-    for (let q = 0; q <= rowsN; q++) {
-      const t = q / rowsN;
-      const P = base.clone().addScaledVector(A, len * (t - 0.22)).addScaledVector(v3(0, 1, 0), -0.25 * len * Math.max(0, 0.22 - t));
-      // spitze Ohren stehen zur Spitze hin ab; runde Ohren in der Mitte am weitesten, oben legen sie sich wieder an
-      P.addScaledVector(Nout, 0.003 * k + (sharp > 0 ? Math.pow(t, 1.4) * len * flare * 0.45 : Math.pow(Math.sin(Math.min(1, t * 1.08) * PI), 0.7) * len * flare * 0.42));
-      if (sharp > 0.9) P.addScaledVector(curl, len * 0.06 * t * t);
-      C.push(P);
-      let w: number;
-      if (sharp > 0) {
-        const peak = sharp > 0.7 ? 0.32 : 0.42;
-        w = t < peak ? 0.7 + 0.3 * Math.sin((t / peak) * PI * 0.5) : Math.pow(Math.max(0, 1 - (t - peak) / (1 - peak)), 0.75 + sharp * 0.35);
-        w *= wid * (sharp > 0.9 ? 1 : 1.15);
-      } else {
-        // rundes Ohr: oben halbkreisförmig, unten Ohrläppchen
-        w = wid * Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.52) / 0.52, 2))) * (t < 0.3 ? 0.85 + 0.5 * t : 1);
-      }
-      Wd.push(Math.max(w, 0.0008 * k));
-      Th.push(0.0032 * k * (1 - t * 0.35) * (t < 0.12 ? 1.25 : 1));
-      // Muschel: in der Mitte vertieft, an Spitze und Ohrläppchen flach
-      Sh.push(t < 0.1 || t > 0.9 ? 0 : smoothstep(0.1, 0.3, t) * (1 - smoothstep(0.7, 0.9, t)));
+  /** halbe Breite der Muschel über die Höhe t (0 Läppchen … 1 Oberkante/Spitze) */
+  const half = (t: number): number => {
+    if (sharp > 0) {
+      const peak = 0.36;
+      if (t < peak) return wid * (0.42 + 0.58 * Math.sin((t / peak) * PI * 0.5));
+      const u = (t - peak) / (1 - peak);
+      return wid * Math.max(0.015, Math.pow(1 - u, 0.72 + 0.2 * sharp) * (1 + 0.12 * Math.sin(u * PI)));
     }
-    mb.grid(
-      rowsN + 1,
-      seg,
-      true,
-      (i, j, out) => {
-        const ps = (j / seg) * PI * 2;
-        const cx = Math.cos(ps), sy = Math.sin(ps);
-        let depth = Th[i] * sy;
-        if (sy > 0 && mb.detail > 0) depth = Th[i] * (sy - 0.85 * Sh[i] * Math.pow(Math.max(0, 1 - cx * cx), 1.5));
-        // vordere Kante (zum Gesicht) liegt näher am Kopf
-        const across = Wd[i] * cx;
-        out.copy(C[i]).addScaledVector(W, across).addScaledVector(Nout, depth - (cx > 0 ? 0.25 * Wd[i] * cx * Sh[i] : 0));
+    const u = (t - 0.55) / (t > 0.55 ? 0.45 : 0.55);
+    return wid * Math.max(0.03, Math.sqrt(Math.max(0, 1 - u * u)) * (t < 0.5 ? 0.62 + 0.76 * t : 1));
+  };
+  for (const side of [1, -1]) {
+    const base = hs.surf(side * (PI / 2 + 0.16), PI / 2 + 0.16, -0.002 * k, new THREE.Vector3());
+    // Achsen der Muschel: A nach oben (nach hinten geneigt), W nach vorn, N vom Kopf weg
+    const A = v3(0, Math.cos(back), -Math.sin(back));
+    const N = hs.normal(side * (PI / 2 + 0.16), PI / 2 + 0.16, new THREE.Vector3());
+    N.addScaledVector(A, -N.dot(A)).normalize();
+    // Hinterkante steht vom Kopf ab: Fläche um die Höhenachse nach vorn gedreht
+    const tilt = 0.3 + flare * 0.6;
+    N.applyAxisAngle(A, -side * tilt);
+    // Drehachse ist die Vorderkante: sie bleibt am Kopf, nichts versinkt in der Schläfe
+    const lift = Math.sin(tilt) * 0.92;
+    const W = new THREE.Vector3().crossVectors(A, N).normalize();
+    if (W.z < 0) W.negate();
+    /** Punkt der Vorderseite: u −1 (Hinterkante) … +1 (zum Gesicht) */
+    const front = (t: number, u: number, out: THREE.Vector3): THREE.Vector3 => {
+      const w = half(t);
+      const au = Math.abs(u);
+      // Hinterkante steht ab, Vorderkante liegt am Kopf an; Spitze schwingt nach außen
+      let n = 0.002 * k + w * (lift + 0.12 * (1 - u)) + (sharp > 0 ? len * flare * 0.3 * t * t : 0);
+      const body = smoothstep(0.02, 0.14, t) * (1 - smoothstep(sharp > 0 ? 0.62 : 0.84, 1, t));
+      // eingerollte Krempe (Helix), davor die Rinne, dann die Gegenleiste (Anthelix) und die tiefe Muschel
+      const helix = Math.exp(-Math.pow((au - 0.93) / 0.12, 2)) * (u < 0.55 ? 1 : 0.55);
+      const groove = Math.exp(-Math.pow((u + 0.62) / 0.16, 2));
+      const anti = Math.exp(-Math.pow((u + 0.22 - 0.25 * (t - 0.4)) / 0.2, 2)) * smoothstep(0.2, 0.42, t);
+      const concha = Math.exp(-Math.pow((u - 0.3) / 0.38, 2)) * Math.exp(-Math.pow((t - 0.36) / 0.2, 2));
+      const tragus = Math.exp(-Math.pow((u - 0.86) / 0.16, 2) - Math.pow((t - 0.36) / 0.07, 2));
+      n += wid * body * (0.2 * helix - 0.13 * groove + 0.1 * anti - 0.42 * concha) + wid * 0.24 * tragus;
+      return out.copy(base).addScaledVector(A, len * (t - 0.3)).addScaledVector(W, w * u).addScaledVector(N, n);
+    };
+    const rowT = (i: number) => {
+      const q = i / (rows - 1);
+      return sharp > 0 ? q : 0.5 - 0.5 * Math.cos(q * PI);
+    };
+    const colU = (j: number) => {
+      const q = (j / (cols - 1)) * 2 - 1;
+      return mb.detail === 2 ? Math.sign(q) * Math.pow(Math.abs(q), 0.8) : q;
+    };
+    mb.grid(rows, cols, false, (i, j, out) => { front(rowT(i), colU(j), out); }, {
+      skin: SKIN_HEAD,
+      group: bs.scaled ? G_SCALES : G_MATTE,
+      facing: N,
+      color: (i, j, _x, _y, _z, out) => {
+        const t = rowT(i), u = colU(j);
+        const deep = Math.exp(-Math.pow((u - 0.28) / 0.42, 2)) * Math.exp(-Math.pow((t - 0.38) / 0.24, 2));
+        const groove = 0.5 * Math.exp(-Math.pow((u + 0.6) / 0.18, 2)) * smoothstep(0.15, 0.35, t) * (1 - smoothstep(0.75, 0.95, t));
+        let c = mix(bs.skin, inner, Math.min(0.95, deep + groove));
+        c = mix(c, rim, 0.75 * smoothstep(0.72, 0.95, Math.abs(u)));
+        setRGB(out, c);
       },
-      {
-        group: bs.scaled ? G_SCALES : G_MATTE,
-        skin: SKIN_HEAD,
-        color: (i, j, _x, _y, _z, out) => {
-          const ps = (j / seg) * PI * 2;
-          const cx = Math.cos(ps), sy = Math.sin(ps);
-          let c = bs.skin;
-          if (sy > 0.2 && Math.abs(cx) < 0.75 && i > 0 && i < rowsN) c = mix(bs.skin, inner, Sh[i] * 0.9 + 0.1);
-          else if (sy > -0.2 && Math.abs(cx) > 0.8) c = rim;
-          setRGB(out, c);
-        },
-      },
-    );
+    });
+    // Rückseite: an der Krempe dünn, zur Mitte hin mit dem Schädel verwachsen (Wurzel der Ohrmuschel)
+    const bc = lod(mb, 3, 5, 9);
+    const headP = new THREE.Vector3();
+    mb.grid(rows, bc, false, (i, j, out) => {
+      const t = rowT(i), u = (j / (bc - 1)) * 2 - 1;
+      front(t, u, out);
+      out.addScaledVector(N, -wid * 0.26 * Math.sqrt(Math.max(0, 1 - u * u)) * smoothstep(1, 0.8, t));
+      const grown = smoothstep(-0.8, 0.0, u) * smoothstep(-0.1, 0.1, t) * (1 - smoothstep(sharp > 0 ? 0.42 : 0.6, sharp > 0 ? 0.75 : 0.92, t));
+      if (grown > 0) {
+        const dx = (out.x - hs.c.x) / hs.hw, dy = (out.y - hs.c.y) / hs.hh, dz = (out.z - hs.c.z) / hs.hd;
+        hs.point(Math.atan2(dx, dz), Math.acos(clamp(dy / Math.hypot(dx, dy, dz), -1, 1)), headP);
+        out.lerp(headP, grown);
+      }
+    }, {
+      skin: SKIN_HEAD,
+      group: bs.scaled ? G_SCALES : G_MATTE,
+      facing: N.clone().negate(),
+      color: mix(bs.skin, rim, 0.35),
+    });
   }
   mb.surface = prevSurf;
 }

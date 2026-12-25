@@ -11,7 +11,7 @@ import { clamp, lerp, mix, rgb, scaleRGB, type RGB } from './meshBuilder';
  * Figuren wie Zinnsoldaten; so tragen Gesicht und Mimik mehr vom Bild. Körpergröße, Beinlänge und der
  * Kollisionsradius bleiben unverändert.
  */
-export const FIGURE_STYLE = { head: 1.13, shoulders: 0.93, neck: 0.9, /** Augen (Version 2.5): etwas größer – mehr Ausdruck im Gespräch */ eyes: 1.32 };
+export const FIGURE_STYLE = { head: 1.13, shoulders: 0.93, neck: 0.9, /** Augen: etwas größer als am Menschen – Ausdruck im Gespräch (3.0: 1,16 statt 1,32, kein Puppenblick) */ eyes: 1.16 };
 
 /** Rassenspezifische Stilparameter (Ergänzung zu RaceDef.body) */
 interface RaceStyle {
@@ -251,8 +251,8 @@ export function computeBody(appIn: Appearance): BodySpec {
   const hk = headH / 0.235;
   const orc = race.id === 'orc';
   const hh = dragon ? headH / 2.5 : headH / (orc ? 2.12 : 2.0);
-  const hw = (dragon ? 0.078 : 0.088) * hk * style.headW * (female ? 0.97 : 1);
-  const hd = (dragon ? 0.098 : 0.104) * hk * style.headD;
+  const hw = (dragon ? 0.078 : 0.0785) * hk * style.headW * (female ? 0.97 : 1);
+  const hd = (dragon ? 0.098 : 0.1) * hk * style.headD;
   const head: HeadSpec = { c: new THREE.Vector3(0, crownY - hh, (dragon ? 0.0 : 0.012) * s), hw, hh, hd };
   const eyeY = head.c.y - (dragon ? 0.15 : 0.08) * hh;
   const eyeZ = head.c.z + hd * 0.8;
@@ -263,7 +263,7 @@ export function computeBody(appIn: Appearance): BodySpec {
   const eye = rgb(app.eyeColor);
   let lips: RGB;
   if (race.id === 'orc' || race.id === 'tiefling' || dragon) lips = scaleRGB(skin, 0.72);
-  else lips = mix(scaleRGB(skin, 0.86), rgb('#b4544a'), female ? 0.42 : 0.28);
+  else lips = mix(scaleRGB(skin, 0.84), rgb('#a84a44'), female ? 0.4 : 0.2);
   let horn: RGB = rgb(optS('hornColor', '#3a2e28'));
   if (dragon) horn = mix(rgb('#d8ccb0'), skin, 0.18);
   const belly = rgb(optS('bellyColor', '#e8d8a8'));

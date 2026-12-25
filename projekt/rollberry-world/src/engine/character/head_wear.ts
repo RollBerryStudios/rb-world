@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { G_GLOW, G_METAL, SURF, bezier3, lerp, mix, scaleRGB, skin2, smoothstep, v3, type MeshBuilder, type RGB } from './meshBuilder';
+import { G_GLOW, G_METAL, SURF, bezier, bezier3, lerp, mix, scaleRGB, skin2, smoothstep, v3, type MeshBuilder, type RGB, type SkinW } from './meshBuilder';
 import type { BodySpec } from './proportions';
 import { B } from './rig';
 import { HeadShape, PI, SKIN_HEAD, lod } from './head_shape';
-import { hairVolume } from './hair';
+import { shoulderDrape, torsoStations } from './body_section';
+import { KERCHIEF_EDGE, hairVolume, hairline } from './hair';
 
 /**
  * Kopfbedeckungen (Helm, Kapuze, Federhut, Gugel, Kopftuch, Stirnreif). Sie sitzen auf dem Haarvolumen der Frisur
@@ -88,82 +89,86 @@ export function buildHeadwear(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hw: 
       break;
     }
     case 'hood': {
+      // Gugel: Kapuze um den Kopf, unter dem Kinn geschlossen, der Kragen liegt auf den Schultern (Hülle wie beim Umhang)
       mb.surface = SURF.cloth;
-      const rows = lod(mb, 6, 12, 14);
-      const cols = lod(mb, 10, 22, 28);
-      const lining = hw.c2;
-      // Kapuze: Ringe von oben bis Schulter, vorne offen
+      const sB = bs.s;
+      const cols = lod(mb, 12, 24, 44);
       const yTop = c.y + hs.hh + 0.03 * k;
-      const yChin = c.y - hs.hh * 0.75;
-      const yShoulder = bs.shoulderY + 0.02 * bs.s;
+      const yChin = c.y - hs.hh * 0.8;
+      const yNeck = Math.min(yChin - 0.012 * k, bs.shoulderY + 0.045 * sB);
+      const yHem = bs.shoulderY - 0.105 * sB;
+      const drape = shoulderDrape(bs, torsoStations(bs), 0.024 * sB);
+      const nH = lod(mb, 6, 11, 18), nC = lod(mb, 2, 5, 9);
       const ringsY: number[] = [];
-      for (let q = 0; q < rows; q++) ringsY.push(lerp(yTop, yShoulder, q / (rows - 1)));
-      const sw = bs.shoulderW + 0.04 * bs.s;
+      for (let q = 0; q < nH; q++) ringsY.push(lerp(yTop, yNeck, q / nH));
+      for (let q = 0; q <= nC; q++) ringsY.push(lerp(yNeck, yHem, Math.pow(q / nC, 1.1)));
+      const rows = ringsY.length;
       const extra = Math.max(0, pad - 0.012 * k);
-      mb.grid(
-        rows,
-        cols + 1,
-        false,
-        (i, j, out) => {
-          const y = ringsY[i];
-          const t = i / (rows - 1);
-          // Öffnungswinkel vorne
-          const faceT = smoothstep(c.y + hs.hh * 0.75, c.y + hs.hh * 0.35, y) * (1 - smoothstep(yChin, yChin - 0.05 * k, y));
-          const open = 0.02 + faceT * 1.05 + smoothstep(yChin, yShoulder, y) * 0.55;
-          const a = open + (j / cols) * (PI * 2 - 2 * open);
-          // Querschnitt
-          let rx: number, rz: number, cz: number;
-          if (y > c.y - hs.hh * 0.6) {
-            const cr = craniumAt(hs, Math.min(y, c.y + hs.hh * 0.98));
-            const bul = y > c.y + hs.hh ? smoothstep(yTop, c.y + hs.hh, y) : 1;
-            rx = (cr.rx + 0.022 * k + extra) * (0.35 + 0.65 * bul) + 0.01 * k;
-            rz = (cr.rz + 0.03 * k + extra) * (0.35 + 0.65 * bul) + 0.012 * k;
-            cz = cr.cz - 0.008 * k;
-          } else {
-            const u = smoothstep(c.y - hs.hh * 0.6, yShoulder, y);
-            rx = lerp(hs.hw * 0.9 + 0.03 * k + extra, sw, Math.pow(u, 1.4));
-            rz = lerp(hs.hd * 0.85 + 0.03 * k + extra, bs.dChestB + 0.05 * bs.s, Math.pow(u, 1.2));
-            cz = lerp(c.z - 0.015 * k, -0.01 * bs.s, u);
-          }
-          // Faltenwurf (fein): weiche Längsfalten im Schulterkragen
-          if (fine) {
-            const fold = 0.004 * k * Math.sin(a * 9) * smoothstep(c.y - hs.hh * 0.4, yShoulder, y);
-            rx += fold;
-            rz += fold;
-          }
-          // Zipfel hinten
-          const tipZ = t < 0.25 ? -0.035 * k * (1 - t / 0.25) : 0;
-          out.set(Math.sin(a) * rx, y, cz + Math.cos(a) * rz + (Math.cos(a) < 0 ? tipZ * -Math.cos(a) : 0));
-        },
-        {
-          color: hw.c1,
-          jitter: 0.04,
-          uvTile: 0.03,
-          skin: (i) => {
-            const y = ringsY[i];
-            const w = smoothstep(c.y - hs.hh * 0.4, yShoulder, y);
-            return skin2(B.HEAD, B.CHEST, w);
-          },
-        },
-      );
-      // Futterkante entlang der Öffnung
-      const edgeL: THREE.Vector3[] = [];
-      for (let i = 0; i < rows; i++) {
-        const y = ringsY[i];
-        const faceT = smoothstep(c.y + hs.hh * 0.75, c.y + hs.hh * 0.35, y) * (1 - smoothstep(yChin, yChin - 0.05 * k, y));
-        const open = 0.02 + faceT * 1.05 + smoothstep(yChin, yShoulder, y) * 0.55;
-        if (y < c.y - hs.hh * 0.6) break;
-        const cr = craniumAt(hs, Math.min(y, c.y + hs.hh * 0.98));
-        const bul = y > c.y + hs.hh ? smoothstep(yTop, c.y + hs.hh, y) : 1;
-        const rx = (cr.rx + 0.022 * k + extra) * (0.35 + 0.65 * bul) + 0.01 * k;
-        const rz = (cr.rz + 0.03 * k + extra) * (0.35 + 0.65 * bul) + 0.012 * k;
-        edgeL.push(v3(Math.sin(open) * rx, y, cr.cz - 0.008 * k + Math.cos(open) * rz));
-      }
-      if (edgeL.length > 2) {
-        for (const side of [1, -1]) {
-          const pts = edgeL.map((p) => v3(p.x * side, p.y, p.z));
-          mb.sweep(pts, [[0.006 * k, 0.006 * k]], lod(mb, 3, 5, 6), { color: lining, skin: H, capEnd: true });
+      const seed = bs.seed * 11;
+      const openAt = (y: number) => smoothstep(c.y + hs.hh * 0.8, c.y + hs.hh * 0.38, y) * (1 - smoothstep(yChin + 0.03 * k, yChin - 0.01 * k, y)) * 1.05;
+      const wrap = (y: number, u: number, inset: number, out: THREE.Vector3) => {
+        const open = openAt(y);
+        const a = open + u * (PI * 2 - 2 * open);
+        const sa = Math.sin(a), ca = Math.cos(a);
+        const back = Math.max(0, -ca);
+        const yh = c.y - hs.hh * 0.6;
+        // Kopfteil (Ellipse um den Schädel)
+        const cr = craniumAt(hs, Math.max(yh, Math.min(y, c.y + hs.hh * 0.98)));
+        const bul = y > c.y + hs.hh ? smoothstep(yTop + 0.004 * k, c.y + hs.hh, y) : 1;
+        const hx = (cr.rx + 0.022 * k + extra) * (0.35 + 0.65 * bul) + 0.01 * k;
+        const hz = (cr.rz + 0.03 * k + extra) * (0.35 + 0.65 * bul) + 0.012 * k;
+        const t = (yTop - y) / (yTop - yh);
+        const tip = t < 0.32 ? 0.04 * k * (1 - t / 0.32) * back : 0;
+        let x = sa * (hx - inset), z = cr.cz - 0.008 * k + ca * (hz - inset) - tip;
+        if (y < yh) {
+          // Hals: Stoff staut sich in Querfalten und läuft in den Kragen aus
+          const w = smoothstep(yh, yNeck, y);
+          const r = drape(Math.min(y, yNeck), a) + 0.016 * sB * (1 - smoothstep(yNeck, yNeck - 0.06 * sB, y)) - inset;
+          const e = smoothstep(yNeck, yHem, y);
+          const fold = det === 0 ? 0 : (0.5 + 0.5 * Math.sin(a * 9 + seed)) * (fine ? 0.011 : 0.007) * sB * e * e;
+          const bunch = fine ? 0.0035 * k * Math.sin((yh - y) / k * 95 + 1.2 * Math.sin(a * 2 + seed)) * w * (1 - e) : 0;
+          x = lerp(x, sa * (r + fold), w) + sa * bunch;
+          z = lerp(z, ca * (r + fold) - 0.004 * sB, w) + ca * bunch;
+        } else if (fine) {
+          // weiche Falten am Hinterkopf, von der Spitze zum Nacken
+          const f = 0.0028 * k * Math.sin(a * 7 + 1.5 * Math.sin(t * 3 + seed)) * back * smoothstep(0.1, 0.5, t);
+          x += sa * f;
+          z += ca * f;
         }
+        return out.set(x, y, z);
+      };
+      const skinAt = (y: number, x: number): SkinW => {
+        if (y > yNeck) return skin2(B.HEAD, B.CHEST, smoothstep(c.y - hs.hh * 0.45, yNeck, y));
+        const w = 0.5 * smoothstep(0.55, 1, Math.abs(x) / (bs.shoulderW + 0.04 * sB)) * smoothstep(yNeck, yHem, y);
+        return skin2(B.CHEST, x > 0 ? B.L_UARM : B.R_UARM, w);
+      };
+      mb.grid(rows, cols + 1, false, (i, j, out) => wrap(ringsY[i], j / cols, 0, out), {
+        color: (i, j, _x, _y, _z, out) => {
+          const e = smoothstep(yNeck, yHem, ringsY[i]);
+          const a = (j / cols) * PI * 2;
+          const f = det === 0 ? 1 : (1 + 0.1 * Math.sin(a * 9 + seed) * e * e) * lerp(1, 0.86, Math.exp(-Math.pow((ringsY[i] - yNeck) / (0.02 * k), 2)));
+          out[0] = hw.c1[0] * f;
+          out[1] = hw.c1[1] * f;
+          out[2] = hw.c1[2] * f;
+        },
+        uvTile: 0.03,
+        skin: (i, _j, x) => skinAt(ringsY[i], x),
+      });
+      // Futter (im Gesichtsausschnitt und am Saum sichtbar)
+      if (det > 0) {
+        const ic = lod(mb, 8, 16, 26);
+        mb.grid(rows, ic + 1, false, (i, j, out) => wrap(ringsY[i], j / ic, 0.005 * k, out), { color: scaleRGB(hw.c2, 0.6), orient: -1, skin: (i, _j, x) => skinAt(ringsY[i], x) });
+      }
+      // gerollte Kante am Gesichtsausschnitt und Saum des Kragens
+      const face: THREE.Vector3[] = [];
+      const nf = lod(mb, 5, 10, 20);
+      for (let q = 0; q <= nf; q++) face.push(wrap(lerp(c.y + hs.hh * 0.86, yChin - 0.012 * k, q / nf), 0, 0.002 * k, new THREE.Vector3()));
+      const loop = [...face.map((p) => v3(-p.x, p.y, p.z)).reverse(), ...face];
+      mb.sweep(loop, [[0.0055 * k, 0.0055 * k]], lod(mb, 3, 5, 7), { color: hw.c2, skins: loop.map((p) => skinAt(p.y, p.x)) });
+      if (det > 0) {
+        const hem: THREE.Vector3[] = [];
+        for (let j = 0; j <= cols; j++) hem.push(wrap(yHem, j / cols, 0.001 * k, new THREE.Vector3()));
+        mb.sweep(hem, [[0.0034 * sB, 0.0034 * sB]], lod(mb, 3, 3, 5), { color: scaleRGB(hw.c2, 0.9), skins: hem.map((p) => skinAt(yHem, p.x)) });
       }
       break;
     }
@@ -271,30 +276,51 @@ export function buildHeadwear(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hw: 
     }
     case 'kerchief': {
       mb.surface = SURF.cloth;
-      const rows = lod(mb, 5, 8, 11);
-      const cols = lod(mb, 9, 17, 25);
+      // Tuch um den ganzen Kopf: vorn hinter dem Haaransatz, über die Ohren zum Knoten im Nacken, Falten laufen dorthin
+      const rows = lod(mb, 4, 9, 14);
+      const cols = lod(mb, 9, 22, 44);
+      const over = pad * 0.95 + 0.003 * k;
+      const edge = (th: number) => hairline(KERCHIEF_EDGE, th);
       mb.grid(
-        rows,
+        rows + 1,
         cols,
-        false,
+        true,
         (i, j, out) => {
-          const t = i / (rows - 1);
-          const u = (j / (cols - 1)) * 2 - 1;
-          const th = PI + u * 2.35;
-          const front = Math.abs(u) > 0.85 ? 1 : 0;
-          const ph = lerp(0.0001, 2.05 - Math.abs(u) * 0.45 - front * 0.1, t);
-          // Stoff liegt auf dem Haar, am Rand leicht aufgerollt
-          const roll = fine ? 0.0025 * k * smoothstep(0.85, 1, t) : 0;
-          hs.surf(th, Math.max(ph, 0.001), pad * 0.9 + 0.004 * k + roll, out);
+          const th = (j / cols) * PI * 2 - PI;
+          const t = Math.min(1, i / (rows - 1));
+          const e = edge(th);
+          const ph = Math.max(0.001, e * Math.pow(t, 0.9));
+          const back = smoothstep(1.1, 2.6, Math.abs(th));
+          // Falten ziehen vom Scheitel zum Knoten, vorn liegt das Tuch glatt
+          const folds = det > 0 ? (0.0016 * Math.sin(th * 13) + 0.0011 * Math.sin(th * 23 + 1.1)) * k * back * smoothstep(0.35, 0.9, t) : 0;
+          const droop = 0.006 * k * Math.exp(-Math.pow((ph - 1.5) / 0.35, 2)) * back;
+          // Saum: letzte Zeile schlägt nach innen um (kein offener Rand)
+          const hem = i === rows ? -over * 0.8 : 0.0014 * k * smoothstep(0.9, 1, t);
+          hs.surf(th, ph + (i === rows ? -0.02 : 0), over * lerp(0.78, 1, smoothstep(0.0, 0.5, ph)) + folds + droop + hem, out);
         },
-        { color: hw.c1, skin: H, jitter: 0.04, uvTile: 0.03 },
+        {
+          skin: H,
+          uvTile: 0.03,
+          color: (i, j, _x, _y, _z, out) => {
+            const th = (j / cols) * PI * 2 - PI;
+            const t = Math.min(1, i / (rows - 1));
+            const shade = 1 - 0.1 * smoothstep(1.1, 2.6, Math.abs(th)) * (0.5 + 0.5 * Math.sin(th * 13 + PI));
+            const hem = t > 0.93 ? 0.88 : 1;
+            out[0] = hw.c1[0] * shade * hem;
+            out[1] = hw.c1[1] * shade * hem;
+            out[2] = hw.c1[2] * shade * hem;
+          },
+        },
       );
-      // Knoten hinten
-      const kn = hs.surf(PI, 1.95, pad + 0.012 * k, new THREE.Vector3());
-      mb.ellipsoid(kn, 0.018 * k, 0.014 * k, 0.014 * k, lod(mb, 3, 4, 5), lod(mb, 5, 7, 9), { color: scaleRGB(hw.c1, 0.9), skin: H });
-      for (const side of [1, -1]) {
-        const tp = [kn.clone(), kn.clone().add(v3(side * 0.018 * k, -0.03 * k, -0.012 * k)), kn.clone().add(v3(side * 0.024 * k, -0.06 * k, -0.008 * k))];
-        mb.sweep(tp, [[0.012 * k, 0.003 * k], [0.014 * k, 0.003 * k], [0.008 * k, 0.002 * k]], 4, { color: hw.c1, skin: skin2(B.HEAD, B.NECK, 0.4), up: v3(1, 0, 0) });
+      // Knoten im Nacken, Zipfel und dreieckiges Tuchende
+      const kn = hs.surf(PI, 1.93, over + 0.006 * k, new THREE.Vector3());
+      mb.ellipsoid(kn, 0.0165 * k, 0.0125 * k, 0.0125 * k, lod(mb, 3, 5, 7), lod(mb, 5, 8, 12), { color: scaleRGB(hw.c1, 0.92), skin: H });
+      for (const side of det === 0 ? [] : [1, -1]) {
+        const tp = bezier(kn.clone(), kn.clone().add(v3(side * 0.024 * k, -0.022 * k, -0.016 * k)), kn.clone().add(v3(side * 0.026 * k, -0.068 * k, -0.012 * k)), lod(mb, 2, 4, 7));
+        const n = tp.length - 1;
+        mb.sweep(tp, tp.map((_, q) => { const t = q / n; return [(0.005 + 0.012 * Math.sin(Math.min(1, 0.2 + t) * PI * 0.62)) * k, 0.0026 * k] as [number, number]; }), lod(mb, 4, 5, 6), {
+          color: scaleRGB(hw.c1, 0.95), skins: tp.map((_, q) => skin2(B.HEAD, B.NECK, 0.5 * (q / n))), up: v3(1, 0, 0), capEnd: true, uvTile: 0.03,
+        });
       }
       break;
     }

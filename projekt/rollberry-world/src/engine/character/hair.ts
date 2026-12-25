@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { G_METAL, SURF, bezier, bezier3, clamp, hash3, lerp, mix, rgb, scaleRGB, skin2, smoothstep, v3, type MeshBuilder, type RGB, type SkinW } from './meshBuilder';
+import { G_METAL, SURF, bezier, bezier3, clamp, hash3, lerp, mix, rgb, scaleRGB, smoothstep, v3, type MeshBuilder, type RGB, type SkinW } from './meshBuilder';
 import type { BodySpec } from './proportions';
-import { B } from './rig';
 import { HeadShape, PI, SKIN_HEAD, lod, setRGB } from './head_shape';
+import { HairBody, drawLock, hairTones, liftStrand, lockBundle, lockColor, lockTaper, resampleStrand, type LockOpts, type Strand } from './hair_locks';
 
 /**
- * Frisuren: eine Grundkappe (Volumen, sauberer Haaransatz) und darauf Strähnenbüschel, die einem Strömungsfeld
- * über den Kopf folgen (Wirbel, Scheitel, zum Zopf gekämmt …). Lange Haare fallen als Vorhang mit Strähnenbändern.
- * Zöpfe sind echte Dreistrang-Flechten, Knoten gewickelte Stränge. Fern: nur Kappe/Vorhang (gleiche Silhouette).
+ * Frisuren aus gewachsenen Strähnen: Eine dunkle Kappe gibt das Volumen, darauf liegen viele schmale, gewölbte Locken,
+ * die einem Strömungsfeld über den Kopf folgen (Wirbel, Scheitel, zum Zopf gekämmt …) und am Haaransatz spitz
+ * auslaufen. Langes Haar wächst vom Scheitel über den Kopf, fällt dann frei und legt sich um Hals und Schultern.
+ * Mittlere Stufe: dieselben Strähnen, weniger und breiter. Fern: nur Kappe und Vorhang (gleiche Silhouette).
  */
 
 export interface HairlineDef {
@@ -54,14 +55,14 @@ interface StyleParams {
 export function hairStyleParams(style: string, bs: BodySpec, k: number): StyleParams {
   const race = bs.race.id;
   let thick = 0.014 * k;
-  let hl: HairlineDef = { front: 0.8, temple: 1.12, side: 1.5, back: 2.25 };
+  let hl: HairlineDef = { front: 0.93, temple: 1.12, side: 1.5, back: 2.2 };
   let bump = 0.22;
   let drape = 0;
   let fringe = 0;
   switch (style) {
     case 'cropped':
       thick = 0.006 * k;
-      hl = { front: 0.78, temple: 1.08, side: 1.45, back: 2.15 };
+      hl = { front: 0.9, temple: 1.08, side: 1.45, back: 2.1 };
       bump = 0.1;
       break;
     case 'short':
@@ -70,7 +71,7 @@ export function hairStyleParams(style: string, bs: BodySpec, k: number): StylePa
       break;
     case 'long':
       thick = 0.02 * k;
-      hl = { front: 0.74, temple: 1.18, side: 1.62, back: 2.3 };
+      hl = { front: 0.88, temple: 1.14, side: 1.62, back: 2.3 };
       drape = (bs.female ? 0.32 : 0.24) * k * (race === 'high_elf' ? 1.2 : 1);
       fringe = bs.female ? 0.02 : 0.08;
       break;
@@ -78,18 +79,18 @@ export function hairStyleParams(style: string, bs: BodySpec, k: number): StylePa
     case 'bun':
     case 'braid':
       thick = 0.013 * k;
-      hl = { front: 0.76, temple: 1.12, side: 1.55, back: 2.2 };
+      hl = { front: 0.88, temple: 1.12, side: 1.55, back: 2.2 };
       bump = 0.14;
       break;
     case 'curly':
       thick = 0.024 * k;
-      hl = { front: 0.74, temple: 1.12, side: 1.55, back: 2.25 };
+      hl = { front: 0.88, temple: 1.14, side: 1.55, back: 2.25 };
       bump = 0.5;
       fringe = 0.08;
       break;
     case 'wild':
       thick = 0.026 * k;
-      hl = { front: 0.76, temple: 1.1, side: 1.58, back: 2.3 };
+      hl = { front: 0.9, temple: 1.12, side: 1.58, back: 2.3 };
       bump = 0.55;
       fringe = 0.1;
       break;
@@ -98,12 +99,16 @@ export function hairStyleParams(style: string, bs: BodySpec, k: number): StylePa
       break;
     case 'topknot':
       thick = 0.005 * k;
-      hl = { front: 0.72, temple: 1.0, side: 1.4, back: 2.0 };
+      // Seiten und Nacken ausrasiert (Schädelhaut trägt dort Stoppeln)
+      hl = { front: 0.84, temple: 0.96, side: 1.02, back: 1.3 };
       break;
   }
   if (bs.female && (style === 'short' || style === 'cropped')) hl.side += 0.1;
   return { thick, hl, bump, drape, fringe };
 }
+
+/** Rand des Kopftuchs (Polarwinkel): vorn hinter dem Haaransatz, seitlich über den Ohren, hinten im Nacken */
+export const KERCHIEF_EDGE: HairlineDef = { front: 0.74, temple: 1.02, side: 1.34, back: 2.02 };
 
 /** Größter Haarabstand über der Kopfhaut (für Kopfbedeckungen) */
 export function hairVolume(style: string, bs: BodySpec, k: number): number {
@@ -112,12 +117,11 @@ export function hairVolume(style: string, bs: BodySpec, k: number): number {
   return p.thick * (1 + p.bump * 0.6) + 0.002 * k;
 }
 
-// ───────────────────────────── Strähnen-Werkzeuge ─────────────────────────────
+// ───────────────────────────── Wachstum ─────────────────────────────
 
-const _d = new THREE.Vector3();
 const _f = new THREE.Vector3();
 const _n = new THREE.Vector3();
-const AXY = new THREE.Vector3(0, 1, 0);
+const X = new THREE.Vector3(1, 0, 0);
 
 /** Einheitsrichtung → Winkel */
 function angOf(d: THREE.Vector3): { th: number; ph: number } {
@@ -130,103 +134,49 @@ export function dirOf(th: number, ph: number, out = new THREE.Vector3()): THREE.
 
 /** Tangentiale Komponente von v an der Kugelstelle d (normiert) */
 function tangent(d: THREE.Vector3, v: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
-  out.copy(v).addScaledVector(d, -v.dot(d));
-  const l = out.length();
-  if (l < 1e-6) out.set(1, 0, 0).addScaledVector(d, -d.x);
+  const k = v.dot(d);
+  out.copy(v).addScaledVector(d, -k);
+  if (out.lengthSq() < 1e-10) out.copy(X).addScaledVector(d, -d.x);
   return out.normalize();
 }
 
+/** Kämmrichtung an einer Kopfstelle (Einheitsrichtung ab Kopfmitte) */
 type Flow = (d: THREE.Vector3, out: THREE.Vector3) => void;
 
-/** Weg über die Einheitskugel entlang eines Strömungsfeldes */
-function walk(d0: THREE.Vector3, flow: Flow, steps: number, stepLen: number, stop?: (d: THREE.Vector3) => boolean): THREE.Vector3[] {
-  const out = [d0.clone().normalize()];
-  const d = d0.clone().normalize();
-  for (let q = 0; q < steps; q++) {
-    flow(d, _f);
-    tangent(d, _f, _f);
-    d.addScaledVector(_f, stepLen).normalize();
-    out.push(d.clone());
-    if (stop && stop(d)) break;
-  }
-  return out;
-}
-
-/** Punktliste gleichmäßig neu abtasten (n+1 Punkte) */
-function resample(pts: THREE.Vector3[], n: number): THREE.Vector3[] {
-  if (pts.length < 2) return pts;
-  const acc = [0];
-  for (let q = 1; q < pts.length; q++) acc.push(acc[q - 1] + pts[q].distanceTo(pts[q - 1]));
-  const L = acc[acc.length - 1] || 1;
-  const out: THREE.Vector3[] = [];
-  let m = 0;
-  for (let i = 0; i <= n; i++) {
-    const s = (i / n) * L;
-    while (m < pts.length - 2 && acc[m + 1] < s) m++;
-    const t = (s - acc[m]) / (acc[m + 1] - acc[m] || 1);
-    out.push(pts[m].clone().lerp(pts[m + 1], clamp(t, 0, 1)));
-  }
-  return out;
-}
-
-/** Fibonacci-Verteilung auf der Kugel; filter wählt den Bereich, daraus n gleichmäßig verteilte Wurzelpunkte */
+/** Punkte gleichmäßig auf der Kugel (Fibonacci), gefiltert, höchstens n */
 function fibRoots(n: number, filter: (th: number, ph: number) => boolean, seed: number): THREE.Vector3[] {
-  const all: THREE.Vector3[] = [];
   const ga = PI * (3 - Math.sqrt(5));
-  const N = Math.max(64, n * 12);
+  // Dichte so wählen, dass der gefilterte Bereich etwa n Punkte enthält – gleichmäßig verteilt, ohne Ausdünnen
+  let N = 256;
+  for (let pass = 0; pass < 2; pass++) {
+    let hit = 0;
+    for (let i = 0; i < N; i++) {
+      const y = 1 - ((i + 0.5) / N) * 2;
+      const a = i * ga + seed;
+      const r = Math.sqrt(1 - y * y);
+      if (filter(Math.atan2(Math.sin(a) * r, Math.cos(a) * r), Math.acos(y))) hit++;
+    }
+    if (!hit) return [];
+    N = Math.max(8, Math.round((N * n) / hit));
+  }
+  const all: THREE.Vector3[] = [];
   for (let i = 0; i < N; i++) {
     const y = 1 - ((i + 0.5) / N) * 2;
     const r = Math.sqrt(1 - y * y);
     const a = i * ga + seed;
     const d = new THREE.Vector3(Math.sin(a) * r, y, Math.cos(a) * r);
-    const { th, ph } = angOf(d);
-    if (filter(th, ph)) all.push(d);
+    const g = angOf(d);
+    if (filter(g.th, g.ph)) all.push(d);
   }
-  if (all.length <= n) return all;
-  const out: THREE.Vector3[] = [];
-  const stride = all.length / n;
-  for (let q = 0; q < n; q++) out.push(all[Math.floor(q * stride + stride * 0.5)]);
-  return out;
+  return all;
 }
 
-interface Clump {
-  pts: THREE.Vector3[];
-  /** Breite, Dicke je Ring */
-  w: number[];
-  h: number[];
-  cols: RGB[];
-  skins: SkinW[];
-  up: THREE.Vector3;
-  seg: number;
-}
-
-function drawClump(mb: MeshBuilder, c: Clump): void {
-  if (c.pts.length < 2) return;
-  mb.sweep(
-    c.pts,
-    c.pts.map((_, q) => [Math.max(1e-5, c.h[q]), Math.max(1e-5, c.w[q])] as [number, number]),
-    c.seg,
-    { cols: c.cols, skins: c.skins, up: c.up, capStart: true },
-  );
-}
-
-/** Breitenverlauf einer Strähne (0 = Ansatz … 1 = Spitze): voll bis über die Mitte, dann rund auslaufend */
-export function lockWidth(t: number): number {
-  if (t < 0.15) return 0.75 + t * 1.6;
-  if (t < 0.6) return 0.99 - 0.11 * ((t - 0.15) / 0.45);
-  return 0.88 * Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.6) / 0.4, 2)));
-}
-
-/** Farbverlauf einer Strähne: Ansatz dunkler, Mitte Glanz, Spitze etwas heller */
-function strandColors(n: number, hair: RGB, dark: RGB, light: RGB, vary: number): RGB[] {
-  const out: RGB[] = [];
-  for (let q = 0; q <= n; q++) {
-    const t = q / n;
-    let c = mix(mix(dark, hair, 0.45), hair, smoothstep(0, 0.35, t));
-    c = mix(c, light, 0.2 * Math.exp(-Math.pow((t - 0.5) / 0.25, 2)));
-    out.push(scaleRGB(c, vary));
-  }
-  return out;
+/** stabile Spielart je Figur (Scheitelseite, Kämmrichtung): hängt nur an Volk, Geschlecht und Gesicht */
+function variantOf(bs: BodySpec): number {
+  const s = `${bs.race.id}|${bs.female ? 'f' : 'm'}|${bs.app.facePreset}|${bs.app.hairStyle}`;
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+  return h;
 }
 
 // ───────────────────────────── Frisur ─────────────────────────────
@@ -234,554 +184,813 @@ function strandColors(n: number, hair: RGB, dark: RGB, light: RGB, vary: number)
 export function buildHair(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, style: string, cover: string): void {
   const prevSurf = mb.surface;
   mb.surface = SURF.hair;
-  buildHairInner(mb, bs, hs, style, cover);
+  new HairBuilder(mb, bs, hs, style, cover).build();
   mb.surface = prevSurf;
 }
 
-function buildHairInner(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, style: string, cover: string): void {
-  const k = hs.k;
-  const s = bs.s;
-  const hair = bs.hair;
-  const hairDark = scaleRGB(hair, 0.66);
-  const hairLight = mix(hair, [1, 0.96, 0.88], 0.12);
-  const limit = coverLimit(cover);
-  const race = bs.race.id;
-  const det = mb.detail;
-  const fine = det === 2;
-  const toChest = (t: number) => skin2(B.HEAD, B.CHEST, clamp(t, 0, 0.9));
-  // Dreiecksbudget: bei großem Bart etwas weniger Strähnen auf dem Kopf
-  const heavyBeard = ['full', 'long', 'braided', 'forked'].includes(bs.app.beardStyle) && race !== 'dragonborn';
-  const nScale = heavyBeard ? 0.75 : 1;
+interface GrowOpts {
+  /** Länge (m) am Kopf; bei freiem Fall zusätzlich bis yEnd */
+  len: number;
+  /** Überstand über den Haaransatz (rad) */
+  past: number;
+  /** freier Fall bis zu dieser Höhe */
+  yEnd?: number;
+  /** vor (true) oder hinter die Schulter */
+  front?: boolean;
+  /** Abstand der freien Strähne von Hals und Kopf */
+  gap?: number;
+  /** ab diesem Polarwinkel frei */
+  dropPh?: number;
+  /** Schwung nach außen beim Verlassen des Kopfes */
+  out?: number;
+  /** Bindepunkt: dort endet die Strähne */
+  tie?: THREE.Vector3;
+}
 
-  if (limit > 5) {
-    // Kapuze: nur Strähnen vorne bei langem Haar
-    if (style === 'long' || style === 'braid' || style === 'wild') {
-      const nStr = fine ? 3 : 1;
-      for (const side of [1, -1]) {
-        for (let q = 0; q < nStr; q++) {
-          const o = nStr > 1 ? (q / (nStr - 1) - 0.5) : 0;
-          const a = hs.surf(side * (0.95 + o * 0.12), 1.55 + o * 0.05, 0.004 * k, new THREE.Vector3());
-          const b = a.clone().add(v3(side * 0.012 * k, -0.1 * k, 0.025 * k));
-          const c = b.clone().add(v3(side * (0.008 + o * 0.006) * k, -(0.08 - Math.abs(o) * 0.03) * k, 0.015 * k));
-          const n = fine ? 7 : 5;
-          const pts = bezier(a, b, c, n);
-          const wk = nStr > 1 ? 0.8 : 1;
-          mb.sweep(pts, pts.map((_, i) => { const t = i / n; return [0.006 * k * (1 - t * 0.7), 0.016 * k * wk * (1 - t * 0.85) + 0.0005 * k] as [number, number]; }), fine ? 5 : 4, {
-            cols: strandColors(n, hair, hairDark, hairLight, 0.95 + 0.1 * q),
-            skins: pts.map((_, i) => toChest((i / n) * 0.8)),
-            up: v3(side, 0, 0),
-          });
-        }
-      }
-    }
-    return;
+class HairBuilder {
+  private readonly k: number;
+  private readonly tones: { hair: RGB; dark: RGB; light: RGB };
+  private readonly limit: number;
+  private readonly fine: boolean;
+  private readonly P: StyleParams;
+  private readonly body: HairBody;
+  private readonly v: number;
+  /** weniger Strähnen, wenn ein großer Bart dazukommt (Dreiecksbudget) */
+  private readonly dens: number;
+  private readonly short: boolean;
+
+  constructor(
+    private mb: MeshBuilder,
+    private bs: BodySpec,
+    private hs: HeadShape,
+    private style: string,
+    private cover: string,
+  ) {
+    this.k = hs.k;
+    this.tones = hairTones(bs.hair);
+    this.limit = coverLimit(cover);
+    this.fine = mb.detail === 2;
+    this.P = hairStyleParams(style, bs, hs.k);
+    this.body = new HairBody(bs, hs);
+    this.v = variantOf(bs);
+    this.short = style === 'short' || style === 'cropped';
+    this.dens = ['full', 'long', 'braided', 'forked'].includes(bs.app.beardStyle) ? 0.85 : 1;
   }
 
-  const P = hairStyleParams(style, bs, k);
-  const { thick, hl, drape, fringe } = P;
-  // Kappe mit weniger Wellen in der feinen Stufe (Büschel liefern die Struktur)
-  const bump = P.bump * (fine ? 0.3 : 1);
-  const capRows = lod(mb, 3, 7, 9);
-  const dr = drape > 0 ? lod(mb, 2, 5, 7) : 0;
-  const cols = lod(mb, 10, 18, 30);
-  const shoulderTop = bs.shoulderY + 0.035 * s;
-  const edgeOf = (th: number) => {
-    let e = hairline(hl, th);
-    if (fringe > 0 && Math.abs(th) < 0.9) e += fringe * (1 - Math.abs(th) / 0.9) * (0.7 + 0.3 * Math.sin(th * 13));
-    return e;
-  };
-  const strandOf = (th: number, t: number) => 1 + bump * (0.55 * Math.sin(th * 11 + t * 2.5) + 0.3 * Math.sin(th * 23 + 1.7) + (style === 'curly' ? 0.6 * Math.sin(t * 17 + th * 6) : 0)) * t;
-  const drapeW = (th: number) => smoothstep(0.95, 1.5, Math.abs(th));
-  const backW = (th: number) => smoothstep(1.85, 2.4, Math.abs(th));
-  /** Abstand der Kappenoberfläche über der Haut (ohne Wellen) */
-  const capOff = (th: number, ph: number) => {
-    const edge = edgeOf(th);
-    const t = clamp(ph / Math.max(0.2, edge), 0, 1);
-    const dw = drape > 0 ? drapeW(th) : 0;
-    const taper = 1 - smoothstep(0.84, 1, t) * (1 - dw);
-    const brim = limit > 0 ? lerp(0.55, 1, smoothstep(limit, limit + 0.3, ph)) : 1;
-    return 0.0018 * k + thick * taper * (1 + 0.25 * dw * t) * brim;
-  };
-  const capPoint = (i: number, j: number, inset: number, out: THREE.Vector3) => {
-    const th = (j / cols) * PI * 2 - PI;
-    const edge = edgeOf(th);
-    const phMin = Math.max(0, Math.min(limit - 0.02, edge - 0.15));
-    if (i < capRows) {
-      const t = i / (capRows - 1);
-      const ph = phMin + (edge - phMin) * t;
-      const dw = drape > 0 ? drapeW(th) : 0;
-      const taper = 1 - smoothstep(0.84, 1, t) * (1 - dw);
-      const brim = limit > 0 ? lerp(0.55, 1, smoothstep(limit, limit + 0.3, ph)) : 1;
-      const off = 0.0018 * k + thick * taper * strandOf(th, t) * (1 + 0.25 * dw * t) * brim - inset;
-      return hs.surf(th, ph, off, out);
+  build(): void {
+    const { style, limit } = this;
+    if (limit > 5) {
+      this.underHood();
+      return;
     }
-    // Haarvorhang (langes Haar): vom Haaransatz senkrecht nach unten
-    const u = (i - capRows + 1) / dr;
-    return drapePoint(th, u, inset, out);
-  };
-  const drapePoint = (th: number, u: number, inset: number, out: THREE.Vector3) => {
-    const edge = edgeOf(th);
-    const dw = drapeW(th);
-    const bw = backW(th);
-    hs.surf(th, edge, 0.0018 * k + thick * dw * strandOf(th, 1) * (1 + 0.25 * dw) - inset * dw, out);
-    const sideLen = Math.max(0, out.y - shoulderTop);
-    const L = dw * lerp(sideLen, drape * (1 + 0.1 * Math.sin(th * 9)), bw);
-    const dirX = Math.sin(th), dirZ = Math.cos(th);
-    out.y -= L * u;
-    const flare = (0.008 * k + 0.02 * k * bw) * Math.sin(u * PI * 0.5);
-    out.x += dirX * flare;
-    out.z += dirZ * flare - bw * 0.012 * k * u;
-    // Strähnen-Spitzen
-    out.y += Math.max(0, Math.sin(th * 15)) * 0.012 * k * u * u * dw;
-    return out;
-  };
-  const hairColor = (i: number, j: number, out: RGB) => {
-    const t = Math.min(1, i / (capRows - 1));
-    const th = (j / cols) * PI * 2 - PI;
-    const stripe = (fine ? 0.1 : 0.07) * Math.sin(th * (fine ? 41 : 26) + i * 0.7) + (fine ? 0.05 * Math.sin(th * 97 + i * 1.3) : 0);
-    let c = mix(hairLight, hairDark, t * 0.35 + (i >= capRows ? 0.25 : 0) - stripe);
-    if (i >= capRows) c = mix(c, hairLight, 0.12 * Math.sin(th * 9) + 0.06);
-    setRGB(out, c);
-  };
-  if (style !== 'mohawk') {
-    // fein: Kappe und Vorhang getrennt (der Vorhang bekommt eigene, dichtere Spalten mit Strähnenrillen)
-    const sepCurtain = fine && dr > 0;
-    const rows = sepCurtain ? capRows : capRows + dr;
-    const skinFn = (i: number): SkinW => (i < capRows ? SKIN_HEAD : toChest(((i - capRows + 1) / dr) * 0.85));
+    if (style !== 'mohawk') this.cap();
+    switch (style) {
+      case 'cropped':
+      case 'short':
+        this.shortHair();
+        break;
+      case 'wild':
+        this.wildHair();
+        break;
+      case 'curly':
+        this.curls();
+        break;
+      case 'long':
+        this.longHair();
+        break;
+      case 'mohawk':
+        if (limit < 0.5) this.mohawk();
+        break;
+      default:
+        this.tiedHair();
+    }
+  }
+
+  // ── Grundlagen
+
+  private edge(th: number): number {
+    return hairline(this.P.hl, th);
+  }
+
+  /** Rand der Kopfbedeckung an dieser Stelle; das Kopftuch lässt vorn den Haaransatz frei */
+  private limitAt(th: number): number {
+    if (this.cover !== 'kerchief') return this.limit;
+    return lerp(KERCHIEF_EDGE.front, this.limit, smoothstep(0.25, 1.2, Math.abs(th)));
+  }
+
+  /** Anteil der Haarfläche, der unter der Kopfbedeckung hervorschaut (Strähnenzahl) */
+  private share(): number {
+    if (this.limit === 0) return 1;
+    const eb = Math.cos(2.05);
+    return clamp((Math.cos(this.limit) - eb) / (1 - eb), 0.15, 1);
+  }
+
+  private visible(th: number, ph: number): boolean {
+    return this.limit === 0 || ph > this.limitAt(th) - 0.02;
+  }
+
+  /** Höhe der Kappe über der Haut */
+  private capOff(th: number, ph: number): number {
+    const e = this.edge(th);
+    const t = clamp(ph / Math.max(0.2, e), 0, 1);
+    const lim = this.limitAt(th);
+    const brim = lim > 0 ? lerp(0.35, 1, smoothstep(lim, lim + 0.4, ph)) : 1;
+    // Kurzhaar: Seiten und Nacken flacher geschnitten, sonst wirkt es wie ein Helm
+    const fade = this.short ? 1 - (this.bs.female ? 0.35 : 0.62) * smoothstep(0.85, 1.7, ph) : 1;
+    return 0.0012 * this.k + this.P.thick * 0.82 * fade * (1 - smoothstep(0.62, 1, t) * 0.96) * brim;
+  }
+
+  /** dunkle Kappe unter den Strähnen: Volumen und geschlossene Fläche in Haarfarbe */
+  private cap(): void {
+    const { mb, hs, limit } = this;
+    const det = mb.detail;
+    const rows = lod(mb, 5, 9, 14);
+    const cols = lod(mb, 12, 22, 36);
+    const bumpy = this.style === 'curly' || this.style === 'wild';
+    // fern trägt die Kappe allein die Frisur: volle Farbe, volle Höhe
+    const c0 = det === 2 ? mix(this.tones.dark, this.tones.hair, 0.35) : det === 1 ? mix(this.tones.dark, this.tones.hair, 0.6) : this.tones.hair;
     mb.grid(rows, cols, true, (i, j, out) => {
-      capPoint(i, j, 0, out);
-    }, { skin: (i) => skinFn(i), color: (i, j, _x, _y, _z, out) => hairColor(i, j, out) });
-    if (sepCurtain) {
-      // Vorhang über Seiten und Rücken: abwechselnd erhabene und vertiefte Spalten (Strähnen), Spitzen ungleich lang
-      const cc = 46;
-      const th0 = 0.86, th1 = PI * 2 - 0.86;
-      const thOf = (j: number) => {
-        const t = th0 + ((th1 - th0) * j) / (cc - 1);
-        return t > PI ? t - PI * 2 : t;
-      };
-      const lenOf = (j: number) => 0.9 + 0.13 * hash3(j, 7, 3) + (j % 2 ? 0.04 : 0);
-      const curtain = (i: number, j: number, inset: number, out: THREE.Vector3) => {
-        const th = thOf(j);
-        const u = (i / dr) * (i === 0 ? 1 : lenOf(j));
-        drapePoint(th, u, inset, out);
-        const rid = inset > 0 ? 0 : (j % 2 ? 1 : -1) * 0.0022 * k * drapeW(th) * (0.35 + 0.65 * u);
-        out.x += Math.sin(th) * rid;
-        out.z += Math.cos(th) * rid;
-        // Welle
-        const wv = 0.0025 * k * Math.sin(u * 6 + j * 0.9) * u;
-        out.x += Math.cos(th) * wv;
-        out.z -= Math.sin(th) * wv;
-        return out;
-      };
-      mb.grid(dr + 1, cc, false, (i, j, out) => {
-        curtain(i, j, 0, out);
-      }, {
-        skin: (i) => (i === 0 ? SKIN_HEAD : toChest((i / dr) * 0.85)),
-        color: (i, j, _x, _y, _z, out) => {
-          const u = i / dr;
-          let c = mix(hair, hairDark, 0.18 + 0.12 * u);
-          c = j % 2 ? mix(c, hairLight, 0.22 * (1 - Math.abs(u - 0.45))) : scaleRGB(c, 0.88);
-          setRGB(out, scaleRGB(c, 0.94 + 0.12 * hash3(j, 2, 5)));
-        },
-      });
-      mb.grid(dr + 1, 14, false, (i, j, out) => {
-        curtain(i, (j * (cc - 1)) / 13, 0.006 * k, out);
-      }, { skin: (i) => (i === 0 ? SKIN_HEAD : toChest((i / dr) * 0.85)), color: hairDark, orient: -1 });
-    } else if (dr > 0) {
-      // Innenseite des Vorhangs
-      const ic = lod(mb, 8, 10, 16);
-      mb.grid(dr + 1, ic, true, (i, j, out) => {
-        capPoint(i + capRows - 1, (j * cols) / ic, 0.006 * k, out);
-      }, { skin: (i) => (i === 0 ? SKIN_HEAD : toChest((i / dr) * 0.85)), color: hairDark, orient: -1 });
+      const th = (j / cols) * PI * 2 - PI;
+      const e = this.edge(th) + (det === 0 ? 0.03 : this.P.bump < 0.15 ? -0.04 : 0);
+      const ph0 = limit > 0 ? Math.max(0, Math.min(this.limitAt(th) - 0.05, e - 0.15)) : 0;
+      const ph = ph0 + (e - ph0) * Math.pow(i / (rows - 1), 0.85);
+      let off = this.capOff(th, ph);
+      if (det === 0) off *= 1.25;
+      if (bumpy) off *= 1 + 0.22 * Math.sin(th * 7 + ph * 5) * Math.sin(ph * 6 + 1.3) * smoothstep(0, 0.4, ph);
+      if (i === rows - 1) off = 0.0004 * this.k;
+      hs.surf(th, ph, off, out);
+    }, {
+      skin: SKIN_HEAD,
+      color: (i, j, _x, _y, _z, out) => {
+        const t = i / (rows - 1);
+        const s = det === 2 ? 1 : 1 + 0.1 * Math.sin((j / cols) * PI * 2 * 9);
+        setRGB(out, scaleRGB(c0, (1 - 0.14 * t) * s));
+      },
+      jitter: det === 2 ? 0 : 0.05,
+      uvTile: 1,
+    });
+  }
+
+  /**
+   * Strähne wachsen lassen: am Kopf entlang des Strömungsfeldes (Höhe der Kappe), danach frei fallend mit
+   * Schwerkraft und Kollision. Gibt null zurück, wenn unter der Kopfbedeckung nichts sichtbar bleibt.
+   */
+  private grow(d0: THREE.Vector3, flow: Flow, o: GrowOpts): Strand | null {
+    const { hs, k } = this;
+    const ds = 0.0065 * k;
+    const s: Strand = { pts: [], ups: [], free: [] };
+    const d = d0.clone().normalize();
+    let len = 0;
+    let a = angOf(d);
+    const add = () => {
+      if (!this.visible(a.th, a.ph)) return;
+      s.pts.push(hs.surf(a.th, a.ph, this.capOff(a.th, a.ph), new THREE.Vector3()));
+      s.ups.push(hs.normal(a.th, a.ph, new THREE.Vector3()));
+      s.free.push(0);
+    };
+    add();
+    const drop = o.dropPh ?? 9;
+    for (let q = 0; q < 70 && len < o.len; q++) {
+      flow(d, _f);
+      tangent(d, _f, _f);
+      d.addScaledVector(_f, ds / (0.098 * k)).normalize();
+      a = angOf(d);
+      len += ds;
+      add();
+      if (a.ph > this.edge(a.th) + o.past || a.ph > drop || (o.tie && d.dot(o.tie) > 0.985)) break;
+    }
+    if (o.yEnd !== undefined && s.pts.length > 1) this.fall(s, o);
+    return s.pts.length > 2 ? s : null;
+  }
+
+  private fall(s: Strand, o: GrowOpts): void {
+    const { hs, k } = this;
+    const ds = 0.009 * k;
+    const n0 = s.pts.length;
+    const vel = s.pts[n0 - 1].clone().sub(s.pts[n0 - 2]).normalize();
+    const p = s.pts[n0 - 1].clone();
+    const front = o.front ?? p.z > hs.c.z;
+    const gap = o.gap ?? 0.004 * k;
+    const outw = o.out ?? 0;
+    const rel = new THREE.Vector3();
+    for (let q = 0; q < 90 && p.y > o.yEnd!; q++) {
+      const f = Math.min(1, (q + 1) / 8);
+      // Schwerkraft, etwas nach außen und je nach Lage vor oder hinter die Schulter
+      _n.set(p.x - hs.c.x, 0, p.z - hs.c.z).normalize();
+      const over = smoothstep(this.body.top + 0.09 * k, this.body.top - 0.01 * k, p.y);
+      _f.set(_n.x * outw * (1 - f), -1, _n.z * outw * (1 - f) + (front ? 0.35 : -0.35) * over * (Math.abs(p.z) < 0.09 * k ? 1 : 0));
+      vel.lerp(_f.normalize(), 0.3).normalize();
+      p.addScaledVector(vel, ds);
+      // Kopf
+      rel.set((p.x - hs.c.x) / hs.hw, (p.y - hs.c.y) / hs.hh, (p.z - hs.c.z) / hs.hd);
+      const rl = rel.length();
+      if (rl > 1e-4) {
+        rel.multiplyScalar(1 / rl);
+        const ga = angOf(rel);
+        hs.point(ga.th, ga.ph, _f);
+        const rs = Math.hypot(_f.x - hs.c.x, _f.z - hs.c.z), rp = Math.hypot(p.x - hs.c.x, p.z - hs.c.z);
+        if (p.y > hs.c.y - hs.hh * 1.02 && rp < rs + gap) {
+          const m = (rs + gap) / Math.max(1e-4, rp);
+          p.x = hs.c.x + (p.x - hs.c.x) * m;
+          p.z = hs.c.z + (p.z - hs.c.z) * m;
+        }
+      }
+      this.body.push(p, front, gap);
+      s.pts.push(p.clone());
+      const last = s.ups[s.ups.length - 1];
+      const want = _n.set(p.x, 0, p.z - hs.c.z * 0.5);
+      if (p.y < this.body.top) want.set(p.x * 0.35, 0.1, front ? 1 : -1).normalize().multiplyScalar(0.5);
+      s.ups.push(last.clone().lerp(want.normalize(), 0.18).normalize());
+      s.free.push(Math.min(1, (q + 1) / 5));
     }
   }
 
-  // ── Strähnenbüschel auf der Kappe (mittel: wenige am Ansatz, fein: über die ganze Frisur)
-  const clumps: Clump[] = [];
-  const visible = (ph: number) => limit === 0 || ph > limit + 0.04;
-  /** Büschel aus einem Kugelweg: liegt auf der Kappe, Spitze darf über den Ansatz hinausragen */
-  const clumpFrom = (path: THREE.Vector3[], n: number, width: number, h: number, vary: number, lift = 0.0025 * k, sink = 0.55): Clump | null => {
-    const rs = resample(path, n);
-    const pts: THREE.Vector3[] = [];
-    const ws: number[] = [];
-    const hsz: number[] = [];
-    for (let q = 0; q <= n; q++) {
-      const t = q / n;
-      const { th, ph } = angOf(rs[q]);
-      if (!visible(ph)) return null;
-      const edge = edgeOf(th);
-      const past = smoothstep(edge - 0.05, edge + 0.12, ph);
-      const off = lerp(capOff(th, ph) - h * sink, 0.0012 * k + h * 0.3, past) + lift * Math.sin(t * PI) * (1 - past * 0.7);
-      pts.push(hs.surf(th, ph, off, new THREE.Vector3()));
-      // Breite der Strähne (Version 2.9): bis über die Mitte fast voll, dann rund auslaufend. Vorher lief sie ab dem
-      // Ansatz geradlinig spitz zu – die Büschel lagen wie Zacken übereinander.
-      ws.push(width * lockWidth(t) + 0.0006 * k);
-      hsz.push(h * (1 - t * 0.6));
-    }
-    const a0 = angOf(rs[0]);
-    return {
-      pts,
-      w: ws,
-      h: hsz,
-      cols: strandColors(n, hair, hairDark, hairLight, vary),
-      skins: pts.map(() => SKIN_HEAD),
-      up: hs.normal(a0.th, a0.ph, new THREE.Vector3()),
-      seg: fine ? 5 : 3,
-    };
+  private skin = (p: THREE.Vector3, t: number, s?: Strand): SkinW => {
+    if (!s) return SKIN_HEAD;
+    const n = s.free.length - 1;
+    return this.body.skin(p, s.free[Math.min(n, Math.round(t * n))]);
   };
-  const nRing = fine ? 5 : 3;
-  const insideCap = (th: number, ph: number) => ph < edgeOf(th) - 0.08 && visible(ph);
 
-  if (det > 0) {
-    if (style === 'short' || style === 'wild' || style === 'cropped' || style === 'curly' || style === 'long') {
-      // Wirbel am Hinterkopf, vorn Pony mit leichtem Seitenschwung
-      const whorl = dirOf(PI + 0.25, 0.42);
-      const sideSweep = (bs.seed > 0.5 ? 1 : -1) * (style === 'long' ? 0 : 0.35);
-      const part = style === 'long';
-      const flow: Flow = (d, out) => {
-        if (part) {
-          // Scheitel in der Mitte: zur Seite und nach unten
-          const sx = d.x >= 0 ? 1 : -1;
-          out.set(sx * 0.9, -0.35 - 0.9 * smoothstep(0.3, 0.9, Math.abs(d.x)), d.z * 0.15);
-          if (d.z < -0.2) out.set(sx * 0.25, -1, -0.4);
-          return;
-        }
-        out.copy(d).multiplyScalar(d.dot(whorl)).sub(whorl);
-        if (d.z > 0.2) {
-          out.normalize();
-          out.x += sideSweep * smoothstep(0.2, 0.8, d.z);
-          out.y -= 0.35 * smoothstep(0.3, 0.9, d.z);
-        }
+  /** Strähne abtasten, anheben und zeichnen */
+  private lock(s: Strand | null, o: { rings: number; w: number; h: number; key: number; lift?: (t: number, free: number) => number; back?: LockOpts['back']; vary?: number; round?: number; taper?: (t: number) => number; rootDark?: number }): void {
+    if (!s) return;
+    const { mb, k } = this;
+    const r = resampleStrand(s, o.rings);
+    if (o.lift) liftStrand(r, o.lift);
+    const taper = o.taper ?? lockTaper;
+    drawLock(mb, r, {
+      w: (t) => o.w * taper(t),
+      h: (t) => o.h * (0.45 + 0.55 * smoothstep(0, 0.3, t)) * (1 - 0.55 * smoothstep(0.55, 1, t)),
+      color: lockColor(this.tones.hair, this.tones.dark, this.tones.light, o.vary ?? 0.9 + 0.2 * hash3(o.key, 4, 9), o.rootDark ?? 0.75),
+      skin: (p, t) => this.skin(p, t, r),
+      cells: this.fine ? (this.dens < 1 ? 3 : 4) : 2,
+      wrap: 0.09 * k,
+      back: o.back ?? 'none',
+      round: o.round ?? 0.8,
+      key: hash3(o.key, 1, 5),
+    });
+  }
+
+  /**
+   * Strähnen gleichmäßig über die Frisur verteilen: Verteilt werden die Mitten; von dort wächst jede Strähne gegen den
+   * Strich zurück zum Ansatz und mit dem Strich zur Spitze. Am Haaransatz endet sie, die fehlende Länge kommt am
+   * Ansatz dazu – so liegen auch am Rand lange, schlanke Strähnen statt kurzer Zacken.
+   */
+  private cover2(flow: Flow, o: { n: number; len: number; w: number; h: number; past: (th: number, key: number) => number; tip: (key: number) => number; lenVar?: number; minPh?: number; maxPh?: (th: number) => number; back?: LockOpts['back']; rings?: number; tie?: THREE.Vector3; sink?: number; round?: number; rootDark?: number; contrast?: number }): void {
+    const { k, fine, mb } = this;
+    if (mb.detail === 0) return;
+    const n = Math.round(o.n * (fine ? 1 : 0.42) * this.dens);
+    const wide = fine ? 1 : 1.55;
+    const mids = fibRoots(Math.round(n * this.share()), (th, ph) => ph < (o.maxPh ? o.maxPh(th) : this.edge(th) - 0.05) && ph > (o.minPh ?? 0) && this.visible(th, ph - 0.12), 0.7 + (this.v % 7));
+    const back: Flow = (d, out) => {
+      flow(d, out);
+      out.negate();
+    };
+    mids.forEach((m, q) => {
+      const L = o.len * (1 + (o.lenVar ?? 0.35) * (hash3(q, 3, 5) - 0.5));
+      const key = q + 1;
+      // vorwärts messen, wie weit es bis zum Rand ist
+      const fwd = this.walk(m, flow, L * 0.55, o.past(angOf(m).th, key), o.tie);
+      const rest = L - fwd.len;
+      const start = this.walk(m, back, rest, o.tie ? -0.02 : 9).end;
+      const s = this.grow(start, flow, { len: L, past: o.past(angOf(m).th, key), tie: o.tie });
+      const jitter = hash3(q, 8, 3);
+      this.lock(s, {
+        rings: o.rings ?? (fine ? 7 : 4),
+        w: o.w * wide * (0.8 + 0.4 * jitter),
+        h: o.h * (fine ? 1 : 1.2),
+        key,
+        back: o.back,
+        round: o.round,
+        rootDark: o.rootDark,
+        lift: (t) => lerp(-(o.sink ?? o.h * 1.3 + 0.0012 * k), o.tip(key), smoothstep(0, 0.7, t)) - 0.0008 * k,
+      });
+    });
+  }
+
+  private walk(d0: THREE.Vector3, flow: Flow, len: number, past: number, tie?: THREE.Vector3): { end: THREE.Vector3; len: number } {
+    const ds = 0.0065 * this.k;
+    const d = d0.clone().normalize();
+    let l = 0;
+    while (l < len) {
+      flow(d, _f);
+      tangent(d, _f, _f);
+      d.addScaledVector(_f, ds / (0.098 * this.k)).normalize();
+      l += ds;
+      const a = angOf(d);
+      if (a.ph > this.edge(a.th) + past) break;
+      if (a.ph < 0.02 || (tie && d.dot(tie) > 0.985)) break;
+    }
+    return { end: d, len: l };
+  }
+
+  // ── Frisuren
+
+  /** Kämmrichtung kurzer Haare: 0 nach vorn (Pony), 1 Seitenscheitel, 2 zurückgekämmt */
+  private combFlow(kind: number): Flow {
+    const side = this.v % 2 ? 1 : -1;
+    const whorl = dirOf(PI + 0.25 * side, 0.45);
+    const radial = (d: THREE.Vector3, out: THREE.Vector3) => out.copy(d).multiplyScalar(d.dot(whorl)).sub(whorl);
+    if (kind === 1) {
+      const px = 0.42 * side;
+      return (d, out) => {
+        radial(d, out);
+        tangent(d, out, out);
+        // vorn und oben: vom Scheitel weg zur Seite, mit etwas Schwung nach vorn bzw. hinten
+        const top = smoothstep(-0.35, 0.25, d.z) * smoothstep(-0.1, 0.35, d.y);
+        const s = d.x > px ? 1 : -1;
+        _n.set(s, -0.25 - 0.6 * Math.abs(d.x), s === -side ? 0.28 : -0.1);
+        tangent(d, _n, _n);
+        out.lerp(_n, top);
+        // Schläfen nach hinten
+        const temple = smoothstep(0.55, 0.85, Math.abs(d.x)) * smoothstep(-0.2, 0.3, d.z);
+        out.z -= 0.75 * temple;
       };
-      const w0 = (style === 'cropped' ? 0.011 : style === 'wild' ? 0.018 : style === 'long' ? 0.02 : 0.017) * k;
-      // flachere Strähnen (Version 2.8): die Stufen zwischen den Lagen sind niedriger, das Haar wirkt weniger geschuppt
-      const h0 = (style === 'cropped' ? 0.0018 : style === 'wild' ? 0.0046 : style === 'long' ? 0.0034 : 0.0037) * k;
-      const stopAt = style === 'long' ? -0.02 : style === 'cropped' ? 0.02 : 0.08;
-      const stop = (d: THREE.Vector3) => {
-        const a = angOf(d);
-        return a.ph > edgeOf(a.th) + stopAt;
+    }
+    if (kind === 2) {
+      return (d, out) => {
+        out.set(d.x * 0.35 + 0.12 * side * smoothstep(0.3, 0.8, d.z), -0.55 * smoothstep(-0.2, 0.9, Math.abs(d.x)) - 0.75 * smoothstep(0.1, -0.7, d.z), -1);
       };
-      // Wurzeln mit Ebene (innere Strähnen liegen oben auf, wie Schindeln)
-      const roots: { d: THREE.Vector3; layer: number }[] = [];
-      if (fine && style !== 'curly') {
-        if (part) {
-          // Mittelscheitel: Strähnen beidseits vom Scheitel zur Seite, hinten vom Wirbel nach unten
-          for (const sx of [1, -1]) {
-            const np = Math.round(8 * nScale);
-            for (let q = 0; q < np; q++) roots.push({ d: dirOf(sx * 0.05, 0.12 + q * (0.75 / np)), layer: 2 });
-          }
-          const nbk = Math.round(6 * nScale);
-          for (let q = 0; q < nbk; q++) roots.push({ d: dirOf(PI + (q - (nbk - 1) / 2) * 0.36, 0.32 + (q % 2) * 0.15), layer: 1 });
+    }
+    return (d, out) => {
+      radial(d, out);
+      const f = smoothstep(0.15, 0.85, d.z);
+      out.normalize();
+      out.x += side * 0.42 * f;
+      out.y -= 0.3 * f;
+    };
+  }
+
+  private shortHair(): void {
+    const { k, style, bs } = this;
+    const crop = style === 'cropped';
+    // Frauen: kurzer Schnitt mit Seitenscheitel; Männer: eine von drei Kämmrichtungen
+    const kind = crop ? (this.v % 3 === 0 ? 2 : 0) : bs.female ? 1 : this.v % 3;
+    const flow = this.combFlow(kind);
+    const thick = this.P.thick;
+    if (crop) {
+      this.cover2(flow, {
+        n: 150, len: 0.05 * k, w: 0.0064 * k, h: 0.0013 * k, sink: 0.0014 * k, round: 0.5, rootDark: 0.3,
+        past: (_th, q) => 0.02 + 0.07 * hash3(q, 5, 5),
+        tip: (q) => (0.0008 + 0.0012 * hash3(q, 6, 1)) * k,
+        rings: this.fine ? 5 : 3,
+      });
+      return;
+    }
+    const fringe = kind === 0 ? 0.2 : kind === 1 ? 0.13 : 0.0;
+    this.cover2(flow, {
+      n: 96, len: (kind === 2 ? 0.094 : bs.female ? 0.1 : 0.084) * k, w: 0.0098 * k, h: 0.0036 * k,
+      past: (th, q) => {
+        const front = smoothstep(1.0, 0.4, Math.abs(th));
+        const nape = smoothstep(2.2, 2.9, Math.abs(th));
+        return 0.03 + fringe * front * (0.45 + 0.75 * hash3(q, 5, 5)) + (bs.female ? 0.16 : 0.09) * nape * hash3(q, 2, 5) + (bs.female ? 0.22 : 0.1) * smoothstep(0.9, 1.4, Math.abs(th)) * hash3(q, 9, 5);
+      },
+      tip: (q) => (0.0024 + 0.0045 * hash3(q, 6, 1)) * k,
+      maxPh: (th) => this.edge(th) - 0.02,
+    });
+    if (this.mb.detail === 0) return;
+    // Stirnpartie: ein paar kräftige Strähnen über den anderen
+    if (this.limit === 0) {
+      const nF = this.fine ? 9 : 5;
+      const side = this.v % 2 ? 1 : -1;
+      for (let q = 0; q < nF; q++) {
+        const u = nF > 1 ? q / (nF - 1) : 0.5;
+        const r = hash3(q, 12, this.v % 11);
+        if (kind === 2) {
+          // Tolle: vom Ansatz nach oben und hinten
+          const s = this.grow(dirOf((u - 0.5) * 1.5, this.edge((u - 0.5) * 1.5) - 0.03), flow, { len: (0.1 + 0.02 * r) * k, past: 0.2 });
+          this.lock(s, { rings: this.fine ? 8 : 5, w: 0.0125 * k * (this.fine ? 1 : 1.4), h: 0.005 * k, key: 200 + q, lift: (t) => (0.001 + 0.012 * Math.sin(Math.min(1, t * 1.25) * PI) * (1 - Math.abs(u - 0.5) * 0.9) + 0.003 * r) * k });
         } else {
-          // Ringe um den Wirbel
-          const e1 = tangent(whorl, AXY.clone().set(1, 0, 0), new THREE.Vector3());
-          const e2 = new THREE.Vector3().crossVectors(whorl, e1).normalize();
-          const ringsR = style === 'cropped' ? [0.3, 0.75] : [0.12, 0.5, 0.9];
-          const ringsN = (style === 'cropped' ? [9, 15] : style === 'wild' ? [5, 10, 13] : [6, 12, 16]).map((x) => Math.round(x * nScale));
-          ringsR.forEach((rho, ri) => {
-            for (let q = 0; q < ringsN[ri]; q++) {
-              const psi = ((q + 0.5 * ri) / ringsN[ri]) * PI * 2 + hash3(q, ri, 4) * 0.2;
-              const d = whorl.clone().multiplyScalar(Math.cos(rho)).addScaledVector(e1, Math.cos(psi) * Math.sin(rho)).addScaledVector(e2, Math.sin(psi) * Math.sin(rho)).normalize();
-              const a = angOf(d);
-              if (a.ph < edgeOf(a.th) - 0.06 && visible(a.ph)) roots.push({ d, layer: ringsR.length - ri });
-            }
-          });
+          const th0 = kind === 1 ? side * (0.42 - u * 1.25) : (u - 0.5) * 1.35 - side * 0.2;
+          const ph0 = kind === 1 ? 0.42 + 0.1 * r : 0.3 + 0.12 * r;
+          const s = this.grow(dirOf(th0, ph0), flow, { len: (kind === 1 ? 0.1 : 0.085) * k * (0.9 + 0.25 * r), past: kind === 1 ? 0.12 + 0.16 * r : 0.16 + 0.16 * r });
+          this.lock(s, { rings: this.fine ? 8 : 5, w: 0.0115 * k * (this.fine ? 1 : 1.4), h: 0.0046 * k, key: 200 + q, lift: (t) => (lerp(-0.002, 0.006 + 0.003 * r, smoothstep(0, 0.45, t)) - 0.002 * smoothstep(0.75, 1, t)) * k + thick * 0.06 });
         }
-      } else if (!fine && style !== 'curly') {
-        // mittel: nur Büschel am Haaransatz vorn (Pony)
-        for (const d of fibRoots(10, (th, ph) => ph < edgeOf(th) - 0.08 && ph > edgeOf(th) - 0.55 && Math.abs(th) < 1.3 && visible(ph), bs.seed * 7)) roots.push({ d, layer: 1 });
       }
-      const lenR = style === 'cropped' ? 0.45 : style === 'wild' ? 0.7 : style === 'long' ? 1.1 : 0.85;
-      roots.forEach((r0, q) => {
-        const steps = 14;
-        const path = walk(r0.d, flow, steps, (lenR * (0.85 + 0.3 * hash3(q, 3, 5))) / steps, stop);
-        const lift = (style === 'wild' ? 0.005 : style === 'cropped' ? 0.0005 : 0.0018) * k + r0.layer * 0.0012 * k;
-        const c = clumpFrom(path, nRing, w0 * (0.85 + 0.35 * hash3(q, 1, 2)), h0, 0.94 + 0.12 * hash3(q, 7, 1), lift);
-        if (c) {
-          if (part) c.seg = 4;
-          clumps.push(c);
-        }
+    }
+  }
+
+  private wildHair(): void {
+    const { k, fine } = this;
+    const flow0 = this.combFlow(0);
+    const flow: Flow = (d, out) => {
+      flow0(d, out);
+      // Wirbel und Unruhe
+      out.normalize();
+      out.x += 0.55 * Math.sin(d.x * 7 + d.y * 5 + this.v) + d.x * 0.5;
+      out.y += 0.35 * Math.sin(d.z * 8 + d.x * 3 + this.v * 2);
+    };
+    this.cover2(flow, {
+      n: 74, len: 0.088 * k, w: 0.0105 * k, h: 0.0044 * k, lenVar: 0.6,
+      past: (th, q) => 0.04 + 0.2 * hash3(q, 5, 5) * (0.5 + 0.5 * smoothstep(0.6, 2.4, Math.abs(th))),
+      tip: (q) => (0.006 + 0.014 * hash3(q, 6, 1)) * k * (this.limit > 0 ? 0.5 : 1),
+      back: 'flat',
+    });
+    if (this.mb.detail === 0 && this.limit === 0) this.farSpikes();
+    if (this.mb.detail === 0 || this.limit > 0) return;
+    // abstehende Büschel obenauf
+    const n = fine ? 26 : 13;
+    fibRoots(n, (th, ph) => ph < this.edge(th) - 0.12, this.v % 13).forEach((d, q) => {
+      const s = this.grow(d, flow, { len: (0.05 + 0.035 * hash3(q, 2, 2)) * k, past: 0.25 });
+      const up = 0.018 + 0.026 * hash3(q, 7, 7);
+      this.lock(s, { rings: fine ? 6 : 4, w: 0.011 * k * (fine ? 1 : 1.35), h: 0.005 * k, key: 300 + q, back: 'flat', lift: (t) => (-0.004 + (up + 0.004) * Math.pow(t, 1.5)) * k });
+    });
+  }
+
+  private farSpikes(): void {
+    const { mb, hs, k } = this;
+    for (let q = 0; q < 7; q++) {
+      const th = (q / 7) * PI * 2 + 0.3, ph = 0.5 + (q % 3) * 0.4;
+      const base = hs.surf(th, ph, this.P.thick * 0.5, new THREE.Vector3());
+      const tip = base.clone().addScaledVector(hs.normal(th, ph, _n), 0.03 * k).add(v3(0, -0.004 * k, -0.01 * k));
+      mb.sweep([base, tip], [[0.02 * k, 0.014 * k], [0.001 * k, 0.001 * k]], 3, { color: this.tones.hair, skin: SKIN_HEAD });
+    }
+  }
+
+  /** Locken: gewickelte Strähnen (Korkenzieher), die dem Fall des Haars folgen */
+  private curls(): void {
+    const { k, mb, fine, bs } = this;
+    if (mb.detail === 0) return;
+    const whorl = dirOf(PI, 0.25);
+    const flow: Flow = (d, out) => {
+      out.copy(d).multiplyScalar(d.dot(whorl)).sub(whorl).normalize();
+      out.x += 0.4 * Math.sin(d.z * 9 + d.y * 4 + this.v);
+      out.y -= 0.3;
+    };
+    const n = Math.round((fine ? 92 : 28) * this.dens);
+    const mids = fibRoots(Math.round(n * this.share()), (th, ph) => ph < this.edge(th) + 0.02 && this.visible(th, ph - 0.05), 0.4 + (this.v % 5));
+    // am Wirbel laufen die Locken auseinander: zusätzliche Locken quer darüber schließen die Lücke
+    const crown = this.limit > 0 ? 0 : fine ? 16 : 6;
+    const nRim = mids.length;
+    for (let q = 0; q < crown; q++) {
+      const a = q * 2.4, r = 0.4 * Math.sqrt((q + 0.5) / crown);
+      const d = whorl.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)).normalize();
+      mids.push(d);
+    }
+    const across: Flow = (d, out) => {
+      out.set(Math.cos(d.x * 40 + this.v), 0, Math.sin(d.x * 40 + this.v));
+      out.addScaledVector(d, -out.dot(d)).normalize();
+    };
+    mids.forEach((d, q) => {
+      const r = hash3(q, 2, 3), r2 = hash3(q, 5, 7);
+      const L = (0.034 + 0.02 * r) * k;
+      const s = this.grow(d, q < nRim ? flow : across, { len: L, past: 0.12 + 0.1 * r2 + (bs.female ? 0.12 : 0) });
+      if (!s) return;
+      const rings = fine ? 10 : 6;
+      const c = resampleStrand(s, rings);
+      const turns = fine ? 1.6 + 0.5 * r : 1.1;
+      const R = (fine ? 0.0072 + 0.003 * r2 : 0.0085) * k;
+      const pts: THREE.Vector3[] = [];
+      const ups: THREE.Vector3[] = [];
+      for (let i = 0; i <= rings; i++) {
+        const t = i / rings;
+        const T0 = (i < rings ? c.pts[i + 1].clone().sub(c.pts[i]) : c.pts[i].clone().sub(c.pts[i - 1])).normalize();
+        const S0 = new THREE.Vector3().crossVectors(T0, c.ups[i]).normalize();
+        const a = r * 6.28 + t * turns * PI * 2 * (q % 2 ? 1 : -1);
+        const rr = R * (0.6 + 0.4 * Math.sin(Math.min(1, t * 1.3) * PI));
+        const up = c.ups[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(S0, Math.sin(a)).normalize();
+        pts.push(c.pts[i].clone().addScaledVector(c.ups[i], (0.004 + 0.006 * r2) * k + rr * 0.35).addScaledVector(up, rr));
+        ups.push(up);
+      }
+      const st: Strand = { pts, ups, free: pts.map(() => 0) };
+      const col = lockColor(this.tones.hair, this.tones.dark, this.tones.light, 0.86 + 0.26 * hash3(q, 1, 9), 0.5);
+      drawLock(mb, st, {
+        w: (t) => (fine ? 0.0082 : 0.0105) * k * (0.55 + 0.45 * Math.sin(Math.min(1, 0.15 + t) * PI)) * (t > 0.85 ? 1 - (t - 0.85) * 4 : 1),
+        h: () => 0.0032 * k,
+        color: (t, e, out) => {
+          col(t, e, out);
+          // Innenseite der Windung dunkler
+          const inner = 0.72 + 0.28 * clamp(ups[Math.round(t * rings)].dot(c.ups[Math.round(t * rings)]) * 0.5 + 0.7, 0, 1);
+          out[0] *= inner;
+          out[1] *= inner;
+          out[2] *= inner;
+        },
+        skin: SKIN_HEAD,
+        cells: 2,
+        back: 'flat',
+        round: 1,
+        key: r,
+      });
+    });
+  }
+
+  /** Langes, offenes Haar mit Scheitel */
+  private longHair(): void {
+    const { k, mb, hs, bs, fine, limit } = this;
+    const det = mb.detail;
+    const drape = this.P.drape;
+    const side0 = this.v % 2 ? 1 : -1;
+    const part = bs.female ? (this.v % 3 === 0 ? 0 : 0.2 * side0) : 0.1 * side0;
+    const flow: Flow = (d, out) => {
+      const s = d.x >= part ? 1 : -1;
+      const ax = Math.abs(d.x - part);
+      out.set(s * (1 - 0.75 * smoothstep(0.2, 0.9, ax)), -0.15 - 1.1 * smoothstep(0.15, 0.85, ax), -0.32 * smoothstep(0.1, 0.8, d.z) - 0.1);
+      const bk = smoothstep(0.05, -0.45, d.z);
+      out.x = lerp(out.x, d.x * 0.35, bk);
+      out.y = lerp(out.y, -1, bk);
+      out.z = lerp(out.z, -0.55, bk);
+    };
+    const edgeY = hs.c.y - hs.hh * 0.08;
+    const yEnd = (front: boolean, r: number) => edgeY - (front ? (bs.female ? drape * 0.86 : drape * 0.62) : drape) * (1 - 0.16 * r);
+    // ── Vorhang unter den Strähnen: geschlossene Fläche von den Schläfen um den Hinterkopf
+    const cc = lod(mb, 9, 17, 27);
+    const rr = lod(mb, 4, 8, 11);
+    const th0 = 1.2;
+    const cols: Strand[] = [];
+    for (let j = 0; j < cc; j++) {
+      let th = th0 + ((PI * 2 - 2 * th0) * j) / (cc - 1);
+      if (th > PI) th -= PI * 2;
+      const e = this.edge(th);
+      const s = this.grow(dirOf(th, Math.max(limit, e - 0.16)), (d, out) => out.set(d.x * 0.25, -1, d.z * 0.2), {
+        len: 0.05 * k, past: 0.0, yEnd: yEnd(false, 0.5 + 0.35 * Math.sin(j * 2.4)) + 0.012 * k, front: false, gap: 0.004 * k,
+      });
+      if (s) cols.push(resampleStrand(s, rr));
+    }
+    if (cols.length > 3) {
+      const paint = (f: number) => (i: number, j: number, _x: number, _y: number, _z: number, out: RGB) => {
+        const t = i / rr;
+        const c = det === 2 ? mix(this.tones.dark, this.tones.hair, 0.3) : mix(this.tones.dark, this.tones.hair, 0.72 - 0.25 * (j % 2));
+        setRGB(out, scaleRGB(c, f * (1 - 0.12 * t)));
+      };
+      const at = (i: number, j: number, off: number, out: THREE.Vector3) => {
+        const s = cols[j];
+        const ridge = det === 1 ? (j % 2 ? 0.0028 : -0.0012) * k * Math.min(1, i / 2) : 0;
+        out.copy(s.pts[i]).addScaledVector(s.ups[i], off + ridge);
+      };
+      const skin = (i: number, j: number, x: number, y: number, z: number): SkinW => this.body.skin(_f.set(x, y, z), cols[j].free[i]);
+      const lastJ = cols.length - 1;
+      mb.grid(rr + 1, cols.length, false, (i, j, out) => at(i, j, det === 0 ? 0.004 * k : 0, out), { skin, color: paint(1), facing: v3(0, 0, -1), uvTile: 1 });
+      mb.grid(rr + 1, Math.ceil(cols.length / 2), false, (i, j, out) => at(i, Math.min(lastJ, j * 2), -0.0035 * k, out), {
+        skin: (i, j, x, y, z) => skin(i, Math.min(lastJ, j * 2), x, y, z), color: paint(0.6), facing: v3(0, 0, 1),
       });
     }
-    if (style === 'ponytail' || style === 'braid' || style === 'bun' || style === 'topknot') {
-      // Zurückgekämmt: Strähnen laufen zum Bindepunkt
-      const over = style === 'braid' && bs.female;
-      const tie = style === 'topknot' ? dirOf(PI, 0.42) : style === 'bun' ? dirOf(PI, 1.0) : over ? dirOf(-1.75, 1.75) : dirOf(PI, style === 'braid' ? 1.7 : 1.6);
-      const crown = dirOf(0, 0.01);
+    if (det === 0) {
+      if (bs.female && limit < 1.3) this.farFrontLocks();
+      return;
+    }
+    // ── Strähnen vom Scheitel (obere Lage), dahinter vom Wirbel, darunter eine Zwischenlage
+    const roots: { d: THREE.Vector3; layer: number }[] = [];
+    const nTop = Math.round((fine ? 11 : 5) * this.dens);
+    for (const s of [1, -1]) {
+      for (let q = 0; q < nTop; q++) {
+        const u = q / (nTop - 1);
+        // Scheitellinie: von der Stirn über den Kopf zum Hinterkopf
+        const ph = lerp(0.72, -0.62, Math.pow(u, 0.95));
+        const base = ph >= 0 ? dirOf(0, ph) : dirOf(PI, -ph);
+        base.x = part + s * 0.03;
+        roots.push({ d: base.normalize(), layer: 2 });
+      }
+      const nMid = Math.round((fine ? 9 : 4) * this.dens);
+      for (let q = 0; q < nMid; q++) {
+        const u = (q + 0.5) / nMid;
+        const ph = lerp(0.78, -1.1, u);
+        const base = ph >= 0 ? dirOf(0, ph) : dirOf(PI, -ph);
+        base.x += part + s * 0.42;
+        roots.push({ d: base.normalize(), layer: 1 });
+      }
+    }
+    const nBack = Math.round((fine ? 11 : 5) * this.dens);
+    for (let q = 0; q < nBack; q++) roots.push({ d: dirOf(PI + ((q - (nBack - 1) / 2) / nBack) * 2.6, 0.95 + 0.25 * (q % 2)), layer: 1 });
+    roots.forEach((r0, q) => {
+      const r = hash3(q, 3, 7);
+      // vordere Strähnen fallen bei Frauen vor die Schulter
+      const frontPart = r0.layer === 2 ? r0.d.z > 0.42 : r0.d.z > 0.45;
+      const front = bs.female && frontPart && limit < 1.3;
+      const s = this.grow(r0.d, flow, { len: 0.3 * k, past: 0.06, dropPh: 1.75, yEnd: yEnd(front, r), front, gap: (0.004 + 0.003 * r0.layer + 0.003 * r) * k, out: frontPart ? 0.55 : 0.25 });
+      const wv = 0.0035 * k * (bs.female ? 1.3 : 0.8);
+      if (s) {
+        // leichte Welle im freien Teil
+        const n = s.pts.length;
+        for (let i = 1; i < n; i++) {
+          if (s.free[i] <= 0) continue;
+          _n.subVectors(s.pts[i], s.pts[i - 1]).normalize().cross(s.ups[i]);
+          s.pts[i].addScaledVector(_n, wv * s.free[i] * Math.sin(i * 0.33 + r * 6.3));
+        }
+      }
+      this.lock(s, {
+        rings: fine ? 14 : 8,
+        w: (0.0135 + 0.004 * r) * k * (fine ? 1 : 1.65),
+        h: 0.0046 * k,
+        key: 400 + q,
+        back: 'flat',
+        taper: (t) => (0.25 + 0.75 * smoothstep(0, 0.16, t)) * (t < 0.66 ? 1 : Math.pow(1 - Math.pow((t - 0.66) / 0.34, 2), 0.8)),
+        lift: (t) => (lerp(-0.0065, 0.0015 + r0.layer * 0.002 + 0.0025 * hash3(q, 5, 5), smoothstep(0, 0.2, t))) * k,
+        rootDark: 0.45,
+      });
+    });
+  }
+
+  private farFrontLocks(): void {
+    const { mb, hs, k } = this;
+    for (const side of [1, -1]) {
+      const a = hs.surf(side * 1.15, 1.3, this.P.thick * 0.7, new THREE.Vector3());
+      const b = a.clone().add(v3(side * 0.012 * k, -0.1 * k, 0.012 * k));
+      const c = a.clone().add(v3(side * 0.02 * k, -0.2 * k, 0.045 * k));
+      this.body.push(c, true, 0.004 * k);
+      mb.sweep([a, b, c], [[0.008 * k, 0.022 * k], [0.008 * k, 0.02 * k], [0.001 * k, 0.002 * k]], 3, {
+        color: this.tones.hair, skins: [SKIN_HEAD, this.body.skin(b, 1), this.body.skin(c, 1)], up: v3(side, 0, 0.3),
+      });
+    }
+  }
+
+  /** Zurückgebundenes Haar: Strähnen laufen glatt zum Bindepunkt, dann Schweif, Zopf oder Knoten */
+  private tiedHair(): void {
+    const { style, bs, k, hs, mb, fine, limit } = this;
+    const overShoulder = style === 'braid' && bs.female;
+    const tieA: [number, number] = style === 'topknot' ? [PI, 0.42] : style === 'bun' ? [PI, 1.0] : overShoulder ? [-2.2, 1.95] : style === 'braid' ? [PI, 1.8] : [PI, 1.42];
+    const tie = dirOf(tieA[0], tieA[1]);
+    if (mb.detail > 0) {
       const flow: Flow = (d, out) => {
         out.copy(tie).addScaledVector(d, -tie.dot(d)).normalize();
-        // vorn erst nach oben über den Kopf, nicht quer über die Stirn
+        // vorn erst über den Kopf nach hinten, nicht quer über die Stirn
         const a = angOf(d);
-        const nearEdge = smoothstep(edgeOf(a.th) - 0.35, edgeOf(a.th) - 0.05, a.ph) * smoothstep(-0.2, 0.5, d.z);
-        out.addScaledVector(tangent(d, crown, _n), 1.4 * nearEdge);
+        const near = smoothstep(this.edge(a.th) - 0.55, this.edge(a.th) - 0.05, a.ph) * smoothstep(-0.1, 0.5, d.z);
+        if (style !== 'topknot') out.y += 0.9 * near;
+        out.z -= 0.35 * near;
       };
-      const count = fine ? Math.round(22 * nScale) : 8;
-      const pick = fibRoots(count, (th, ph) => {
-        const e = edgeOf(th);
-        return ph > e - 0.32 && ph < e - 0.02 && visible(ph) && dirOf(th, ph, _d).dot(tie) < 0.75;
-      }, bs.seed * 5);
-      pick.forEach((d0, q) => {
-        const steps = 14;
-        const path = walk(d0, flow, steps, 0.09, (d) => d.dot(tie) > 0.93);
-        const c = clumpFrom(path, fine ? 5 : 3, 0.018 * k * (0.85 + 0.3 * hash3(q, 2, 9)), (fine ? 0.0042 : 0.0026) * k, 0.93 + 0.14 * hash3(q, 4, 4), 0.0012 * k, 0.6);
-        if (c) {
-          c.seg = fine ? 4 : 3;
-          clumps.push(c);
+      // Fläche: lange, flach anliegende Strähnen, alle zum Bindepunkt gekämmt
+      this.cover2(flow, {
+        n: style === 'topknot' ? 34 : 62, len: (style === 'topknot' ? 0.075 : 0.125) * k, w: 0.0105 * k, h: 0.0028 * k, lenVar: 0.3, tie,
+        past: () => 0.4, tip: (q) => (0.0012 + 0.0016 * hash3(q, 6, 1)) * k, rings: fine ? 8 : 4, sink: 0.0026 * k, round: 0.65, rootDark: 0.25,
+        maxPh: (th) => this.edge(th) - 0.12,
+      });
+      // Kranz am Haaransatz: feine Strähnen, die aus der Haut kommen
+      const n = Math.round((fine ? 42 : 18) * this.dens);
+      for (let q = 0; q < n; q++) {
+        const r = hash3(q, 2, 9);
+        const th = ((q + 0.5) / n) * PI * 2 - PI;
+        const ph = this.edge(th) + 0.03 - 0.05 * r;
+        const d0 = dirOf(th, ph);
+        if (Math.acos(clamp(d0.dot(tie), -1, 1)) < 0.35 || !this.visible(th, ph)) continue;
+        this.lock(this.grow(d0, flow, { len: (0.085 + 0.03 * r) * k, past: 0.4, tie }), {
+          rings: fine ? 8 : 5,
+          w: (0.0098 + 0.0025 * r) * k * (fine ? 1 : 1.6),
+          h: 0.003 * k,
+          key: 500 + q,
+          taper: (t) => (0.3 + 0.7 * smoothstep(0, 0.2, t)) * Math.pow(1 - Math.pow(clamp((t - 0.5) / 0.5, 0, 1), 2), 0.6),
+          lift: (t) => lerp(-0.0002, 0.0026, smoothstep(0, 0.4, t)) * k,
+          round: 0.65,
+          rootDark: 0.3,
+        });
+      }
+      // lose Strähnen an den Schläfen (Frauen)
+      if (bs.female && limit === 0 && style !== 'topknot') {
+        for (const side of [1, -1]) {
+          for (let q = 0; q < (fine ? 2 : 1); q++) {
+            const r = hash3(q, side + 3, this.v % 9);
+            const s = this.grow(dirOf(side * (0.62 + 0.2 * q), this.edge(0.62) - 0.12), (d, out) => out.set(side * 0.9, -0.75, 0.05 - 0.3 * d.z), {
+              len: 0.06 * k, past: 0.1, yEnd: hs.c.y - (0.075 + 0.035 * r - 0.03 * q) * k, front: true, gap: 0.004 * k, out: 0.5,
+            });
+            this.lock(s, { rings: fine ? 10 : 6, w: (0.0062 - 0.0014 * q) * k, h: 0.0028 * k, key: 560 + q + side, back: 'flat', lift: (t) => 0.003 * k * smoothstep(0, 0.2, t) });
+          }
         }
-      });
+      }
     }
-  }
-  for (const c of clumps) drawClump(mb, c);
-
-  // ── Pony/Fransen (mittel und fern wie bisher; fein übernehmen die Büschel)
-  if (!fine && (style === 'short' || style === 'wild' || (style === 'long' && !bs.female)) && limit === 0) {
-    const nF = det === 0 ? 3 : 5;
-    for (let q = 0; q < nF; q++) {
-      const th = (q - (nF - 1) / 2) * (det === 0 ? 0.36 : 0.22) + 0.06;
-      const a = hs.surf(th, 0.62, thick * 0.9, new THREE.Vector3());
-      const b = hs.surf(th + 0.12, 0.9, thick * 1.1 + 0.004 * k, new THREE.Vector3());
-      const c = hs.surf(th + 0.2, 1.06 + Math.abs(q - 2) * 0.02, 0.003 * k, new THREE.Vector3());
-      const n = det === 0 ? 2 : 4;
-      const pts = bezier(a, b, c, n);
-      mb.sweep(pts, pts.map((_, i) => { const t = i / n; return [0.007 * k * (1 - t * 0.6) + 0.001 * k, 0.016 * k * (1 - t * 0.75) + 0.001 * k] as [number, number]; }), det === 0 ? 3 : 5, {
-        color: q % 2 ? hair : hairLight,
-        skin: SKIN_HEAD,
-        up: hs.normal(th, 0.9, new THREE.Vector3()),
-      });
-    }
-  }
-  if (fine && (style === 'short' || style === 'wild' || (style === 'long' && !bs.female)) && limit === 0) {
-    // Pony: einzelne Strähnen, die auf die Stirn fallen
-    for (let q = 0; q < 5; q++) {
-      const th0 = (q - 2) * 0.2 + 0.04 * (bs.seed - 0.5);
-      const sw = (bs.seed > 0.5 ? 1 : -1) * 0.1;
-      const a = hs.surf(th0, 0.58, thick * 0.85, new THREE.Vector3());
-      const b = hs.surf(th0 + sw, 0.88, thick * 1.05 + 0.003 * k, new THREE.Vector3());
-      const c = hs.surf(th0 + sw * 1.7, 1.04 + Math.abs(q - 2) * 0.03 + 0.03 * hash3(q, 1, 1), 0.0028 * k, new THREE.Vector3());
-      const pts = bezier(a, b, c, 5);
-      mb.sweep(pts, pts.map((_, i) => { const t = i / 5; return [0.0045 * k * (1 - t * 0.6) + 0.0006 * k, 0.016 * k * Math.pow(1 - t, 0.7) + 0.0006 * k] as [number, number]; }), 4, {
-        cols: strandColors(5, hair, hairDark, hairLight, 0.95 + 0.1 * (q % 2)),
-        skin: SKIN_HEAD,
-        up: hs.normal(th0, 0.85, new THREE.Vector3()),
-        capStart: true,
-      });
-    }
+    if (style === 'ponytail') this.ponytail(tieA);
+    else if (style === 'braid') this.braid(tieA, overShoulder);
+    else if (style === 'bun') {
+      if (limit === 0 || this.cover === 'kerchief') this.bun(tieA);
+    } else if (style === 'topknot' && limit < 0.4) this.topknot(tieA);
   }
 
-  // ── Lose Strähnen über dem Vorhang (langes Haar, fein): rund, verjüngt, ungleich lang
-  if (dr > 0 && fine) {
-    const nb = heavyBeard ? 4 : 6;
-    for (let q = 0; q < nb; q++) {
-      const th = PI + ((q + 0.5) / nb) * 2 * PI * 0.7 - PI * 0.7 + (hash3(q, 9, 1) - 0.5) * 0.1;
-      const thw = Math.atan2(Math.sin(th), Math.cos(th));
-      if (drapeW(thw) < 0.4) continue;
-      const n = 6;
-      const extra = 0.8 + 0.25 * hash3(q, 2, 2);
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= n; i++) {
-        const u = (i / n) * extra;
-        drapePoint(thw, u, -0.004 * k, _n);
-        const wv = 0.004 * k * Math.sin(u * 6 + q * 1.7);
-        _n.x += Math.cos(thw) * wv;
-        _n.z -= Math.sin(thw) * wv;
-        pts.push(_n.clone());
-      }
-      const width = (0.009 + 0.004 * hash3(q, 5, 5)) * k;
-      mb.sweep(pts, pts.map((_, i) => { const t = i / n; const w = width * (t < 0.55 ? 1 : Math.max(0.1, 1 - (t - 0.55) / 0.45)); return [w * 0.55, w] as [number, number]; }), 5, {
-        cols: strandColors(n, hair, scaleRGB(hair, 0.85), hairLight, 0.92 + 0.14 * hash3(q, 3, 3)),
-        skins: pts.map((_, i) => (i === 0 ? SKIN_HEAD : toChest((i / n) * 0.85))),
-        up: v3(Math.sin(thw), 0, Math.cos(thw)),
-        capEnd: true,
-      });
-    }
+  private bandColor(): RGB {
+    return rgb(this.v % 3 === 0 ? '#7a2f2a' : this.v % 3 === 1 ? '#5a3a22' : '#3c4a5e');
   }
 
-  if (style === 'long' && bs.female && limit < 1.3) {
-    // Strähnen vorn über die Schultern
-    const nS = fine ? 2 : 1;
-    for (const side of [1, -1]) {
-      for (let m = 0; m < nS; m++) {
-        const o = nS > 1 ? m / (nS - 1) - 0.5 : 0;
-        const a = hs.surf(side * (1.15 + o * 0.16), 1.35 + o * 0.08, thick * 0.9, new THREE.Vector3());
-        const b = a.clone().add(v3(side * 0.012 * k, -0.09 * k, 0.012 * k));
-        const c = a.clone().add(v3(side * (0.03 + o * 0.01) * k, -(0.2 - Math.abs(o) * 0.04) * k, (0.045 - o * 0.01) * k));
-        const n = lod(mb, 2, 6, 6);
-        const pts = bezier(a, b, c, n);
-        const wk = nS > 1 ? 0.65 : 1;
-        mb.sweep(pts, pts.map((_, q) => { const t = q / n; const w = 0.022 * k * wk * (t < 0.5 ? 1 : Math.max(0.12, 1 - (t - 0.5) / 0.5)); return [fine ? w * 0.5 : 0.008 * k * (1 - t / 1.5), w] as [number, number]; }), lod(mb, 3, 5, 5), {
-          cols: strandColors(n, hair, hairDark, hairLight, 0.92 + 0.08 * m),
-          skins: pts.map((_, q) => toChest((q / n) * 0.8)),
-          up: v3(side, 0, 0.3),
-          capEnd: true,
-        });
-      }
-    }
+  private band(p: THREE.Vector3, dir: THREE.Vector3, r: number, h: number, skin: SkinW): void {
+    const { mb } = this;
+    const prev = mb.surface;
+    mb.surface = SURF.leather;
+    const pts = [-1, -0.45, 0.45, 1].map((t) => p.clone().addScaledVector(dir, t * h));
+    mb.sweep(pts, [0.86, 1.02, 1.02, 0.86].map((f) => [r * f, r * f] as [number, number]), lod(mb, 5, 7, 10), { color: this.bandColor(), skin, capStart: true, capEnd: true });
+    mb.surface = prev;
   }
 
-  if (style === 'curly' && limit === 0) {
-    // Locken: Ringellocken, die flach auf der Kappe liegen (fein) bzw. Kugeln (mittel/fern). Bis 2.6 standen sie als
-    // offene Haken von der Kappe ab.
-    if (fine) {
-      const roots = fibRoots(heavyBeard ? 28 : 34, (th, ph) => ph < edgeOf(th) + 0.04 && visible(ph), bs.seed * 3);
-      roots.forEach((d0, q) => {
-        const { th, ph } = angOf(d0);
-        const base = capOff(th, ph) * 0.92;
-        const nn = hs.normal(th, ph, new THREE.Vector3());
-        const tA = tangent(d0, AXY, new THREE.Vector3()).negate();
-        const tB = new THREE.Vector3().crossVectors(nn, tA).normalize();
-        const rr = (0.0125 + 0.0045 * hash3(q, 2, 3)) * k;
-        const a0 = hash3(q, 5, 7) * PI * 2;
-        const center = hs.surf(th, ph, base + rr * 0.18, new THREE.Vector3());
-        const pts: THREE.Vector3[] = [];
-        const n = 8;
-        for (let i = 0; i <= n; i++) {
-          const a = a0 + (i / n) * PI * 1.85;
-          // Ring in der Tangentialebene, leicht ansteigend (Spirale)
-          pts.push(center.clone().addScaledVector(tA, Math.cos(a) * rr).addScaledVector(tB, Math.sin(a) * rr).addScaledVector(nn, (i / n - 0.5) * rr * 0.55));
-        }
-        const tube = (0.0066 + 0.0016 * hash3(q, 8, 8)) * k;
-        const vary = 0.85 + 0.25 * hash3(q, 1, 9);
-        mb.sweep(pts, pts.map((_, i) => { const t = i / n; const r = tube * (0.75 + 0.35 * Math.sin(t * PI)); return [r, r * 1.15] as [number, number]; }), 4, {
-          cols: pts.map((_, i) => scaleRGB(mix(mix(hairDark, hair, 0.5), hairLight, 0.15 + 0.6 * Math.sin((i / n) * PI)), vary)),
-          skin: SKIN_HEAD,
-          up: nn,
-          capStart: true,
-          capEnd: true,
-        });
-      });
-    } else {
-      let q = 0;
-      const count = det === 0 ? 8 : 16;
-      for (let m = 0; m < count; m++) {
-        const th = (m / count) * PI * 2 + 0.1;
-        if (Math.abs(th - PI) < 0.3) continue;
-        const ph = edgeOf(Math.atan2(Math.sin(th), Math.cos(th))) - 0.06;
-        const Pp = hs.surf(th, ph, thick * 0.75, new THREE.Vector3());
-        const rr = (0.0095 + 0.003 * hash3(q, 2, 3)) * k * (det === 0 ? 1.2 : 1);
-        mb.ellipsoid(Pp, rr, rr * 0.8, rr, det === 0 ? 2 : 3, det === 0 ? 4 : 6, { color: mix(hair, hairDark, 0.15 + hash3(q, 1, 2) * 0.25), skin: SKIN_HEAD });
-        q++;
-      }
-    }
+  private ponytail(tieA: [number, number]): void {
+    const { hs, k, bs, mb, fine } = this;
+    const tieP = hs.surf(tieA[0], tieA[1], 0.006 * k, new THREE.Vector3());
+    const nn = hs.normal(tieA[0], tieA[1], new THREE.Vector3());
+    const a = tieP.clone().addScaledVector(nn, 0.004 * k);
+    const len = 0.25 * k * (bs.female ? 1.2 : 0.95);
+    const n = lod(mb, 4, 8, 14);
+    const axis = bezier3(a, a.clone().add(v3(0, 0.03 * k, -0.07 * k)), a.clone().add(v3(0.004 * k, -len * 0.45, -0.075 * k)), a.clone().add(v3(-0.006 * k, -len, -0.03 * k)), n);
+    const rad = (t: number) => (0.0125 + 0.0135 * Math.sin(Math.min(1, 0.05 + t * 1.5) * PI * 0.62)) * k * (1 - Math.pow(t, 3) * 0.9);
+    for (const p of axis) this.body.push(p, false, 0.022 * k);
+    const skin = (p: THREE.Vector3, t: number) => this.body.skin(p, t * 4);
+    if (mb.detail === 0) mb.sweep(axis, axis.map((_, q) => { const r = rad(q / n) * 1.1; return [r, r * 0.8] as [number, number]; }), 4, { color: this.tones.hair, skins: axis.map((p, q) => skin(p, q / n)), capEnd: true });
+    else lockBundle(mb, axis, rad, fine ? 12 : 6, this.tones, skin, { rings: fine ? 14 : 7, cells: fine ? 3 : 2, twist: 1.1, key: this.v % 17 });
+    this.band(a.clone().addScaledVector(nn, 0.004 * k), axis[1].clone().sub(axis[0]).normalize(), 0.0145 * k, 0.0065 * k, SKIN_HEAD);
   }
-  if (style === 'wild' && limit === 0) {
-    const nW = lod(mb, 6, 12, 16);
-    for (let q = 0; q < nW; q++) {
-      const th = (q / nW) * PI * 2 + 0.3 + (fine ? (hash3(q, 4, 4) - 0.5) * 0.3 : 0);
-      const ph = 0.45 + (q % 3) * 0.4 + (fine ? (hash3(q, 6, 1) - 0.5) * 0.2 : 0);
-      const base = hs.surf(th, ph, thick * 0.6, new THREE.Vector3());
-      const n2 = hs.normal(th, ph, new THREE.Vector3());
-      n2.y += 0.25;
-      n2.normalize();
-      const len = (0.035 + 0.02 * hash3(q, 2, 7)) * k;
-      const tip = base.clone().addScaledVector(n2, len).add(v3(0, -0.008 * k, -0.01 * k));
-      const mid = base.clone().lerp(tip, 0.5).addScaledVector(n2, 0.003 * k);
-      if (fine) {
-        const pts = bezier(base, mid.clone().add(v3((hash3(q, 1, 1) - 0.5) * 0.008 * k, 0.004 * k, 0)), tip, 5);
-        mb.sweep(pts, pts.map((_, i) => { const t = i / 5; return [0.011 * k * Math.pow(1 - t, 0.8) + 0.0008 * k, 0.015 * k * Math.pow(1 - t, 0.7) + 0.0008 * k] as [number, number]; }), 3, {
-          cols: strandColors(5, hair, hairDark, hairLight, 0.9 + 0.2 * hash3(q, 9, 9)),
-          skin: SKIN_HEAD,
-          up: n2,
-        });
-      } else {
-        mb.sweep([base, mid, tip], [[0.016 * k, 0.011 * k], [0.01 * k, 0.007 * k], [0.001 * k, 0.001 * k]], det === 0 ? 3 : 5, {
-          color: q % 2 ? hair : hairLight,
-          skin: SKIN_HEAD,
-        });
-      }
-    }
-  }
-  if (style === 'mohawk' && limit < 0.5) {
-    const N = lod(mb, 4, 7, 13);
-    for (let q = 0; q < N; q++) {
-      const t = q / (N - 1);
-      const phm = 0.95 - t * 2.75; // von vorn über den Scheitel nach hinten
-      const Pp = phm >= 0 ? hs.surf(0, phm, 0.002 * k, new THREE.Vector3()) : hs.surf(PI, -phm, 0.002 * k, new THREE.Vector3());
-      const nn = new THREE.Vector3().subVectors(Pp, hs.c).normalize();
-      const h = (0.04 + 0.035 * Math.sin(t * PI)) * k * (fine ? 0.95 + 0.12 * hash3(q, 2, 2) : 1);
-      const tip = Pp.clone().addScaledVector(nn, h).add(v3(0, 0, -0.015 * k));
-      if (fine) {
-        // jede Finne aus drei Büscheln mit leicht versetzten Spitzen
-        for (let m = -1; m <= 1; m++) {
-          const tp = tip.clone().add(v3(m * 0.004 * k, -Math.abs(m) * 0.006 * k, m * 0.004 * k - Math.abs(m) * 0.004 * k));
-          const pts = bezier(Pp.clone().addScaledVector(nn, -0.004 * k).add(v3(m * 0.002 * k, 0, 0)), Pp.clone().addScaledVector(nn, h * 0.5).add(v3(m * 0.003 * k, 0, 0)), tp, 4);
-          mb.sweep(pts, pts.map((_, i) => { const tt = i / 4; return [0.0035 * k * (1 - tt * 0.8) + 0.0005 * k, 0.012 * k * Math.pow(1 - tt, 0.8) + 0.0006 * k] as [number, number]; }), 3, {
-            cols: strandColors(4, hair, hairDark, hairLight, 0.92 + 0.08 * m),
-            skin: SKIN_HEAD,
-            up: v3(1, 0, 0),
-          });
-        }
-      } else {
-        mb.sweep([Pp.clone().addScaledVector(nn, -0.004 * k), Pp.clone().addScaledVector(nn, h * 0.5), tip], [[0.006 * k, 0.03 * k], [0.005 * k, 0.026 * k], [0.001 * k, 0.004 * k]], det === 0 ? 3 : 5, {
-          color: q % 2 ? hair : hairLight,
-          skin: SKIN_HEAD,
-          up: v3(1, 0, 0),
-        });
-      }
-    }
-  }
-  if (style === 'topknot' && limit < 0.4) {
-    const Pp = hs.surf(PI, 0.42, 0.014 * k, new THREE.Vector3());
-    if (fine) {
-      wrappedKnot(mb, Pp, 0.027 * k, 0.024 * k, hair, hairDark, hairLight, SKIN_HEAD, k);
-    } else {
-      mb.ellipsoid(Pp, 0.028 * k, 0.025 * k, 0.028 * k, det === 0 ? 3 : 4, det === 0 ? 5 : 8, { color: hair, skin: SKIN_HEAD, jitter: 0.06 });
-    }
-    mb.ellipsoid(Pp.clone().add(v3(0, -0.012 * k, -0.006 * k)), 0.017 * k, 0.008 * k, 0.017 * k, 2, lod(mb, 5, 8, 10), { color: rgb('#4a2e1c'), skin: SKIN_HEAD });
-    const a = Pp.clone().add(v3(0, 0.01 * k, -0.02 * k));
-    const n = lod(mb, 3, 5, 7);
-    const pts = bezier(a, a.clone().add(v3(0, 0.02 * k, -0.06 * k)), a.clone().add(v3(0, -0.07 * k, -0.08 * k)), n);
-    tailBundle(mb, pts, (t) => 0.016 * k * (1 - t * 0.6) + 0.001 * k, fine ? 5 : 1, hair, hairDark, hairLight, () => SKIN_HEAD, k, det);
-  }
-  if (style === 'bun' && (limit === 0 || cover === 'kerchief')) {
-    const Pp = hs.surf(PI, 1.0, 0.028 * k, new THREE.Vector3());
-    if (fine) {
-      wrappedKnot(mb, Pp, 0.038 * k, 0.033 * k, hair, hairDark, hairLight, SKIN_HEAD, k);
-    } else {
-      mb.ellipsoid(Pp, 0.038 * k, 0.033 * k, 0.032 * k, det === 0 ? 3 : 5, det === 0 ? 5 : 9, { color: hair, skin: SKIN_HEAD, jitter: 0.06 });
-    }
-    const band = hs.surf(PI, 1.18, 0.018 * k, new THREE.Vector3());
-    mb.ellipsoid(band, 0.025 * k, 0.011 * k, 0.02 * k, 2, lod(mb, 5, 8, 10), { color: scaleRGB(hair, 0.55), skin: SKIN_HEAD });
-  }
-  if (style === 'ponytail') {
-    const tieP = hs.surf(PI, 1.6, 0.012 * k, new THREE.Vector3());
-    mb.ellipsoid(tieP, 0.018 * k, 0.014 * k, 0.012 * k, lod(mb, 2, 3, 4), lod(mb, 5, 8, 10), { color: rgb('#5a3a22'), skin: SKIN_HEAD });
-    const a = tieP.clone().add(v3(0, 0.005 * k, -0.012 * k));
-    const len = 0.24 * k * (bs.female ? 1.2 : 1);
-    const n = lod(mb, 4, 7, 9);
-    const pts = bezier3(a, a.clone().add(v3(0, 0.02 * k, -0.06 * k)), a.clone().add(v3(0, -len * 0.5, -0.07 * k)), a.clone().add(v3(0, -len, -0.035 * k)), n);
-    const rad = (t: number) => (0.02 + 0.012 * Math.sin(Math.min(1, t * 1.6) * PI * 0.8)) * k * (1 - Math.pow(t, 2.5) * 0.92);
-    tailBundle(mb, pts, rad, fine ? 7 : 1, hair, hairDark, hairLight, (t) => toChest(t * 0.85), k, det);
-  }
-  if (style === 'braid') {
-    const over = bs.female;
-    const a = over ? hs.surf(-1.75, 1.75, 0.01 * k, new THREE.Vector3()) : hs.surf(PI, 1.7, 0.01 * k, new THREE.Vector3());
-    const len = 0.3 * k * (bs.female ? 1.15 : 1);
-    const n = lod(mb, 4, 14, 20);
-    const pts = over
-      ? bezier3(a, a.clone().add(v3(-0.03 * k, -0.06 * k, 0.0)), a.clone().add(v3(-0.03 * k, -len * 0.55, 0.08 * k)), a.clone().add(v3(-0.01 * k, -len, 0.1 * k)), n)
+
+  private braid(tieA: [number, number], over: boolean): void {
+    const { hs, k, bs, mb, fine } = this;
+    const a = hs.surf(tieA[0], tieA[1], 0.006 * k, new THREE.Vector3());
+    const len = 0.3 * k * (bs.female ? 1.12 : 1);
+    const n = lod(mb, 5, 14, 34);
+    const axis = over
+      ? bezier3(a, a.clone().add(v3(-0.022 * k, -0.05 * k, 0.0)), a.clone().add(v3(-0.012 * k, -len * 0.5, 0.12 * k)), a.clone().add(v3(0.012 * k, -len, 0.16 * k)), n)
       : bezier3(a, a.clone().add(v3(0, -0.05 * k, -0.04 * k)), a.clone().add(v3(0, -len * 0.5, -0.06 * k)), a.clone().add(v3(0, -len, -0.04 * k)), n);
-    const skinAt = (t: number) => toChest(t * 0.85);
-    const radius = (t: number) => 0.017 * k * (1 - t * 0.35);
-    if (fine) {
-      plait(mb, pts, radius, hair, hairDark, hairLight, skinAt, v3(1, 0, 0), k, 4.5, 4);
+    for (const p of axis) this.body.push(p, over, 0.013 * k);
+    const skinAt = (t: number) => this.body.skin(axis[Math.round(clamp(t, 0, 1) * n)], t * 4);
+    const radius = (t: number) => (0.0185 - 0.0075 * t) * k * (0.8 + 0.2 * smoothstep(0, 0.12, t));
+    const { hair, dark, light } = this.tones;
+    if (mb.detail > 0) {
+      plait(mb, axis, radius, hair, dark, light, skinAt, v3(1, 0, over ? 0.4 : 0), k, fine ? 5 : 3.5, fine ? 7 : 4);
     } else {
-      mb.sweep(pts, pts.map((_, q) => {
-        const t = q / n;
-        const r = radius(t) * (0.82 + 0.25 * Math.abs(Math.sin(q * 1.4 * (14 / n))));
-        return [r, r * 0.85] as [number, number];
-      }), det === 0 ? 4 : 6, { skins: pts.map((_, q) => skinAt(q / n)), color: hair, jitter: 0.08 });
+      mb.sweep(axis, axis.map((_, q) => { const r = radius(q / n); return [r, r * 0.8] as [number, number]; }), 4, { skins: axis.map((_, q) => skinAt(q / n)), color: hair, jitter: 0.08 });
     }
-    const end = pts[pts.length - 1];
-    const dirEnd = end.clone().sub(pts[pts.length - 2]).normalize();
-    mb.ellipsoid(end, 0.012 * k, 0.008 * k, 0.012 * k, lod(mb, 1, 3, 4), lod(mb, 4, 7, 9), { color: rgb('#5a3a22'), skin: toChest(0.85) });
-    // Quaste
-    const tuft = [end, end.clone().addScaledVector(dirEnd, 0.016 * k), end.clone().addScaledVector(dirEnd, 0.034 * k)];
-    tailBundle(mb, tuft, (t) => 0.011 * k * (1 - t * 0.5) + 0.001 * k, fine ? 5 : 1, hair, hairDark, hairLight, () => toChest(0.85), k, det);
+    const end = axis[n];
+    const dir = end.clone().sub(axis[n - 1]).normalize();
+    this.band(end.clone(), dir, 0.0115 * k, 0.006 * k, skinAt(1));
+    if (mb.detail > 0) {
+      const tuft = [0, 0.012, 0.026, 0.042].map((x) => end.clone().addScaledVector(dir, x * k));
+      lockBundle(mb, tuft, (t) => (0.0085 + 0.004 * Math.sin(t * PI)) * k * (1 - 0.8 * t * t), fine ? 6 : 4, this.tones, () => skinAt(1), { rings: fine ? 5 : 3, cells: 2, twist: 0.3 });
+    }
     if (bs.race.id === 'dwarf' && bs.optS('beardRings', 'iron') !== 'none' && bs.app.beardStyle === 'none') {
       const ringCol = rgb(bs.optS('beardRings', 'iron') === 'gold' ? '#d8b04a' : '#8a8e96');
-      const pr = pts[Math.round(n * 0.7)];
-      const dir = pts[Math.round(n * 0.7) + 1].clone().sub(pr).normalize();
-      metalRing(mb, pr, dir, 0.019 * k, 0.012 * k, ringCol, toChest(0.6), det);
+      const qi = Math.round(n * 0.7);
+      metalRing(mb, axis[qi], axis[qi + 1].clone().sub(axis[qi]).normalize(), radius(0.7) * 1.1, 0.012 * k, ringCol, skinAt(0.7), mb.detail);
+    }
+  }
+
+  private bun(tieA: [number, number]): void {
+    const { hs, k, mb, fine } = this;
+    const nn = hs.normal(tieA[0], tieA[1], new THREE.Vector3());
+    const c = hs.surf(tieA[0], tieA[1], 0.024 * k, new THREE.Vector3());
+    if (mb.detail > 0) wrappedKnot(mb, c, nn, 0.036 * k, this.tones, SKIN_HEAD, fine);
+    else mb.ellipsoid(c, 0.038 * k, 0.035 * k, 0.032 * k, 3, 6, { color: this.tones.hair, skin: SKIN_HEAD });
+    this.band(hs.surf(tieA[0], tieA[1], 0.004 * k, new THREE.Vector3()), nn, 0.024 * k, 0.005 * k, SKIN_HEAD);
+  }
+
+  private topknot(tieA: [number, number]): void {
+    const { hs, k, mb, fine } = this;
+    const nn = hs.normal(tieA[0], tieA[1], new THREE.Vector3());
+    const c = hs.surf(tieA[0], tieA[1], 0.02 * k, new THREE.Vector3());
+    if (mb.detail > 0) wrappedKnot(mb, c, nn, 0.026 * k, this.tones, SKIN_HEAD, fine);
+    else mb.ellipsoid(c, 0.028 * k, 0.026 * k, 0.028 * k, 3, 5, { color: this.tones.hair, skin: SKIN_HEAD });
+    this.band(hs.surf(tieA[0], tieA[1], 0.005 * k, new THREE.Vector3()), nn, 0.0185 * k, 0.005 * k, SKIN_HEAD);
+    // Schweif aus dem Knoten nach hinten
+    const a = c.clone().add(v3(0, 0.012 * k, -0.018 * k));
+    const n = lod(mb, 3, 6, 10);
+    const axis = bezier(a, a.clone().add(v3(0, 0.03 * k, -0.065 * k)), a.clone().add(v3(0, -0.075 * k, -0.085 * k)), n);
+    const rad = (t: number) => (0.009 + 0.006 * Math.sin(Math.min(1, t * 1.4) * PI * 0.7)) * k * (1 - Math.pow(t, 3) * 0.9);
+    if (mb.detail === 0) mb.sweep(axis, axis.map((_, q) => { const r = rad(q / n) * 1.2; return [r, r] as [number, number]; }), 4, { color: this.tones.hair, skin: SKIN_HEAD, capEnd: true });
+    else lockBundle(mb, axis, rad, fine ? 8 : 5, this.tones, () => SKIN_HEAD, { rings: fine ? 9 : 5, cells: 2, twist: 0.8 });
+  }
+
+  /** Irokese: Kamm aus schmalen, nach hinten geschwungenen Strähnen in drei Reihen */
+  private mohawk(): void {
+    const { hs, k, mb, fine } = this;
+    const det = mb.detail;
+    const N = lod(mb, 5, 11, 21);
+    const rowsX = det === 0 ? [0] : det === 1 ? [0] : [-1, 0, 1];
+    for (let q = 0; q < N; q++) {
+      const t = q / (N - 1);
+      const phm = 0.92 - t * 2.7; // von der Stirn über den Scheitel in den Nacken
+      const H = (0.05 + 0.032 * Math.sin(Math.pow(t, 0.8) * PI) - 0.014 * t) * k;
+      for (const m of rowsX) {
+        const r = hash3(q, m + 2, 2);
+        const th = phm >= 0 ? m * 0.1 / Math.max(0.35, Math.sin(phm)) : PI - (m * 0.1) / Math.max(0.35, Math.sin(-phm));
+        const ph = Math.max(0.02, Math.abs(phm) + (m ? 0.03 : 0));
+        const root = hs.surf(th, ph, -0.002 * k, new THREE.Vector3());
+        const nn = hs.normal(0, 0.02, new THREE.Vector3()).lerp(hs.normal(th, ph, _n), 0.8).normalize();
+        const h = H * (m ? 0.86 : 1) * (0.88 + 0.24 * r);
+        const mid = root.clone().addScaledVector(nn, h * 0.6);
+        const tip = root.clone().addScaledVector(nn, h).add(v3((m * 0.004 + 0.004 * (r - 0.5)) * k, -0.004 * k, -(0.018 + 0.014 * r) * k));
+        const nR = fine ? 5 : det === 1 ? 3 : 2;
+        const pts = bezier(root, mid, tip, nR);
+        const up = v3(m === 0 ? (q % 2 ? 1 : -1) : m, 0, 0);
+        drawLock(mb, { pts, ups: pts.map(() => up), free: pts.map(() => 0) }, {
+          w: (x) => (fine ? 0.0125 : det === 1 ? 0.019 : 0.034) * k * (0.8 + 0.2 * smoothstep(0, 0.3, x)) * Math.pow(1 - x * x, 0.7),
+          h: (x) => (fine ? 0.0042 : 0.008) * k * (1 - 0.75 * x),
+          color: lockColor(this.tones.hair, this.tones.dark, this.tones.light, 0.88 + 0.24 * r, 0.8),
+          skin: SKIN_HEAD,
+          cells: fine ? 3 : 2,
+          back: 'lens',
+          key: r,
+        });
+      }
+    }
+  }
+
+  /** Unter der Kapuze: nur Strähnen vorn bei langem Haar */
+  private underHood(): void {
+    const { style, k, hs, mb, fine } = this;
+    if (style !== 'long' && style !== 'braid' && style !== 'wild') return;
+    const n = lod(mb, 1, 2, 4);
+    for (const side of [1, -1]) {
+      for (let q = 0; q < n; q++) {
+        const u = n > 1 ? q / (n - 1) : 0.5;
+        const r = hash3(q, side + 2, 6);
+        const a = hs.surf(side * (0.86 + 0.24 * u), 1.32 + 0.12 * u, 0.005 * k, new THREE.Vector3());
+        const b = a.clone().add(v3(side * 0.012 * k, -0.11 * k, 0.012 * k));
+        const c = b.clone().add(v3(side * (0.002 + 0.01 * u) * k, -(0.075 + 0.03 * r) * k, 0.02 * k));
+        const m = lod(mb, 3, 6, 11);
+        const pts = bezier(a, b, c, m);
+        for (const p of pts) this.body.push(p, true, 0.006 * k);
+        const s: Strand = { pts, ups: pts.map(() => v3(side * 0.85, 0, 0.5).normalize()), free: pts.map((_, i) => Math.min(1, i / 2)) };
+        this.lock(s, { rings: m, w: 0.0125 * k * (fine ? 1 : 1.5), h: 0.005 * k, key: 700 + q, back: 'flat', lift: () => 0.001 * k });
+      }
     }
   }
 }
@@ -836,98 +1045,43 @@ export function plait(
       cols.push(mix(mix(dark, hair, 0.5 + 0.5 * front), light, 0.25 * front));
       skins.push(skinAt(t));
     }
-    mb.sweep(pts, radii, seg, { cols, skins, up: D[0], capStart: true, capEnd: true });
+    mb.sweep(pts, radii, seg, { cols, skins, up: D[0], capStart: true, capEnd: true, uvTile: 1 });
   }
 }
 
-/** Strähnenbündel (Pferdeschwanz, Quaste): mehrere verdrehte Stränge um eine Achse */
-export function tailBundle(
-  mb: MeshBuilder,
-  axis: THREE.Vector3[],
-  radius: (t: number) => number,
-  strands: number,
-  hair: RGB,
-  dark: RGB,
-  light: RGB,
-  skinAt: (t: number) => SkinW,
-  k: number,
-  det: number,
-): void {
-  const n = axis.length - 1;
-  if (strands <= 1) {
-    mb.sweep(axis, axis.map((_, q) => { const r = radius(q / n); return [r, r * 0.75] as [number, number]; }), det === 0 ? 4 : det === 2 ? 6 : 5, {
-      skins: axis.map((_, q) => skinAt(q / n)),
-      color: hair,
-      jitter: 0.06,
-      capEnd: true,
-    });
-    return;
-  }
-  const up = new THREE.Vector3(1, 0, 0);
-  let side = up.clone();
-  const S: THREE.Vector3[] = [];
-  const D: THREE.Vector3[] = [];
-  for (let q = 0; q <= n; q++) {
-    const t = (q === n ? axis[q].clone().sub(axis[q - 1]) : axis[q + 1].clone().sub(axis[q])).normalize();
-    side = side.addScaledVector(t, -side.dot(t)).normalize();
-    S.push(side.clone());
-    D.push(new THREE.Vector3().crossVectors(t, side).normalize());
-  }
-  // Kernstrang füllt das Innere
-  mb.sweep(axis, axis.map((_, q) => { const r = radius(q / n) * 0.62; return [r, r * 0.8] as [number, number]; }), 5, {
-    skins: axis.map((_, q) => skinAt(q / n)),
-    color: dark,
-    capEnd: true,
-  });
-  for (let m = 0; m < strands; m++) {
-    const a0 = (m / strands) * PI * 2;
-    const len = 0.88 + 0.2 * hash3(m, 3, 1);
-    const pts: THREE.Vector3[] = [];
-    const radii: [number, number][] = [];
-    const skins: SkinW[] = [];
-    for (let q = 0; q <= n; q++) {
-      const t = q / n;
-      const tt = Math.min(1, t * len);
-      const idx = Math.min(n, Math.round(tt * n));
-      const R = radius(tt);
-      const a = a0 + tt * 1.6;
-      pts.push(axis[idx].clone().addScaledVector(S[idx], Math.cos(a) * R * 0.55).addScaledVector(D[idx], Math.sin(a) * R * 0.5));
-      const w = R * 0.62 * (tt > 0.85 ? Math.max(0.15, 1 - (tt - 0.85) / 0.15) : 1);
-      radii.push([w * 0.7, w]);
-      skins.push(skinAt(tt));
+/** Gewickelter Haarknoten: Strähnen laufen in zwei Lagen spiralig um eine Kuppel zur Mitte */
+export function wrappedKnot(mb: MeshBuilder, c: THREE.Vector3, axis: THREE.Vector3, r: number, tones: { hair: RGB; dark: RGB; light: RGB }, skin: SkinW, fine: boolean): void {
+  const up = axis.clone().normalize();
+  const e1 = new THREE.Vector3().crossVectors(up, new THREE.Vector3(1, 0, 0.01)).normalize();
+  const e2 = new THREE.Vector3().crossVectors(up, e1).normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+  mb.ellipsoid(c, r * 0.9, r * 0.74, r * 0.9, fine ? 6 : 4, fine ? 12 : 8, { color: mix(tones.dark, tones.hair, 0.3), skin }, q);
+  const n = fine ? 9 : 5;
+  const rings = fine ? 10 : 5;
+  const p = new THREE.Vector3(), u = new THREE.Vector3();
+  for (let m = 0; m < n; m++) {
+    const a0 = (m / n) * PI * 2;
+    const pts: THREE.Vector3[] = [], ups: THREE.Vector3[] = [];
+    for (let i = 0; i <= rings; i++) {
+      const t = i / rings;
+      const a = a0 + t * 2.5;
+      const ph = lerp(2.15, 0.12, Math.pow(t, 0.85));
+      const sx = Math.sin(ph), cy = Math.cos(ph);
+      u.copy(e1).multiplyScalar(Math.cos(a) * sx).addScaledVector(e2, Math.sin(a) * sx).addScaledVector(up, cy).normalize();
+      p.copy(c).addScaledVector(e1, Math.cos(a) * sx * r * 0.93).addScaledVector(e2, Math.sin(a) * sx * r * 0.93).addScaledVector(up, cy * r * 0.78);
+      pts.push(p.clone());
+      ups.push(u.clone());
     }
-    mb.sweep(pts, radii, 4, {
-      cols: strandColors(n, hair, dark, light, 0.9 + 0.2 * hash3(m, 7, 2)),
-      skins,
-      up: S[0],
-      capEnd: true,
+    drawLock(mb, { pts, ups, free: pts.map(() => 0) }, {
+      w: (t) => r * (fine ? 0.42 : 0.66) * (0.35 + 0.65 * Math.sin(Math.min(1, 0.12 + t * 0.95) * PI)),
+      h: (t) => r * 0.17 * (1 - 0.4 * t),
+      color: lockColor(tones.hair, tones.dark, tones.light, 0.92 + 0.16 * hash3(m, 3, 3), 0.5),
+      skin,
+      cells: fine ? 4 : 2,
+      wrap: r,
+      key: m * 0.37,
     });
   }
-}
-
-/** Gewickelter Haarknoten (Dutt/Knoten): Spirale aus einem dicken Strang über einer Kuppel */
-export function wrappedKnot(mb: MeshBuilder, c: THREE.Vector3, rx: number, ry: number, hair: RGB, dark: RGB, light: RGB, skin: SkinW, k: number): void {
-  mb.ellipsoid(c, rx * 0.8, ry * 0.8, rx * 0.78, 4, 9, { color: dark, skin });
-  const pts: THREE.Vector3[] = [];
-  const N = 22;
-  const out = c.clone().sub(new THREE.Vector3(0, c.y, 0)).setY(0);
-  const back = out.lengthSq() > 1e-8 ? out.normalize() : new THREE.Vector3(0, 0, -1);
-  const up = new THREE.Vector3(0, 1, 0).addScaledVector(back, -0.4).normalize();
-  const ax1 = new THREE.Vector3().crossVectors(up, back).normalize();
-  const ax2 = new THREE.Vector3().crossVectors(ax1, up).normalize();
-  for (let q = 0; q <= N; q++) {
-    const t = q / N;
-    const a = t * PI * 2 * 1.75;
-    const rr = lerp(1, 0.35, t);
-    pts.push(c.clone().addScaledVector(ax1, Math.cos(a) * rx * 0.72 * rr).addScaledVector(ax2, Math.sin(a) * rx * 0.72 * rr).addScaledVector(up, lerp(-0.25, 0.55, t) * ry));
-  }
-  const tube = rx * 0.42;
-  mb.sweep(pts, pts.map((_, q) => { const t = q / N; const r = tube * (1 - t * 0.45); return [r, r * 1.1] as [number, number]; }), 6, {
-    cols: pts.map((_, q) => mix(hair, light, 0.3 * Math.sin((q / N) * PI * 7) * 0.5 + 0.1)),
-    skin,
-    capStart: true,
-    capEnd: true,
-  });
 }
 
 /** Metallring um einen Strang (Bartringe, Zopfringe) */
