@@ -37,8 +37,9 @@ export interface CreatureModel {
   /**
    * Detailstufe der Geometrie (0 Fern, 1 Mittel = Standard, 2 Fein; siehe detail.ts). Tauscht nur die geteilte
    * Geometrie – Skelett, Pose, Materialien und Schatten bleiben. Wahl nach Abstand: `creatureDetailTier`.
+   * Eine noch nicht geformte Stufe entsteht über mehrere Aufrufe (`now` = sofort).
    */
-  setDetailTier?(tier: DetailTier): void;
+  setDetailTier?(tier: DetailTier, now?: boolean): void;
   /** aktuelle Detailstufe */
   readonly detailTier?: DetailTier;
   /** Mittelpunkt des Kopfes in Weltkoordinaten */

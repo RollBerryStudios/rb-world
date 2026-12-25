@@ -239,6 +239,10 @@ export interface TuftStyle {
   surface?: number;
   /** Texturmaßstab (m je Kachel) wie der Untergrund */
   uvTile?: number;
+  /** feste Texturkoordinaten für die ganze Strähne (Strichrichtung des geformten Fells, materials.ts) */
+  uv?: [number, number];
+  /** nur ein Dreieck je Seite (kurze, dichte Lagen) */
+  flat?: boolean;
 }
 
 /**
@@ -260,9 +264,16 @@ export function tuft(mb: MeshBuilder, root: THREE.Vector3, dir: THREE.Vector3, N
   const at = (s: number, side: number, col: RGB) => {
     const ww = s === 0 ? w * 0.5 : s < 1 ? w * 0.34 : 0;
     _tp.copy(root).addScaledVector(dir, len * s).addScaledVector(N, len * lift * s * (1.15 - s)).addScaledVector(_ts, side * ww);
-    return mb.vertex(_tp.x, _tp.y, _tp.z, nx, ny, nz, col, (side * ww) / tile, (s * len) / tile, st.skin);
+    return mb.vertex(_tp.x, _tp.y, _tp.z, nx, ny, nz, col, st.uv ? st.uv[0] : (side * ww) / tile, st.uv ? st.uv[1] : (s * len) / tile, st.skin);
   };
   const a = at(0, -1, st.base), b = at(0, 1, st.base);
+  if (st.flat) {
+    const t = at(1, 0, st.tip), gf = st.group ?? G_MATTE;
+    mb.tri(gf, a, b, t);
+    mb.tri(gf, a, t, b);
+    mb.surface = prev;
+    return;
+  }
   const c = at(0.5, -1, mid), d = at(0.5, 1, mid);
   const e = at(1, 0, st.tip);
   const g = st.group ?? G_MATTE;

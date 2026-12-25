@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { canvasTex } from '../character/materials';
+import { furTexture } from '../animals/material';
 
 /**
  * Materialien der Kreaturen (4 Gruppen wie bei den Figuren: 0 matt/Fell, 1 glänzend/Metall, 2 leuchtend, 3 Chitin/Haut).
@@ -171,6 +172,61 @@ function surfaceShading(m: THREE.MeshStandardMaterial): { value: THREE.Color } {
   return u;
 }
 
+/**
+ * Fell der geformten Vierbeiner: Haarstriche aus der Ruhelage (dreiseitig projiziert) statt aus Texturkoordinaten –
+ * ohne Nähte, ohne Verzerrung. Die erste Texturkoordinate dreht den Strich: 0 = längs des Rumpfs (z), 1 = abwärts (Läufe, Kragen).
+ * Streiflicht bekommt einen weichen Schimmer, wie ihn abstehende Haarspitzen geben.
+ */
+const FUR_GLSL = /* glsl */ `
+varying vec3 vRest;
+varying vec3 vRestN;
+varying float vFurDir;
+uniform sampler2D uFur;
+float furHeight;
+float furAt(vec3 p) {
+  vec3 w = abs(vRestN);
+  w = w * w * w;
+  w /= max(w.x + w.y + w.z, 1e-4);
+  p *= 8.5;
+  float d = clamp(vFurDir, 0.0, 1.0);
+  float a = mix(texture2D(uFur, p.yz).r, texture2D(uFur, p.zy).r, d);
+  return a * w.x + texture2D(uFur, p.xz).r * w.y + texture2D(uFur, p.xy).r * w.z;
+}
+`;
+
+function furShading(m: THREE.MeshStandardMaterial): { value: THREE.Color } {
+  const u = surfaceShading(m);
+  const base = m.onBeforeCompile;
+  const fur = { value: furTexture() };
+  m.onBeforeCompile = (sh, r) => {
+    base.call(m, sh, r);
+    sh.uniforms.uFur = fur;
+    sh.vertexShader = sh.vertexShader
+      .replace('varying float rbcSurf;', 'varying float rbcSurf;\nvarying vec3 vRest;\nvarying vec3 vRestN;\nvarying float vFurDir;')
+      .replace('rbcSurf = surface;', 'rbcSurf = surface;\nvRest = position;\nvRestN = normal;\nvFurDir = uv.x;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('vec3 rbcParams(float s) {', FUR_GLSL + '\nvec3 rbcParams(float s) {')
+      .replace(/#ifdef USE_MAP\n vec4 sampledDiffuseColor[\s\S]*?#endif/, 'furHeight = furAt(vRest);\ndiffuseColor.rgb *= 1.0 + rbcK.x * (furHeight - 0.5) * 0.46;')
+      .replace(
+        surfNormalChunk(),
+        /* glsl */ `{
+  vec3 fdx = dFdx(-vViewPosition), fdy = dFdy(-vViewPosition);
+  float hs = 0.0026 * rbcK.y;
+  float hx = (furAt(vRest + dFdx(vRest)) - furHeight) * hs, hy = (furAt(vRest + dFdy(vRest)) - furHeight) * hs;
+  vec3 r1 = cross(fdy, normal), r2 = cross(normal, fdx);
+  float det = dot(fdx, r1);
+  vec3 n2 = abs(det) * normal - sign(det) * (hx * r1 + hy * r2);
+  float l = dot(n2, n2);
+  if (l > 1e-20) normal = n2 / sqrt(l);
+  float ff = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+  if (rbcSurf > 8.5 && rbcSurf < 9.5) diffuseColor.rgb *= 1.0 + 0.55 * ff * ff * ff;
+}`,
+      );
+  };
+  m.customProgramCacheKey = () => 'rollberry-creature-fur-1';
+  return u;
+}
+
 export interface CreatureMaterials {
   list: THREE.Material[];
   rim: { value: THREE.Color }[];
@@ -182,7 +238,7 @@ export type MaterialSet = 'fur' | 'chitin';
 
 export function createCreatureMaterials(set: MaterialSet): CreatureMaterials {
   const t = textures();
-  const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, map: t.fur, bumpMap: t.fur, bumpScale: set === 'fur' ? 1.4 : 0.8 });
+  const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, map: t.fur, bumpMap: t.fur, bumpScale: 0.8 });
   const glossy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.05 });
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true });
   const fourth = set === 'chitin'
@@ -192,7 +248,7 @@ export function createCreatureMaterials(set: MaterialSet): CreatureMaterials {
   glossy.name = 'creature-gloss';
   glow.name = 'creature-glow';
   fourth.name = set === 'chitin' ? 'creature-chitin' : 'creature-skin';
-  const rim = [surfaceShading(matte), surfaceShading(glossy), surfaceShading(fourth)];
+  const rim = [set === 'fur' ? furShading(matte) : surfaceShading(matte), surfaceShading(glossy), surfaceShading(fourth)];
   return {
     list: [matte, glossy, glow, fourth],
     rim,

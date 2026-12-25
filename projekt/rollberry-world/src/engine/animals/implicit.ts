@@ -27,6 +27,8 @@ export interface Limb {
 
 export interface Shape {
   limbs: Limb[];
+  /** Aushöhlungen (Augenhöhlen, Maulspalte, Nasenloch): werden weich abgezogen, tragen weder Knochen noch Stoff */
+  cuts?: Omit<Limb, 'bone' | 'mat'>[];
   /** Verschiebung der Oberfläche (m), z. B. Wollbüschel */
   relief?: (x: number, y: number, z: number, mat: string) => number;
   /** nichts unter dieser Höhe (flache Hufe) */
@@ -91,8 +93,10 @@ export class Field {
   /** Glieder, die gerade ausgewertet werden (blockweise eingeschränkt – der Rest ist zu weit weg, um mitzuwirken) */
   active: Seg[];
   readonly all: Seg[];
+  private cuts: Seg[];
   constructor(readonly shape: Shape) {
     this.d = new Float64Array(shape.limbs.length);
+    this.cuts = (shape.cuts ?? []).map((l) => new Seg({ ...l, bone: 0, mat: '' }));
     this.active = this.all = shape.limbs.map((l) => new Seg(l));
   }
 
@@ -118,9 +122,27 @@ export class Field {
       if (e > 0) m = d;
       if (h > 0) m -= (h * h * 0.25) / l.k;
     }
+    for (const l of this.cuts) {
+      const d = -limbDist(l, x, y, z);
+      const e = m - d, h = l.k - (e < 0 ? -e : e);
+      if (e < 0) m = d;
+      if (h > 0) m += (h * h * 0.25) / l.k;
+    }
     if (relief && m < 0.12 && m > -0.12) m -= relief(x, y, z, mat);
     if (floor !== undefined) m = Math.max(m, floor - y);
     return m;
+  }
+
+  /** erster Treffer der Oberfläche vom Punkt `o` in Richtung `d` (Einheitsvektor) – zum Aufsetzen von Augen, Warzen, Nieten */
+  hit(o: P3, d: P3, max = 1): P3 {
+    this.active = this.all;
+    let t = 0;
+    for (let i = 0; i < 90 && t < max; i++) {
+      const v = this.at(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t);
+      if (v < 1e-4) break;
+      t += v * 0.7;
+    }
+    return [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
   }
 
   normal(x: number, y: number, z: number, e: number, out: P3): P3 {

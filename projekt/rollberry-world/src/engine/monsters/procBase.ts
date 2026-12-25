@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { MonsterModelKind } from '../../data/types';
 import { FreezeState, gateSkeleton, installFreeze } from '../character/freeze';
 import { attachShadowProxy } from '../character/shadowProxy';
-import { acquireGeometry, makeSkinnedMesh, releaseGeometry, type CreatureRig } from './rig';
+import { acquireGeometry, hasGeometry, makeSkinnedMesh, releaseGeometry, type CreatureRig } from './rig';
 import { createCreatureMaterials, type CreatureMaterials, type MaterialSet } from './materials';
 import type { CreatureAction, CreatureModel, CreatureStats, CreatureStatus, CreatureUpdateInput } from './types';
 import type { DetailTier } from './detail';
@@ -43,6 +43,9 @@ export function bell(u: number, a: number, peak: number, b: number): number {
   return u < peak ? smooth01((u - a) / (peak - a)) : 1 - smooth01((u - peak) / (b - peak));
 }
 
+/** Rechenzeit je Bild fürs Vorformen einer Detailstufe (ms) */
+const SCULPT_MS = 5;
+
 export abstract class ProcCreature implements CreatureModel {
   readonly root = new THREE.Group();
   abstract readonly kind: MonsterModelKind;
@@ -61,6 +64,8 @@ export abstract class ProcCreature implements CreatureModel {
   /** Grundschlüssel der geteilten Geometrie (je Stufe `<key>:<stufe>`) und Aufbau je Stufe */
   private geoBase = '';
   private buildTier: ((tier: DetailTier) => THREE.BufferGeometry) | null = null;
+  /** Vorformen einer Stufe über mehrere Bilder (sculpt.ts); true = fertig */
+  private prepTier: ((tier: DetailTier, budgetMs: number) => boolean) | null = null;
   private tier: DetailTier = 1;
   protected seed: number;
   /** Animationszeit (steht bei Lähmung still) */
@@ -91,8 +96,9 @@ export abstract class ProcCreature implements CreatureModel {
   }
 
   /** Aufbau (von der Unterklasse im Konstruktor aufgerufen); Start in der mittleren Stufe */
-  protected init(key: string, rig: CreatureRig, build: (tier: DetailTier) => THREE.BufferGeometry, set: MaterialSet, tint: THREE.Color): void {
+  protected init(key: string, rig: CreatureRig, build: (tier: DetailTier) => THREE.BufferGeometry, set: MaterialSet, tint: THREE.Color, prep?: (tier: DetailTier, budgetMs: number) => boolean): void {
     this.rig = rig;
+    this.prepTier = prep ?? null;
     this.geoBase = key;
     this.buildTier = build;
     this.geoKey = `${key}:${this.tier}`;
@@ -116,11 +122,16 @@ export abstract class ProcCreature implements CreatureModel {
     return this.tier;
   }
 
-  /** Detailstufe wechseln: geteilte Geometrie der Stufe holen (einmal je Art gebaut), alte freigeben */
-  setDetailTier(tier: DetailTier): void {
+  /**
+   * Detailstufe wechseln: geteilte Geometrie der Stufe holen (einmal je Art gebaut), alte freigeben. Muss der Körper
+   * erst geformt werden, geschieht das in Häppchen über die Aufrufe der nächsten Bilder; bis dahin bleibt die bisherige
+   * Stufe stehen. `now` = sofort fertig bauen (Testbühnen).
+   */
+  setDetailTier(tier: DetailTier, now = false): void {
     if (tier === this.tier || !this.buildTier) return;
     const build = this.buildTier;
     const key = `${this.geoBase}:${tier}`;
+    if (!now && this.prepTier && !hasGeometry(key) && !this.prepTier(tier, SCULPT_MS)) return;
     const t0 = performance.now();
     const { geo } = acquireGeometry(key, () => build(tier));
     this.mesh.geometry = geo;

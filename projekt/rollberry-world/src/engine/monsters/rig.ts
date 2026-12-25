@@ -191,6 +191,9 @@ interface CacheEntry {
 }
 const cache = new Map<string, CacheEntry>();
 
+/** ist die Geometrie schon gebaut? */
+export const hasGeometry = (key: string): boolean => cache.has(key);
+
 /** Geteilte Geometrie je Kreaturenart (Referenzzählung; gleiche Art = gleiche Geometrie) */
 export function acquireGeometry(key: string, build: () => THREE.BufferGeometry): { geo: THREE.BufferGeometry; buildMs: number } {
   let e = cache.get(key);

@@ -1,8 +1,14 @@
 import * as THREE from 'three';
 import { noise3 } from './noise';
 
-/** kachelbares Fellrauschen: R = Haarstriche längs v, G = krause Locken, B = grobe Flecken */
-function furTexture(): THREE.DataTexture {
+let furTex: THREE.DataTexture | null = null;
+
+/** kachelbares Fellrauschen: R = Haarstriche längs v, G = krause Locken, B = grobe Flecken (geteilt mit den Monstern) */
+export function furTexture(): THREE.DataTexture {
+  return (furTex ??= makeFurTexture());
+}
+
+function makeFurTexture(): THREE.DataTexture {
   const S = 128;
   const data = new Uint8Array(S * S * 4);
   const tile = (x: number, y: number, px: number, py: number, sd: number): number => {

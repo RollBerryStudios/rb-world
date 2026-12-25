@@ -70,6 +70,8 @@ sun.shadow.camera.left = -16;
 sun.shadow.camera.right = 16;
 sun.shadow.camera.top = 12;
 sun.shadow.camera.bottom = -10;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 42;
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.02;
 scene.add(sun);
@@ -125,7 +127,7 @@ function beastLabel(b: { model: CreatureModel; kind: MonsterModelKind; buildMs: 
 function addBeast(kind: MonsterModelKind, x: number, z: number, seed: number): Beast {
   const t0 = performance.now();
   const model = createCreatureModel(kind, { seed });
-  if (tierParam) model.setDetailTier?.(Number(tierParam) as DetailTier);
+  if (tierParam) model.setDetailTier?.(Number(tierParam) as DetailTier, true);
   const ms = performance.now() - t0;
   model.root.position.set(x, 0, z);
   scene.add(model.root);
