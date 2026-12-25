@@ -151,6 +151,8 @@ function setView(name: string): void {
   current = name;
   const area = world.setActiveArea(v.area);
   world.syncState(fakeState());
+  // ?show=id,id – Handles unabhängig vom Spielstand zeigen
+  for (const id of list('show')) if (area.built.handles[id]) area.built.handles[id].visible = true;
   placeMarkers(area);
   const g = (x: number, z: number) => (v.area === EXT ? area.groundAt(x, z) : 0);
   camera.position.set(v.cam[0], g(v.cam[0], v.cam[2]) + v.cam[1], v.cam[2]);

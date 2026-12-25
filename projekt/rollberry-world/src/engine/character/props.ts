@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { G_GLOW, G_MATTE, G_METAL, MeshBuilder, SURF, bezier, hash3, mix, rgb, scaleRGB, skin1, v3, type ColorFn, type RGB, type SkinW } from './meshBuilder';
-import { GRIP_Y, type BodySpec } from './proportions';
+import type { BodySpec } from './proportions';
 import type { VisualPart } from './outfit';
+import { boundGrip, ferrule, lathe, relief } from './forge';
 import { buildArrowProp, buildFlaskProp, buildLute, buildWeapon } from './weapons';
 
 const PI = Math.PI;
@@ -76,251 +77,23 @@ export function wrappedGrip(mb: MeshBuilder, o: THREE.Vector3, y0: number, y1: n
   mb.surface = prev;
 }
 
-/** Klinge entlang +Y: Breite entlang Z, Dicke entlang X (Fein: Linsenquerschnitt mit Facetten, Schneidenglanz, Hohlkehle beidseitig) */
-function blade(mb: MeshBuilder, o: THREE.Vector3, y0: number, len: number, w: number, th: number, col: RGB, sk: SkinW): void {
-  const fine = mb.detail === 2;
-  const pts: THREE.Vector3[] = [];
-  const radii: [number, number][] = [];
-  const N = fine ? 9 : 5;
-  for (let q = 0; q <= N; q++) {
-    const t = q / N;
-    pts.push(v3(o.x, o.y + y0 + len * t, o.z));
-    const ww = t < 0.8 ? w * (1 - t * 0.12) : w * 0.9 * Math.max(0.02, (1 - t) / 0.2);
-    radii.push([th, ww]);
-  }
-  const prev = mb.surface;
-  mb.surface = SURF.metal;
-  mb.sweep(pts, radii, fine ? 8 : 4, {
-    group: G_METAL,
-    color: fine
-      ? (_i, _j, x, _y, z, out) => {
-          // Schneide heller (geschliffen), Mitte etwas dunkler
-          const e = Math.min(1, Math.abs(z - o.z) / w);
-          const c2 = mix(scaleRGB(col, 0.92), mix(col, [1, 1, 1], 0.35), e * e);
-          out[0] = c2[0];
-          out[1] = c2[1];
-          out[2] = c2[2];
-          void x;
-        }
-      : col,
-    skin: sk,
-    up: v3(1, 0, 0),
-    n: fine ? 1.5 : 2,
-    capEnd: true,
-    capStart: true,
-  });
-  // Hohlkehle (Fern ohne)
-  if (mb.detail > 0) {
-    for (const sx of fine ? [1, -1] : [0]) {
-      mb.sweep([v3(o.x + sx * th * 0.55, o.y + y0 + len * 0.02, o.z), v3(o.x + sx * th * 0.55, o.y + y0 + len * 0.7, o.z)], [[fine ? th * 0.5 : th * 1.08, w * 0.18]], 4, {
-        group: G_METAL,
-        color: scaleRGB(col, 0.7),
-        skin: sk,
-        up: v3(1, 0, 0),
-        capEnd: fine,
-      });
-    }
-  }
-  mb.surface = prev;
-}
-
-/** Parierstange: Mittel/Fern Quader, Fein geschwungene Stange mit verdickten Enden */
-function guard(mb: MeshBuilder, o: THREE.Vector3, y: number, len: number, h: number, d: number, col: RGB, sk: SkinW): void {
-  const prev = mb.surface;
-  mb.surface = SURF.metal;
-  if (mb.detail < 2) mb.box(v3(o.x, o.y + y, o.z), d, h, len, { group: G_METAL, color: col, skin: sk });
-  else {
-    const L = len / 2;
-    const pts = [v3(o.x, o.y + y + h * 0.5, o.z - L), v3(o.x, o.y + y, o.z - L * 0.55), v3(o.x, o.y + y, o.z + L * 0.55), v3(o.x, o.y + y + h * 0.5, o.z + L)];
-    mb.sweep(pts, [[d * 0.5, h * 0.42], [d * 0.55, h * 0.5], [d * 0.55, h * 0.5], [d * 0.5, h * 0.42]], 6, { group: G_METAL, color: col, skin: sk, up: v3(1, 0, 0) });
-    for (const e of [-1, 1]) mb.ellipsoid(v3(o.x, o.y + y + h * 0.55, o.z + e * L), d * 0.62, h * 0.62, d * 0.62, 3, 6, { group: G_METAL, color: scaleRGB(col, 1.08), skin: sk });
-    // Mittelstück (Parierblatt) über der Klinge
-    mb.box(v3(o.x, o.y + y + h * 0.55, o.z), d * 1.1, h * 0.8, h * 1.6, { group: G_METAL, color: scaleRGB(col, 0.9), skin: sk });
-  }
-  mb.surface = prev;
-}
-
-/** Knauf: Mittel Ellipsoid, Fein mit Ring und Niet */
-function pommel(mb: MeshBuilder, c: THREE.Vector3, rx: number, ry: number, col: RGB, sk: SkinW): void {
-  const prev = mb.surface;
-  mb.surface = SURF.metal;
-  const fine = mb.detail === 2;
-  mb.ellipsoid(c, rx, ry, rx, fine ? 5 : 4, fine ? 10 : 7, { group: G_METAL, color: col, skin: sk });
-  if (fine) {
-    mb.ellipsoid(c.clone().add(v3(0, -ry * 0.95, 0)), rx * 0.45, ry * 0.3, rx * 0.45, 3, 8, { group: G_METAL, color: mix(col, [1, 1, 1], 0.2), skin: sk });
-    const ring: THREE.Vector3[] = [];
-    for (let q = 0; q <= 12; q++) {
-      const a = (q / 12) * Math.PI * 2;
-      ring.push(v3(c.x + Math.cos(a) * rx * 1.0, c.y + ry * 0.55, c.z + Math.sin(a) * rx * 1.0));
-    }
-    mb.sweep(ring, [[ry * 0.12, ry * 0.12]], 4, { group: G_METAL, color: scaleRGB(col, 0.85), skin: sk });
-  }
-  mb.surface = prev;
-}
-
 /** Nieten/Keile auf einer Metallfläche (Fein) */
 function rivetsAt(mb: MeshBuilder, pts: THREE.Vector3[], n: THREE.Vector3, r: number, col: RGB, sk: SkinW): void {
   if (mb.detail < 2) return;
   const prev = mb.surface;
   mb.surface = SURF.metal;
-  const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), n);
-  for (const p of pts) mb.ellipsoid(p, r, r * 0.55, r, 2, 6, { group: G_METAL, color: col, skin: sk }, q);
+  for (const p of pts) lathe(mb, p, [[r, -r * 0.1], [r * 0.72, r * 0.42], [0, r * 0.6]], 6, col, sk, G_METAL, n);
   mb.surface = prev;
 }
 
 export function buildMainItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THREE.Vector3, sk: SkinW): ItemBuildInfo {
   const ws = Math.pow(bs.s, 0.6);
-  const metalCol = it.c1;
   const info: ItemBuildInfo = {};
   const fine = mb.detail === 2;
   const prevSurf = mb.surface;
   const W = () => (mb.surface = SURF.wood);
   const M = () => (mb.surface = SURF.metal);
   switch (it.kind) {
-    case 'sword':
-    case 'longsword':
-    case 'dagger': {
-      const long = it.kind === 'longsword';
-      const dag = it.kind === 'dagger';
-      const g0 = (long ? -0.17 : -0.06) * ws;
-      const g1 = 0.05 * ws;
-      wrappedGrip(mb, o, g0, g1, 0.014 * ws, it.c2, sk);
-      pommel(mb, v3(o.x, o.y + g0 - 0.012 * ws, o.z), 0.02 * ws, 0.018 * ws, dag ? it.c1 : it.c3, sk);
-      guard(mb, o, g1 + 0.008 * ws, (dag ? 0.08 : long ? 0.22 : 0.17) * ws, 0.016 * ws, 0.024 * ws, dag ? scaleRGB(it.c1, 0.8) : it.c3, sk);
-      const len = (dag ? 0.2 : long ? 0.86 : 0.6) * ws;
-      blade(mb, o, g1 + 0.016 * ws, len, (dag ? 0.019 : long ? 0.027 : 0.025) * ws, 0.0045 * ws, metalCol, sk);
-      break;
-    }
-    case 'axe': {
-      W();
-      cyl(mb, o, -0.09 * ws, 0.46 * ws, 0.016 * ws, 0.014 * ws, it.c2, sk);
-      const hy = 0.4 * ws;
-      M();
-      if (!fine) {
-        // Kopf
-        const pts = [v3(o.x, o.y + hy, o.z - 0.025 * ws), v3(o.x, o.y + hy, o.z + 0.05 * ws), v3(o.x, o.y + hy - 0.01 * ws, o.z + 0.12 * ws)];
-        mb.sweep(pts, [[0.016 * ws, 0.035 * ws], [0.008 * ws, 0.045 * ws], [0.002 * ws, 0.075 * ws]], 4, { group: G_METAL, color: it.c1, skin: sk, up: v3(1, 0, 0), capStart: true, capEnd: true });
-      } else {
-        // Bartaxt: Öhr um den Stiel, Blatt mit gebogener, heller Schneide
-        mb.sweep([v3(o.x, o.y + hy - 0.035 * ws, o.z), v3(o.x, o.y + hy + 0.035 * ws, o.z)], [[0.022 * ws, 0.026 * ws]], 8, { group: G_METAL, color: scaleRGB(it.c1, 0.8), skin: sk, capStart: true, capEnd: true });
-        const rows = 6, cols = 5;
-        for (const sx of [1, -1]) {
-          mb.grid(rows, cols, false, (i, j, out) => {
-            const v = i / (rows - 1), u = j / (cols - 1);
-            const top = 0.03 * ws + u * u * 0.02 * ws;
-            const bot = -0.03 * ws - u * u * 0.045 * ws;
-            const y = hy + top + (bot - top) * v;
-            const z = 0.018 * ws + u * 0.1 * ws + Math.sin(v * Math.PI) * 0.012 * ws * u;
-            const t = (0.011 * (1 - u) + 0.0015) * ws;
-            return out.set(o.x + sx * t, o.y + y, o.z + z);
-          }, {
-            group: G_METAL,
-            skin: sk,
-            orient: sx > 0 ? 1 : -1,
-            color: (_i, j, _x, _y, _z, out) => {
-              const cc = j === cols - 1 ? mix(it.c1, [1, 1, 1], 0.4) : j === cols - 2 ? mix(it.c1, [1, 1, 1], 0.15) : it.c1;
-              out[0] = cc[0];
-              out[1] = cc[1];
-              out[2] = cc[2];
-            },
-          });
-        }
-        // Schneide als Kante zusammengefasst
-        const edge: THREE.Vector3[] = [];
-        for (let q = 0; q <= 6; q++) {
-          const v = q / 6;
-          const y = hy + 0.05 * ws + (-0.075 * ws - 0.05 * ws) * v;
-          edge.push(v3(o.x, o.y + y, o.z + 0.118 * ws + Math.sin(v * Math.PI) * 0.012 * ws));
-        }
-        mb.sweep(edge, [[0.0016 * ws, 0.003 * ws]], 3, { group: G_METAL, color: mix(it.c1, [1, 1, 1], 0.45), skin: sk, up: v3(1, 0, 0) });
-        // Keil oben im Stiel
-        mb.box(v3(o.x, o.y + hy + 0.037 * ws, o.z), 0.008 * ws, 0.006 * ws, 0.02 * ws, { group: G_METAL, color: scaleRGB(it.c1, 0.7), skin: sk });
-        wrappedGrip(mb, o, -0.08 * ws, 0.04 * ws, 0.0165 * ws, scaleRGB(it.c2, 0.6), sk);
-      }
-      break;
-    }
-    case 'hammer': {
-      W();
-      cyl(mb, o, -0.07 * ws, 0.32 * ws, 0.015 * ws, 0.017 * ws, it.c2, sk);
-      M();
-      if (!fine) {
-        mb.box(v3(o.x, o.y + 0.33 * ws, o.z + 0.015 * ws), 0.055 * ws, 0.055 * ws, 0.15 * ws, { group: G_METAL, color: it.c1, skin: sk });
-        mb.box(v3(o.x, o.y + 0.33 * ws, o.z + 0.095 * ws), 0.06 * ws, 0.06 * ws, 0.012 * ws, { group: G_METAL, color: scaleRGB(it.c1, 1.2), skin: sk });
-      } else {
-        // Schmiedehammer: gefaster Kopf (Superellipse), blanke Schlagfläche, Finne, Keil
-        const hc = v3(o.x, o.y + 0.33 * ws, o.z + 0.015 * ws);
-        mb.sweep([hc.clone().add(v3(0, 0, -0.075 * ws)), hc.clone().add(v3(0, 0, -0.04 * ws)), hc.clone().add(v3(0, 0, 0.06 * ws)), hc.clone().add(v3(0, 0, 0.075 * ws))],
-          [[0.02 * ws, 0.012 * ws], [0.027 * ws, 0.027 * ws], [0.028 * ws, 0.028 * ws], [0.03 * ws, 0.03 * ws]], 12, { group: G_METAL, color: it.c1, skin: sk, n: 4, up: v3(0, 1, 0), capStart: true });
-        const face = hc.clone().add(v3(0, 0, 0.078 * ws));
-        mb.tube([0, 1, 2].map((k) => ({ c: face.clone().add(v3(0, 0, k * 0.002 * ws)), u: v3(1, 0, 0), v: v3(0, 1, 0), ru: k === 2 ? 0 : 0.03 * ws * (k ? 0.95 : 1), rv: k === 2 ? 0 : 0.03 * ws * (k ? 0.95 : 1), n: 4 })), 12, { group: G_METAL, color: mix(it.c1, [1, 1, 1], 0.35), skin: sk });
-        mb.box(v3(o.x, o.y + 0.33 * ws + 0.029 * ws, o.z), 0.01 * ws, 0.004 * ws, 0.016 * ws, { group: G_METAL, color: scaleRGB(it.c1, 0.6), skin: sk });
-        wrappedGrip(mb, o, -0.06 * ws, 0.06 * ws, 0.0165 * ws, scaleRGB(it.c2, 0.55), sk);
-      }
-      break;
-    }
-    case 'staff': {
-      const H = bs.H;
-      const below = bs.shoulderY - bs.uArm - bs.fArm - bs.handLen * GRIP_Y + 0.02;
-      const pts: THREE.Vector3[] = [];
-      const N = fine ? 12 : mb.detail === 0 ? 4 : 6;
-      for (let q = 0; q <= N; q++) {
-        const t = q / N;
-        const y = -below + (below + H * 0.3) * t;
-        pts.push(v3(o.x + Math.sin(t * 5) * 0.008, o.y + y, o.z + Math.sin(t * 3 + 1) * 0.006));
-      }
-      W();
-      // Fein: Astknoten als Verdickungen
-      const knot = (q: number) => (fine && (q === 3 || q === 7 || q === 10) ? 1.18 : 1);
-      mb.sweep(pts, pts.map((_, q) => [0.016 * ws * (1 + q * (6 / N) * 0.02) * knot(q), 0.016 * ws * (1 + q * (6 / N) * 0.02) * knot(q)] as [number, number]), segOf(mb, 7), {
-        color: fine ? woodGrain(it.c1, 1.4) : it.c1,
-        skin: sk,
-        jitter: 0.08,
-        capStart: true,
-      });
-      const top = pts[N];
-      mb.ellipsoid(top.clone().add(v3(0, 0.02 * ws, 0)), 0.03 * ws, 0.035 * ws, 0.028 * ws, fine ? 7 : 5, fine ? 10 : 7, { color: fine ? woodGrain(it.c2, 1.6) : it.c2, skin: sk, jitter: 0.1 });
-      // Wickelband
-      if (fine) {
-        wrappedGrip(mb, o, -0.06 * ws, 0.08 * ws, 0.019 * ws, scaleRGB(it.c2, 0.9), sk, 6);
-        // Zierring unter dem Kopf
-        M();
-        cyl(mb, top.clone().add(v3(0, -0.03 * ws, 0)), 0, 0.012 * ws, 0.021 * ws, 0.021 * ws, rgb('#b8a070'), sk, G_METAL, 8);
-      } else cyl(mb, o, -0.06 * ws, 0.08 * ws, 0.019 * ws, 0.019 * ws, scaleRGB(it.c2, 0.9), sk);
-      break;
-    }
-    case 'sickle': {
-      W();
-      cyl(mb, o, -0.07 * ws, 0.08 * ws, 0.015 * ws, 0.016 * ws, it.c2, sk);
-      M();
-      const c0 = v3(o.x, o.y + 0.08 * ws, o.z);
-      const pts: THREE.Vector3[] = [];
-      const N = fine ? 14 : 8;
-      for (let q = 0; q <= N; q++) {
-        const a = (q / N) * PI * 1.1;
-        pts.push(v3(o.x, c0.y + Math.sin(a) * 0.09 * ws + 0.02 * ws, o.z + (1 - Math.cos(a)) * 0.075 * ws));
-      }
-      mb.sweep(pts, pts.map((_, q) => [0.003 * ws, 0.014 * ws * (1 - q / (N + 1))] as [number, number]), fine ? 6 : 4, { group: G_METAL, color: it.c1, skin: sk, up: v3(1, 0, 0), capEnd: true });
-      if (fine) {
-        // Zwinge
-        cyl(mb, o, 0.07 * ws, 0.09 * ws, 0.018 * ws, 0.017 * ws, scaleRGB(it.c1, 0.75), sk, G_METAL, 8);
-      }
-      break;
-    }
-    case 'hoe': {
-      const sz = Math.min(1, Math.pow(bs.s, 0.7));
-      W();
-      cyl(mb, o, -0.12 * sz, 1.08 * sz, 0.016 * ws, 0.014 * ws, it.c2, sk);
-      const top = v3(o.x, o.y + 1.08 * sz, o.z);
-      M();
-      mb.box(top.clone().add(v3(0, -0.02 * sz, 0.03 * sz)), 0.024 * ws, 0.05 * ws, 0.06 * sz, { group: G_METAL, color: scaleRGB(it.c1, 0.8), skin: sk });
-      mb.box(top.clone().add(v3(0, -0.07 * sz, 0.07 * sz)), 0.11 * ws, 0.12 * sz, 0.008 * ws, { group: G_METAL, color: it.c1, skin: sk });
-      if (fine) {
-        // geschliffene Kante unten, Nieten an der Tülle
-        mb.box(top.clone().add(v3(0, -0.128 * sz, 0.07 * sz)), 0.11 * ws, 0.006 * sz, 0.0085 * ws, { group: G_METAL, color: mix(it.c1, [1, 1, 1], 0.35), skin: sk });
-        rivetsAt(mb, [top.clone().add(v3(0.0125 * ws, -0.02 * sz, 0.03 * sz))], v3(1, 0, 0), 0.004 * ws, scaleRGB(it.c1, 0.6), sk);
-      }
-      break;
-    }
     case 'fishing_rod': {
       const sz = Math.min(1.1, Math.pow(bs.s, 0.6));
       const len = 1.75 * sz;
@@ -395,7 +168,24 @@ export function buildMainItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: 
   return info;
 }
 
-export function buildOffItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THREE.Vector3, sk: SkinW, skLantern: SkinW): ItemBuildInfo {
+/**
+ * Gegenstand der linken Hand (Griff bei o). `lean` neigt Schilde mit dem Unterarm nach außen, damit er hinter dem
+ * Schild bleibt; Schilde an der Wand und im Ständer stehen gerade (0).
+ */
+export function buildOffItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THREE.Vector3, sk: SkinW, skLantern: SkinW, lean = 0.24): ItemBuildInfo {
+  const first = mb.pos.length;
+  const info = buildOffItemInner(mb, it, bs, o, sk, skLantern);
+  if (lean && it.kind.startsWith('shield')) for (let i = first; i < mb.pos.length; i += 3) {
+    mb.pos[i] += (mb.pos[i + 1] - o.y) * lean;
+    const nx = mb.nrm[i], ny = mb.nrm[i + 1] - nx * lean, l = Math.hypot(nx, ny, mb.nrm[i + 2]) || 1;
+    mb.nrm[i] = nx / l;
+    mb.nrm[i + 1] = ny / l;
+    mb.nrm[i + 2] /= l;
+  }
+  return info;
+}
+
+function buildOffItemInner(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THREE.Vector3, sk: SkinW, skLantern: SkinW): ItemBuildInfo {
   const ws = Math.pow(bs.s, 0.6);
   const info: ItemBuildInfo = {};
   const side = 1; // linke Hand → +X außen
@@ -404,158 +194,107 @@ export function buildOffItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: T
   const prevSurf = mb.surface;
   switch (it.kind) {
     case 'shield_round': {
-      const R = 0.29 * ws;
-      const c = v3(o.x + side * 0.05 * ws, o.y + 0.02 * ws, o.z);
-      const th = 0.022 * ws;
-      const rows = d === 0 ? 4 : fine ? 9 : 5;
-      const cols = d === 0 ? 14 : fine ? 36 : 20;
-      // Vorderseite (nach +X) mit Muster: Fein bemalte Bretter (senkrechte Fugen), Ring und Speichen
+      const R = 0.29 * ws, c = v3(o.x + side * 0.05 * ws, o.y + 0.02 * ws, o.z), th = 0.02 * ws, X = v3(side, 0, 0);
+      const dome = (r: number): number => (1 - (r / R) ** 2) * 0.03 * ws;
+      const n = d === 0 ? 4 : fine ? 11 : 6, plank = R / 3.5;
+      // Vier Felder in zwei Farben, dazwischen und als Ring ein Zierband; Fein mit Brettfugen
+      const paint = (col: RGB): RGB | ColorFn => (!fine ? col : (_i, _j, _x, y, z, out) => {
+        const f = (0.97 + 0.05 * hash3(Math.round(y * 30), Math.round(z * 30), 2)) * (1.02 - 0.14 * (Math.hypot(y - c.y, z - c.z) / R) ** 3);
+        for (let k = 0; k < 3; k++) out[k] = col[k] * f;
+      });
+      const patch = (r0: number, r1: number, a0: number, a1: number, rows: number, cols: number, col: RGB, lift = 0): void => mb.grid(rows + 1, cols + 1, false, (i, j2, out) => {
+        const r = r0 + ((r1 - r0) * i) / rows, a = a0 + ((a1 - a0) * j2) / cols;
+        out.set(c.x + side * (th / 2 + dome(r) + lift), c.y + Math.cos(a) * r, c.z + Math.sin(a) * r);
+      }, { skin: sk, facing: X, color: paint(col) });
       mb.surface = SURF.wood;
-      const plank = R / 3.5;
-      mb.grid(
-        rows,
-        cols,
-        true,
-        (i, j, out) => {
-          const r = (i / (rows - 1)) * R;
-          const a = (j / cols) * PI * 2;
-          const dome = (1 - (r / R) * (r / R)) * 0.025 * ws;
-          out.set(c.x + side * (th / 2 + dome), c.y + Math.cos(a) * r, c.z + Math.sin(a) * r);
-        },
-        {
-          skin: sk,
-          jitter: 0.05,
-          color: (i, j, _x, _y, z, out) => {
-            let col = it.c1;
-            if (fine) {
-              const r = i / (rows - 1);
-              const a = (j / cols) * 20;
-              if (Math.abs(r - 0.75) < 0.07 || (Math.abs(a - Math.round(a / 5) * 5) < 0.6 && r > 0.3)) col = it.c2;
-              // Brettfugen und Abrieb
-              const pz = (z - c.z) / plank;
-              const f = Math.abs(pz - Math.round(pz)) < 0.06 ? 0.7 : 1 - 0.05 * hash3(Math.floor(pz) * 7.1, 1, 2);
-              col = scaleRGB(col, f);
-            } else if (i === Math.round((rows - 1) * 0.75) || (j % Math.round(cols / 4) === 0 && i > 1)) col = it.c2;
-            out[0] = col[0];
-            out[1] = col[1];
-            out[2] = col[2];
-          },
-        },
-      );
-      // Rückseite (Fein: Griffstange und Armriemen)
-      mb.grid(2, cols, true, (i, j, out) => {
-        const r = (i / 1) * R;
-        const a = (j / cols) * PI * 2;
-        return out.set(c.x - side * th / 2, c.y + Math.cos(a) * r, c.z + Math.sin(a) * r);
-      }, { color: rgb('#6a4a2e'), skin: sk, orient: -1 });
-      if (fine) {
-        mb.box(v3(c.x - side * (th / 2 + 0.012 * ws), c.y - 0.02 * ws, c.z), 0.02 * ws, 0.022 * ws, 0.14 * ws, { color: rgb('#4a3020'), skin: sk });
+      const band = 0.055 / 0.29, bandCol = mix(it.c2, [1, 0.93, 0.78], 0.2);
+      for (let q = 0; q < 4; q++) {
+        const a0 = (q * PI) / 2;
+        patch(0.06 * ws, R, a0, a0 + PI / 2, d === 0 ? 1 : fine ? 6 : 2, n, q % 2 ? it.c2 : it.c1);
+        if (d > 0) patch(R * (0.985 - band), R * 0.985, a0, a0 + PI / 2, fine ? 3 : 1, n, q % 2 ? it.c1 : bandCol, 0.0012 * ws);
+      }
+      if (fine) for (let q = -3; q < 3; q++) {
+        // Fugen zwischen den Brettern
+        const z = (q + 0.5) * plank, L = Math.sqrt(R * R - z * z) * 0.97, y0 = Math.abs(z) < 0.075 * ws ? Math.sqrt((0.075 * ws) ** 2 - z * z) : 0;
+        for (const sy of [1, -1]) mb.grid(9, 2, false, (i, j2, out) => { const y = sy * (y0 + ((L - y0) * i) / 8); out.set(c.x + side * (th / 2 + dome(Math.hypot(y, z)) + 0.0017 * ws), c.y + y, c.z + z + (j2 - 0.5) * 0.0022 * ws); }, { skin: sk, facing: X, color: rgb('#3a2417') });
+      }
+      // Rückseite mit Griffstange, Querleisten und Armriemen
+      mb.grid(2, n * 4, true, (i, j2, out) => { const a = (j2 / (n * 4)) * PI * 2; out.set(c.x - side * th / 2, c.y + Math.cos(a) * R * i, c.z + Math.sin(a) * R * i); }, { color: rgb('#6a4a2e'), skin: sk, facing: v3(-side, 0, 0) });
+      if (d > 0) {
+        mb.sweep([v3(c.x - side * (th / 2 + 0.014 * ws), c.y - 0.02 * ws, c.z - R * 0.82), v3(c.x - side * (th / 2 + 0.018 * ws), c.y - 0.02 * ws, c.z), v3(c.x - side * (th / 2 + 0.014 * ws), c.y - 0.02 * ws, c.z + R * 0.82)], [[0.007 * ws, 0.014 * ws], [0.011 * ws, 0.0125 * ws], [0.007 * ws, 0.014 * ws]], fine ? 8 : 5, { color: rgb('#4a3020'), skin: sk, up: v3(1, 0, 0), capStart: true, capEnd: true });
         mb.surface = SURF.leather;
-        mb.box(v3(c.x - side * (th / 2 + 0.006 * ws), c.y + 0.12 * ws, c.z), 0.008 * ws, 0.035 * ws, 0.2 * ws, { color: rgb('#3a2414'), skin: sk });
+        mb.sweep([v3(c.x - side * th / 2, c.y + 0.12 * ws, c.z - 0.1 * ws), v3(c.x - side * (th / 2 + 0.03 * ws), c.y + 0.12 * ws, c.z), v3(c.x - side * th / 2, c.y + 0.12 * ws, c.z + 0.1 * ws)], [[0.003 * ws, 0.017 * ws]], 4, { color: rgb('#3a2414'), skin: sk, up: v3(1, 0, 0) });
       }
-      // Rand
+      // Eisenrand mit Klammern, getriebener Buckel mit Flansch
       mb.surface = SURF.metal;
-      const rimN = d === 0 ? 14 : fine ? 36 : 20;
-      const rim: THREE.Vector3[] = [];
-      for (let q = 0; q <= rimN; q++) {
-        const a = (q / rimN) * PI * 2;
-        rim.push(v3(c.x, c.y + Math.cos(a) * R, c.z + Math.sin(a) * R));
-      }
-      mb.sweep(rim, [[0.016 * ws, 0.012 * ws]], fine ? 6 : 4, { group: G_METAL, color: it.c3, skin: sk });
-      // Buckel (Fein mit Flansch und Nieten)
-      mb.ellipsoid(v3(c.x + side * (th / 2 + 0.024 * ws), c.y, c.z), 0.03 * ws, 0.065 * ws, 0.065 * ws, fine ? 7 : 4, fine ? 16 : 10, { group: G_METAL, color: it.c3, skin: sk });
+      const rim: THREE.Vector3[] = [], rimN = d === 0 ? 14 : fine ? 44 : 22;
+      for (let q = 0; q <= rimN; q++) { const a = (q / rimN) * PI * 2; rim.push(v3(c.x, c.y + Math.cos(a) * R, c.z + Math.sin(a) * R)); }
+      mb.sweep(rim, [[0.0165 * ws, 0.0095 * ws]], fine ? 7 : 4, { group: G_METAL, color: it.c3, skin: sk, up: v3(1, 0, 0), n: 2.8 });
+      const boss: [number, number][] = [[0.079, -0.002], [0.079, 0.0035], [0.064, 0.005], [0.06, 0.009], [0.055, 0.024], [0.043, 0.0375], [0.024, 0.0455], [0.011, 0.0475], [0.009, 0.053], [0, 0.057]];
+      lathe(mb, v3(c.x + side * (th / 2 + dome(0.07 * ws)), c.y, c.z), (fine ? boss : boss.filter((_, i) => i % 3 === 0)).map(([r, y]) => [r * ws, y * ws] as [number, number]), d === 0 ? 7 : fine ? 20 : 11, it.c3, sk, G_METAL, X);
       if (fine) {
-        const fl: THREE.Vector3[] = [];
-        for (let q = 0; q <= 18; q++) {
-          const a = (q / 18) * PI * 2;
-          fl.push(v3(c.x + side * (th / 2 + 0.026 * ws), c.y + Math.cos(a) * 0.072 * ws, c.z + Math.sin(a) * 0.072 * ws));
-        }
-        mb.sweep(fl, [[0.004 * ws, 0.009 * ws]], 4, { group: G_METAL, color: scaleRGB(it.c3, 0.85), skin: sk, up: v3(1, 0, 0) });
-        const rv: THREE.Vector3[] = [];
-        for (let q = 0; q < 8; q++) {
-          const a = (q / 8) * PI * 2 + 0.2;
-          rv.push(v3(c.x + side * (th / 2 + 0.03 * ws), c.y + Math.cos(a) * 0.074 * ws, c.z + Math.sin(a) * 0.074 * ws));
-        }
-        for (let q = 0; q < 16; q++) {
-          const a = (q / 16) * PI * 2;
-          const r = R - 0.03 * ws;
-          const dome = (1 - (r / R) * (r / R)) * 0.025 * ws;
-          rv.push(v3(c.x + side * (th / 2 + dome + 0.002 * ws), c.y + Math.cos(a) * r, c.z + Math.sin(a) * r));
-        }
-        rivetsAt(mb, rv, v3(side, 0, 0), 0.0055 * ws, mix(it.c3, [1, 1, 1], 0.15), sk);
+        const rv: THREE.Vector3[] = [], hi = mix(it.c3, [1, 1, 1], 0.2);
+        for (let q = 0; q < 8; q++) { const a = (q / 8) * PI * 2 + 0.2; rv.push(v3(c.x + side * (th / 2 + dome(0.07 * ws) + 0.0052 * ws), c.y + Math.cos(a) * 0.0715 * ws, c.z + Math.sin(a) * 0.0715 * ws)); }
+        for (let q = 0; q < 16; q++) { const a = ((q + 0.5) / 16) * PI * 2, r = R * (0.985 - band / 2); rv.push(v3(c.x + side * (th / 2 + dome(r) + 0.0022 * ws), c.y + Math.cos(a) * r, c.z + Math.sin(a) * r)); }
+        rivetsAt(mb, rv, X, 0.0056 * ws, hi, sk);
+        for (let q = 0; q < 8; q++) { const a = (q / 8) * PI * 2, D3 = v3(0, Math.cos(a), Math.sin(a)); mb.sweep([c.clone().addScaledVector(D3, R - 0.034 * ws).add(v3(side * (th / 2 + dome(R - 0.034 * ws) + 0.002 * ws), 0, 0)), c.clone().addScaledVector(D3, R - 0.006 * ws).add(v3(side * 0.0165 * ws, 0, 0)), c.clone().addScaledVector(D3, R + 0.0105 * ws)], [[0.0022 * ws, 0.011 * ws], [0.0022 * ws, 0.011 * ws], [0.002 * ws, 0.01 * ws]], 5, { group: G_METAL, color: scaleRGB(it.c3, 0.82), skin: sk, up: X, capStart: true }); }
       }
       break;
     }
     case 'shield_heater': {
-      const W = 0.25 * ws;
-      const Hh = 0.6 * ws;
-      const c = v3(o.x + side * 0.05 * ws, o.y + 0.1 * ws, o.z);
-      const widthAt = (v: number) => (v < 0.38 ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((v - 0.38) / 0.62, 2))));
-      const P = (u: number, v: number, front: number, out: THREE.Vector3) => {
-        const z = u * W * widthAt(v);
-        const y = Hh * 0.38 - v * Hh;
-        const bulge = (1 - u * u) * 0.03 * ws;
-        out.set(c.x + side * (front * 0.012 * ws + bulge * (front > 0 ? 1 : 0.8)), c.y + y, c.z + z);
-        return out;
+      const Wd = 0.25 * ws, Hh = 0.62 * ws, c = v3(o.x + side * 0.05 * ws, o.y + 0.1 * ws, o.z), X = v3(side, 0, 0);
+      const widthAt = (v: number): number => (v < 0.34 ? 1 : Math.max(0, 1 - ((v - 0.34) / 0.66) ** 2.1));
+      const yAt = (v: number): number => Hh * 0.38 - v * Hh;
+      const front = (z: number, y: number): number => 0.012 * ws + (1 - (z / Wd) ** 2) * 0.034 * ws + (y - 0) * 0;
+      const P = (u: number, v: number, f: number, out: THREE.Vector3): THREE.Vector3 => {
+        const z = u * Wd * widthAt(v), top = v === 0 ? (1 - Math.abs(u)) * 0.012 * ws : 0;
+        return out.set(c.x + side * (f > 0 ? front(z, 0) * f : f * 0.012 * ws + (1 - (z / Wd) ** 2) * 0.026 * ws), c.y + yAt(v) + top, c.z + z);
       };
-      const hr = d === 0 ? 5 : fine ? 14 : 9;
-      const hc = d === 0 ? 5 : fine ? 13 : 9;
-      mb.surface = SURF.wood;
-      mb.grid(hr, hc, false, (i, j, out) => P((j / (hc - 1)) * 2 - 1, i / (hr - 1), 1, out), {
-        skin: sk,
-        color: fine
-          ? (_i, _j, _x, y, z, out) => {
-              // senkrechte Bretter, leichte Abnutzung
-              const pz = (z - c.z) / (W / 2.5);
-              const f = Math.abs(pz - Math.round(pz)) < 0.05 ? 0.78 : 1 - 0.05 * hash3(Math.floor(pz) * 3.3, Math.floor(y * 9), 1);
-              out[0] = it.c1[0] * f;
-              out[1] = it.c1[1] * f;
-              out[2] = it.c1[2] * f;
-            }
-          : it.c1,
-        jitter: 0.03,
+      const hr = d === 0 ? 5 : fine ? 18 : 8, hc = d === 0 ? 5 : fine ? 13 : 6;
+      mb.surface = SURF.leather;
+      mb.grid(hr, hc, false, (i, j, out) => void P((j / (hc - 1)) * 2 - 1, i / (hr - 1), 1, out), {
+        skin: sk, facing: X,
+        color: fine ? (_i, _j, _x, y, z, out) => { const e = Math.max(Math.abs(z - c.z) / Wd, Math.max(0, (c.y - y) / (Hh * 0.62))), f = (0.97 + 0.04 * hash3(Math.round(y * 40), Math.round(z * 40), 1)) * (1.04 - 0.2 * e * e); for (let k = 0; k < 3; k++) out[k] = it.c1[k] * f; } : it.c1,
       });
-      // Wappen: Eiche (Krone + Stamm)
-      const ex = c.x + side * (0.012 * ws + 0.03 * ws + 0.004 * ws);
-      const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), v3(side, 0, 0));
-      mb.ellipsoid(v3(ex, c.y + 0.07 * ws, c.z), 0.13 * ws, 0.1 * ws, 0.006 * ws, 3, 10, { color: it.c2, skin: sk }, q);
-      for (const dz of [-0.07, 0, 0.07]) mb.ellipsoid(v3(ex, c.y + 0.11 * ws + Math.abs(dz) * -0.4 * ws, c.z + dz * ws), 0.055 * ws, 0.05 * ws, 0.007 * ws, 2, 8, { color: it.c2, skin: sk }, q);
-      mb.box(v3(ex - side * 0.002 * ws, c.y - 0.06 * ws, c.z), 0.008 * ws, 0.16 * ws, 0.035 * ws, { color: it.c2, skin: sk });
-      mb.box(v3(ex - side * 0.002 * ws, c.y - 0.13 * ws, c.z), 0.008 * ws, 0.02 * ws, 0.09 * ws, { color: it.c2, skin: sk });
-      mb.grid(d === 0 ? 4 : 9, d === 0 ? 4 : 9, false, (i, j, out) => P((j / (d === 0 ? 3 : 8)) * 2 - 1, i / (d === 0 ? 3 : 8), -1, out), { color: rgb('#5a4028'), skin: sk, orient: -1 });
-      mb.surface = SURF.metal;
-      const rim: THREE.Vector3[] = [];
-      for (let q = 0; q <= 20; q++) {
-        const t = q / 20;
-        let u: number, v: number;
-        if (t < 0.25) { u = -1 + t * 8; v = 0; }
-        else if (t < 0.625) { u = 1; v = (t - 0.25) / 0.375; }
-        else { u = -1; v = 1 - (t - 0.625) / 0.375; }
-        if (t >= 0.25 && t < 0.625) u = 1;
-        rim.push(P(u, Math.min(v, 0.999), 0.3, new THREE.Vector3()));
-      }
-      // Rand als zwei Seiten + Oberkante
-      const left: THREE.Vector3[] = [];
-      const right: THREE.Vector3[] = [];
-      for (let q = 0; q <= 10; q++) {
-        const v = q / 10;
-        right.push(P(1, Math.min(v, 0.995), 0.3, new THREE.Vector3()));
-        left.push(P(-1, Math.min(v, 0.995), 0.3, new THREE.Vector3()));
-      }
-      mb.sweep(right, [[0.012 * ws, 0.012 * ws]], fine ? 6 : 4, { group: G_METAL, color: it.c3, skin: sk });
-      mb.sweep(left, [[0.012 * ws, 0.012 * ws]], fine ? 6 : 4, { group: G_METAL, color: it.c3, skin: sk });
-      mb.sweep([P(-1, 0, 0.3, new THREE.Vector3()), P(1, 0, 0.3, new THREE.Vector3())], [[0.012 * ws, 0.012 * ws]], fine ? 6 : 4, { group: G_METAL, color: it.c3, skin: sk });
+      mb.surface = SURF.wood;
+      const hb = d === 0 ? 4 : fine ? 8 : 3;
+      mb.grid(hb, hb, false, (i, j, out) => void P((j / (hb - 1)) * 2 - 1, i / (hb - 1), -1, out), { color: rgb('#5a4028'), skin: sk, facing: v3(-side, 0, 0) });
       if (fine) {
-        // Nieten entlang des Randes und Umrandung des Wappens
-        const rv: THREE.Vector3[] = [];
-        for (let q = 1; q < 10; q++) {
-          const v = q / 10;
-          for (const u of [-0.86, 0.86]) rv.push(P(u, v, 1, new THREE.Vector3()).add(v3(side * 0.003 * ws, 0, 0)));
-        }
-        for (const u of [-0.5, 0, 0.5]) rv.push(P(u, 0.04, 1, new THREE.Vector3()).add(v3(side * 0.003 * ws, 0, 0)));
-        rivetsAt(mb, rv, v3(side, 0, 0), 0.0055 * ws, mix(it.c3, [1, 1, 1], 0.15), sk);
+        mb.surface = SURF.leather;
+        for (const y of [0.09, -0.07]) mb.sweep([v3(c.x, c.y + y * ws, c.z - 0.11 * ws), v3(c.x - side * 0.03 * ws, c.y + y * ws, c.z), v3(c.x, c.y + y * ws, c.z + 0.11 * ws)], [[0.003 * ws, 0.016 * ws]], 5, { color: rgb('#3a2414'), skin: sk, up: X });
       }
-      void rim;
+      // Wappen: Eiche mit gebuckelter Krone, Stamm und Wurzeln – erhaben
+      if (d > 0) {
+        mb.surface = SURF.trim;
+        const surf = (z: number, _y: number): number => front(z, 0) + 0.0004 * ws, m = fine ? 42 : 15, crown: [number, number][] = [];
+        for (let q = 0; q < m; q++) { const a = (q / m) * PI * 2, lobe = 1 + 0.13 * Math.abs(Math.sin(a * 3.5 + 0.3)) ** 0.6 - 0.06; crown.push([Math.sin(a) * 0.128 * ws * lobe, Math.cos(a) * 0.1 * ws * lobe]); }
+        relief(mb, v3(c.x, c.y + 0.075 * ws, c.z), side, crown, 0.0075 * ws, surf, it.c2, sk);
+        const trunk: [number, number][] = ([[0, 0.075], [0.014, 0.07], [0.016, 0.02], [0.021, -0.028], [0.034, -0.05], [0.062, -0.066], [0.06, -0.075], [0.03, -0.07], [0.012, -0.062], [0, -0.084], [-0.012, -0.062], [-0.03, -0.07], [-0.06, -0.075], [-0.062, -0.066], [-0.034, -0.05], [-0.021, -0.028], [-0.016, 0.02], [-0.014, 0.07]] as [number, number][]).filter((_, q) => fine || ![1, 2, 7, 11, 16, 17].includes(q)).map(([z, y]) => [z * ws, y * ws]);
+        relief(mb, v3(c.x, c.y - 0.05 * ws, c.z), side, trunk, 0.007 * ws, surf, it.c2, sk);
+        if (fine) for (const [z, y, r] of [[0, 0.115, 0.042], [-0.062, 0.095, 0.037], [0.062, 0.097, 0.037], [-0.034, 0.055, 0.04], [0.036, 0.052, 0.04], [0.088, 0.058, 0.03], [-0.088, 0.058, 0.03], [0.002, 0.08, 0.03]]) {
+          // Laubballen in der Krone
+          const ball: [number, number][] = [];
+          for (let q = 0; q < 18; q++) { const a = (q / 18) * PI * 2, l = 1 + 0.1 * Math.abs(Math.sin(a * 3 + z * 40)); ball.push([Math.sin(a) * r * ws * l, Math.cos(a) * r * 0.86 * ws * l]); }
+          relief(mb, v3(c.x + side * 0.0052 * ws, c.y + y * ws, c.z + z * ws), side, ball, 0.0062 * ws, (q) => front(z * ws + q, 0), it.c2, sk);
+        }
+      }
+      // Rand umlaufend, innen eine schmale Zierleiste
+      mb.surface = SURF.metal;
+      const edge = (k: number, f: number, m: number): THREE.Vector3[] => {
+        const pts: THREE.Vector3[] = [], q0 = Math.max(3, m >> 2);
+        for (let q = 0; q <= q0; q++) pts.push(P(-1 + (2 * q) / q0, 0, f, new THREE.Vector3()));
+        for (let q = 1; q <= m; q++) pts.push(P(1, 1 - (1 - q / m) ** 1.35, f, new THREE.Vector3()));
+        for (let q = 1; q <= m; q++) pts.push(P(-1, 1 - (q / m) ** 1.35, f, new THREE.Vector3()));
+        const mid = v3(0, c.y + yAt(0.4), c.z);
+        for (const p of pts) { if (k < 1) { p.y = mid.y + (p.y - mid.y) * k; p.z = mid.z + (p.z - mid.z) * k; p.x = c.x + side * (front(p.z - c.z, 0) + (fine ? 0.0016 : 0.003) * ws); } }
+        return pts;
+      };
+      mb.sweep(edge(1, 0.45, d === 0 ? 4 : fine ? 16 : 6), [[0.015 * ws, 0.0095 * ws]], fine ? 7 : 4, { group: G_METAL, color: it.c3, skin: sk, up: X, n: 2.6 });
+      if (d > 0) mb.sweep(edge(0.875, 1, fine ? 14 : 6), [[0.0022 * ws, 0.0058 * ws]], fine ? 4 : 3, { color: it.c2, skin: sk, up: X });
+      if (fine) {
+        const rv = edge(0.94, 1, 9).filter((_, i) => i % 2 === 0).map((p) => p.add(v3(side * 0.001 * ws, 0, 0)));
+        rivetsAt(mb, rv, X, 0.0052 * ws, mix(it.c3, [1, 1, 1], 0.2), sk);
+      }
       break;
     }
     case 'lantern': {
@@ -565,51 +304,31 @@ export function buildOffItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: T
       const top = -0.06 * sz;
       // Bügel
       const loop: THREE.Vector3[] = [];
-      for (let q = 0; q <= 8; q++) {
-        const a = (q / 8) * PI;
+      const ln = fine ? 16 : 8;
+      for (let q = 0; q <= ln; q++) {
+        const a = (q / ln) * PI;
         loop.push(v3(lo.x, lo.y + top + Math.sin(a) * 0.06 * sz, lo.z + Math.cos(a) * 0.035 * sz));
       }
-      mb.sweep(loop, [[0.004 * sz, 0.004 * sz]], 4, { group: G_METAL, color: it.c1, skin: skLantern });
-      const capY = lo.y + top;
-      // Dach
-      mb.tube(
-        [
-          { c: v3(lo.x, capY + 0.012 * sz, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0, rv: 0 },
-          { c: v3(lo.x, capY + 0.008 * sz, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0.012 * sz, rv: 0.012 * sz },
-          { c: v3(lo.x, capY - 0.025 * sz, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0.05 * sz, rv: 0.05 * sz },
-          { c: v3(lo.x, capY - 0.03 * sz, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0.052 * sz, rv: 0.052 * sz },
-          { c: v3(lo.x, capY - 0.034 * sz, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0, rv: 0 },
-        ],
-        8,
-        { group: G_METAL, color: it.c1, skin: skLantern },
-      );
-      const g0 = capY - 0.034 * sz, g1 = g0 - 0.12 * sz;
-      // Glas
-      mb.tube(
-        [
-          { c: v3(lo.x, g0, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0.036 * sz, rv: 0.036 * sz },
-          { c: v3(lo.x, (g0 + g1) / 2, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0.042 * sz, rv: 0.042 * sz },
-          { c: v3(lo.x, g1, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0.036 * sz, rv: 0.036 * sz },
-        ],
-        8,
-        { group: G_GLOW, color: scaleRGB(it.c2, 0.55), skin: skLantern },
-      );
-      // Streben
-      for (let q = 0; q < 4; q++) {
-        const a = (q / 4) * PI * 2 + PI / 4;
-        const pts = [v3(lo.x + Math.sin(a) * 0.038 * sz, g0, lo.z + Math.cos(a) * 0.038 * sz), v3(lo.x + Math.sin(a) * 0.045 * sz, (g0 + g1) / 2, lo.z + Math.cos(a) * 0.045 * sz), v3(lo.x + Math.sin(a) * 0.038 * sz, g1, lo.z + Math.cos(a) * 0.038 * sz)];
-        mb.sweep(pts, [[0.004 * sz, 0.004 * sz]], 4, { group: G_METAL, color: it.c1, skin: skLantern });
+      mb.sweep(loop, [[0.0036 * sz, 0.0036 * sz]], fine ? 7 : 4, { group: G_METAL, color: it.c1, skin: skLantern });
+      const capY = lo.y + top, g0 = capY - 0.034 * sz, g1 = g0 - 0.12 * sz, seg = d === 0 ? 6 : fine ? 18 : 9, dark = scaleRGB(it.c1, 0.72), hi = mix(it.c1, [1, 1, 1], 0.18);
+      const turned = (prof: [number, number][], col: RGB | ColorFn, group = G_METAL): void => lathe(mb, lo, prof.map(([r, y]) => [r * sz, y - lo.y] as [number, number]), seg, col, skLantern, group);
+      // Dach: geschweifte Haube mit Luftkranz, Traufe überstehend
+      const Y = (k: number): number => capY + k * sz;
+      turned(fine ? [[0, Y(0.016)], [0.008, Y(0.015)], [0.0095, Y(0.009)], [0.0065, Y(0.005)], [0.0175, Y(0.002)], [0.019, Y(-0.001)], [0.0165, Y(-0.004)], [0.0165, Y(-0.0105)], [0.022, Y(-0.013)], [0.03, Y(-0.0175)], [0.042, Y(-0.0245)], [0.054, Y(-0.0285)], [0.0555, Y(-0.0315)], [0.052, Y(-0.034)], [0.037, Y(-0.0345)]] : [[0, Y(0.014)], [0.0095, Y(0.009)], [0.019, Y(0.0)], [0.0165, Y(-0.009)], [0.035, Y(-0.021)], [0.055, Y(-0.03)], [0.036, Y(-0.0345)]],
+        (i2, j2, _x, _y, _z, out) => { const v = fine && i2 >= 6 && i2 <= 7 && j2 % 3 === 0 ? 0.25 : i2 === (fine ? 12 : 5) ? 1.15 : 0.95; for (let k = 0; k < 3; k++) out[k] = Math.min(1, it.c1[k] * v); });
+      // Glas, leicht gebaucht, unten heller
+      turned([0, 0.2, 0.5, 0.8, 1].map((t) => [0.035 + 0.0065 * Math.sin(t * PI), g1 + (g0 - g1) * t] as [number, number]), (i2, _j, _x, _y, _z, out) => { const k = [0.62, 0.72, 0.6, 0.45, 0.34][i2]; for (let q = 0; q < 3; q++) out[q] = it.c2[q] * k; }, G_GLOW);
+      // Streben, Ringe, Boden mit Füßchen
+      const posts = d === 0 ? 4 : 6;
+      for (let q = 0; q < posts; q++) {
+        const a = (q / posts) * PI * 2 + PI / 6, m = fine ? 6 : 2, pts: THREE.Vector3[] = [];
+        for (let k = 0; k <= m; k++) { const t = k / m, r = (0.0375 + 0.0068 * Math.sin(t * PI)) * sz; pts.push(v3(lo.x + Math.sin(a) * r, g1 + (g0 - g1) * t, lo.z + Math.cos(a) * r)); }
+        mb.sweep(pts, [[0.0028 * sz, 0.0028 * sz]], fine ? 5 : 3, { group: G_METAL, color: it.c1, skin: skLantern });
       }
-      // Boden
-      mb.tube(
-        [
-          { c: v3(lo.x, g1 + 0.002 * sz, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0.046 * sz, rv: 0.046 * sz },
-          { c: v3(lo.x, g1 - 0.018 * sz, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0.046 * sz, rv: 0.046 * sz },
-          { c: v3(lo.x, g1 - 0.02 * sz, lo.z), u: v3(1, 0, 0), v: v3(0, 0, 1), ru: 0, rv: 0 },
-        ],
-        8,
-        { group: G_METAL, color: it.c1, skin: skLantern },
-      );
+      if (fine) for (const t of [0.34, 0.68]) { const r = (0.0375 + 0.0068 * Math.sin(t * PI)) * sz, ring: THREE.Vector3[] = []; for (let q = 0; q <= 24; q++) { const a = (q / 24) * PI * 2; ring.push(v3(lo.x + Math.cos(a) * r, g1 + (g0 - g1) * t, lo.z + Math.sin(a) * r)); } mb.sweep(ring, [[0.002 * sz, 0.002 * sz]], 4, { group: G_METAL, color: it.c1, skin: skLantern }); }
+      turned(fine ? [[0.036, g1 + 0.004 * sz], [0.0475, g1 + 0.0035 * sz], [0.049, g1], [0.0455, g1 - 0.004 * sz], [0.0445, g1 - 0.013 * sz], [0.05, g1 - 0.017 * sz], [0.0505, g1 - 0.021 * sz], [0.046, g1 - 0.0225 * sz], [0, g1 - 0.0225 * sz]] : [[0.036, g1 + 0.003 * sz], [0.0485, g1 + 0.001 * sz], [0.0445, g1 - 0.009 * sz], [0.0505, g1 - 0.02 * sz], [0, g1 - 0.0225 * sz]], (i2, _j, _x, _y, _z, out) => { const c3 = i2 === (fine ? 2 : 1) || i2 === (fine ? 6 : 3) ? hi : it.c1; out[0] = c3[0]; out[1] = c3[1]; out[2] = c3[2]; });
+      turned([[0.036, g1 + 0.0035 * sz], [0, g1 + 0.0035 * sz]], dark);
+      if (fine) for (let q = 0; q < 4; q++) { const a = (q / 4) * PI * 2 + 0.4; mb.ellipsoid(v3(lo.x + Math.sin(a) * 0.041 * sz, g1 - 0.0255 * sz, lo.z + Math.cos(a) * 0.041 * sz), 0.006 * sz, 0.005 * sz, 0.006 * sz, 5, 8, { group: G_METAL, color: it.c1, skin: skLantern }); }
       // Flamme
       const fy = g1 + 0.045 * sz;
       mb.ellipsoid(v3(lo.x, fy, lo.z), 0.011 * sz, 0.024 * sz, 0.011 * sz, 4, 6, { group: G_GLOW, color: [1.6, 1.05, 0.45], skin: skLantern });
@@ -629,13 +348,11 @@ export function buildOffItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: T
       const yw = 0.2 * sz;
       cyl(mb, lo, yb, yw, 0.012 * sz, 0.016 * sz, wood, skLantern, G_MATTE, 7);
       mb.surface = SURF.cloth;
-      // Wollwickel mit verkohlten Rändern (gestapelte Ringe)
-      for (let q = 0; q < 4; q++) {
-        const y = lo.y + yw - 0.012 * sz + q * 0.02 * sz;
-        const r = (0.026 - Math.abs(q - 1.5) * 0.003) * sz;
-        const col = q === 3 ? scaleRGB(wrap, 0.35) : q % 2 ? scaleRGB(wrap, 0.75) : wrap;
-        mb.ellipsoid(v3(lo.x, y, lo.z), r, 0.013 * sz, r, 3, 8, { color: col, skin: skLantern });
-      }
+      // Wollwickel: überlappende Stoffbahnen, nach oben verkohlt
+      mb.ellipsoid(v3(lo.x, lo.y + yw + 0.018 * sz, lo.z), 0.021 * sz, 0.05 * sz, 0.021 * sz, d === 0 ? 4 : 7, fine ? 14 : 8, { color: scaleRGB(wrap, 0.3), skin: skLantern });
+      boundGrip(mb, lo, yw - 0.032 * sz, yw + 0.026 * sz, 0.0225 * sz, wrap, skLantern, undefined, 0.3);
+      boundGrip(mb, lo, yw + 0.024 * sz, yw + 0.056 * sz, 0.0235 * sz, scaleRGB(wrap, 0.16), skLantern, undefined, 0.22);
+      if (d > 0) ferrule(mb, lo, yw - 0.05 * sz, yw - 0.032 * sz, 0.0175 * sz, rgb('#4a4640'), skLantern);
       // Kohle-Glut im Kopf
       const ty = lo.y + yw + 0.068 * sz;
       mb.ellipsoid(v3(lo.x, ty, lo.z), 0.021 * sz, 0.012 * sz, 0.021 * sz, 3, 8, { group: G_GLOW, color: [0.62, 0.09, 0.012], skin: skLantern });
@@ -718,9 +435,15 @@ function buildBookClosed(mb: MeshBuilder, c: THREE.Vector3, ws: number, cover: R
     for (const sy of [1, -1]) mb.box(c.clone().add(v3(sx * (T / 2 + 0.0005 * ws), sy * (Hh / 2 - 0.012 * ws), D / 2 - 0.012 * ws)), 0.002 * ws, 0.026 * ws, 0.026 * ws, { group: G_METAL, color: metal, skin: sk });
   }
   mb.surface = SURF.leather;
-  mb.sweep([c.clone().add(v3(T / 2 + 0.001 * ws, 0, D * 0.2)), c.clone().add(v3(T / 2 + 0.002 * ws, 0, D / 2 + 0.003 * ws)), c.clone().add(v3(-T / 2 - 0.002 * ws, 0, D / 2 + 0.003 * ws)), c.clone().add(v3(-T / 2 - 0.001 * ws, 0, D * 0.2))], [[0.0018 * ws, 0.012 * ws]], 3, { color: scaleRGB(cover, 0.75), skin: sk, up: v3(0, 1, 0) });
+  // Schließe: Riemen liegt um den Schnitt, vorn mit Dorn; Mittelstück mit Buckeln auf beiden Deckeln
+  const e = T / 2 + 0.0012 * ws, f = D / 2 + 0.0012 * ws;
+  mb.sweep([v3(e, 0, D * 0.18), v3(e, 0, f * 0.96), v3(e * 0.9, 0, f), v3(-e * 0.9, 0, f), v3(-e, 0, f * 0.96), v3(-e, 0, D * 0.18)].map((p) => p.add(c)), [[0.0075 * ws, 0.0011 * ws]], 4, { color: scaleRGB(cover, 0.6), skin: sk, up: v3(0, 1, 0), capStart: true, capEnd: true });
   mb.surface = SURF.metal;
-  mb.box(c.clone().add(v3(T / 2 + 0.003 * ws, 0, D * 0.3)), 0.003 * ws, 0.018 * ws, 0.014 * ws, { group: G_METAL, color: metal, skin: sk });
+  mb.box(c.clone().add(v3(e, 0, D * 0.24)), 0.003 * ws, 0.02 * ws, 0.015 * ws, { group: G_METAL, color: metal, skin: sk });
+  for (const sx of [1, -1]) {
+    lathe(mb, c.clone().add(v3((sx * T) / 2, 0, -D * 0.06)), ([[0.0235, 0], [0.0235, 0.0012], [0.0195, 0.002], [0.0175, 0.0012], [0.009, 0.0012], [0.0075, 0.003], [0, 0.0042]] as [number, number][]).map(([r, y]) => [r * ws, y * ws]), 14, metal, sk, G_METAL, v3(sx, 0, 0));
+    for (const sy of [1, -1]) mb.box(c.clone().add(v3(sx * (T / 2 + 0.0004 * ws), sy * (Hh / 2 - 0.014 * ws), -D * 0.4)), 0.0018 * ws, 0.0035 * ws, D * 0.2, { group: G_METAL, color: metal, skin: sk });
+  }
   mb.surface = prev;
 }
 

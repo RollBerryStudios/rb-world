@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EICHENFURT } from '../src/data/world/eichenfurt';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ITEMS } from '../src/data/items';
+import { armsGeo } from '../src/engine/builders/figure_parts';
 import { createHeightfield, type Heightfield } from '../src/world/heightfield';
 import { createMaterialLibrary } from '../src/engine/builders/materials';
 import { createBuildContext, finalizeBuildContext } from '../src/engine/builders/sink';
@@ -16,6 +18,7 @@ import type { BuiltArea, LightAnchor } from '../src/engine/types';
  *   ?view=market|farm|cemetery|clearing|fisher   Außenrequisiten (+ &night=1, &b1=1 echte Gebäude von B1)
  *   ?interior=tavern|store|smithy|herbalist|temple|townhall|house_mahlstein|crypt  (+ &top=1 Draufsicht, &night=1)
  *   ?gallery=barrel:1,well,cart&cols=3&step=4&dist=9   einzelne Requisiten auf ebener Wiese
+ *   ?arms=1&d=2                                  Waffen und Schilde der Figuren (d = Detailstufe)
  *   ?items=1                                     alle Gegenstandsmodelle
  *   &studio=1 Arbeitslicht im Innenraum   &hud=0 ohne Einblendungen
  *   &cam=x,y,z,tx,ty,tz  Kameraposition/-ziel   &open=1 Türen/Deckel offen, Amulett sichtbar
@@ -289,6 +292,33 @@ function interior(id: string) {
   return { ms, colliders: area.colliders.length, lights: area.lights.length, handles: Object.keys(area.handles).length, doors: Object.keys(area.doors).join(',') };
 }
 
+// ───────────────────────────── Waffen ─────────────────────────────
+
+/** ?arms=1&kinds=sword,mace&d=2 – Waffen und Nebenhand-Gegenstände der Figuren, aufrecht nebeneinander (d = Detailstufe) */
+function arms() {
+  const all = ITEMS.filter((i) => (i.slot === 'mainHand' || i.slot === 'offHand') && i.visual && i.visual.kind !== 'lute');
+  const kinds = params.get('kinds')?.split(','), list = kinds ? all.filter((i) => kinds.includes(i.visual!.kind) || kinds.includes(i.id)) : all;
+  const cols = Number(params.get('cols') ?? 11), sp = Number(params.get('sp') ?? 0.42), rowH = Number(params.get('rowh') ?? 1.75), d = Number(params.get('d') ?? 1) as 1 | 2;
+  scene.background = new THREE.Color('#5c646c');
+  const mk = (metal: boolean) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: metal ? 0.34 : 0.72, metalness: metal ? 0.75 : 0, envMapIntensity: metal ? 0.8 : 0.3 });
+  const M = mk(true), V = mk(false), G = new THREE.MeshBasicMaterial({ vertexColors: true });
+  let tris = 0;
+  list.forEach((it, i) => {
+    const v = it.visual!, a = armsGeo(v.kind, v.color, v.color2 ?? '#6a4a2a', v.color3 ?? '#b08a3a', d), g = new THREE.Group();
+    for (const [geo, m] of [[a.metal, M], [a.matte, V], [a.glow, G]] as const) if (geo) { g.add(Object.assign(new THREE.Mesh(geo, m), { castShadow: true, receiveShadow: true })); tris += geo.index!.count / 3; }
+    g.position.set((i % cols - (Math.min(cols, list.length) - 1) / 2) * sp, -Math.floor(i / cols) * rowH, 0);
+    g.rotation.y = Number(params.get('ry') ?? (it.slot === 'offHand' ? -1.2 : -1.05));
+    scene.add(g);
+  });
+  const sun = new THREE.DirectionalLight('#fff4e0', 1.9);
+  sun.position.set(3, 5, 6);
+  scene.add(sun, new THREE.HemisphereLight('#c8dcf0', '#5a5040', 0.35));
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+  const rows = Math.ceil(list.length / cols), y = Number(params.get('y') ?? 0.25) - ((rows - 1) * rowH) / 2, dist = Number(params.get('dist') ?? 6);
+  setCam([0, y, dist, 0, y, 0]);
+  return { count: list.length, tris };
+}
+
 // ───────────────────────────── Gegenstände ─────────────────────────────
 
 function items() {
@@ -377,7 +407,8 @@ function colliderOverlay(a: BuiltArea) {
 async function main() {
   let meta: Record<string, unknown> = {};
   try {
-    if (params.get('items')) meta = items();
+    if (params.get('arms')) meta = arms();
+    else if (params.get('items')) meta = items();
     else if (params.get('interior')) meta = interior(params.get('interior')!);
     else if (params.get('gallery')) meta = gallery(params.get('gallery')!);
     else meta = await exterior(params.get('view') ?? 'market');

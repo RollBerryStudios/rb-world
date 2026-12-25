@@ -45,12 +45,12 @@ export const CREATURE_TRI_BUDGET: Record<MonsterModelKind, [number, number, numb
   rat: [2000, 9000, 28000],
   spider_small: [2000, 9500, 37000],
   spider: [2000, 9500, 37000],
-  goblin: [2000, 12000, 48000],
+  goblin: [2000, 12000, 50000],
   goblin_archer: [2000, 12000, 48000],
-  goblin_boss: [2000, 14900, 54000],
-  skeleton: [2000, 15500, 53000],
+  goblin_boss: [2000, 14900, 55500],
+  skeleton: [2000, 15500, 54500],
   skeleton_archer: [2000, 15500, 53000],
-  skeleton_captain: [2000, 15500, 55000],
+  skeleton_captain: [2000, 15500, 57000],
 };
 
 /** Drawcalls (Materialgruppen) je Art vor der Überarbeitung – Obergrenze für alle Stufen */

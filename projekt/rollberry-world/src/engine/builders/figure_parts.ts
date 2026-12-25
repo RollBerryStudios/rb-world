@@ -65,7 +65,7 @@ export function armsGeo(kind: string, c1: string, c2: string, c3: string, detail
     mb.detail = detail;
     const it = { id: `welt_${kind}`, kind, c1: rgb(c1), c2: rgb(c2), c3: rgb(c3), length: 1 };
     const o = v3(0, 0, 0), sk = skin1(0);
-    if (OFFHAND.has(kind)) buildOffItem(mb, it, humanBody(), o, sk, sk);
+    if (OFFHAND.has(kind)) buildOffItem(mb, it, humanBody(), o, sk, sk, 0);
     else buildMainItem(mb, it, humanBody(), o, sk);
     a = { metal: extract(mb, [G_METAL]), matte: extract(mb, [0, 3]), glow: extract(mb, [G_GLOW]) };
     armsCache.set(key, a);
