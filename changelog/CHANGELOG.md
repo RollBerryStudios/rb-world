@@ -3,6 +3,67 @@
 Alle nennenswerten Änderungen, neueste zuerst. Zahlen und Messwerte stehen ausführlich in
 [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md).
 
+## 3.0.0 – 25. Dezember 2026: Neue Gestalt
+
+Die Aufwertungen bis 2.24 haben Inhalt, Gespräche und Bedienung vorangebracht; die Modelle selbst waren dahinter
+zurückgeblieben: Köpfe wie Kugeln, Haare aus Platten, Bäume aus Ballen, Berge aus Zacken, Tiere aus Kapseln. Diese
+Version baut das sichtbar Schwache neu. Inhalt, Aufträge, Bedienung und Spielstände sind unverändert. Alles entsteht
+weiterhin im Browser, ohne externe Dateien; das Spiel bleibt eine einzige HTML-Datei.
+
+**Figuren**
+
+- **Köpfe sind modelliert statt zusammengesetzt.** Stirn, Brauenbogen, Nasenrücken, Nasenflügel, Lippen, Jochbein,
+  Kiefer und Kinn sind eine durchgehende Form aus einem Abstandsfeld, je Volk, Körperbau und Gesichtsvorlage
+  verschieden. Orks und Zwerge haben breite Kiefer, Elfen schmale. Augen sind kleiner und liegen unter Lidern – kein
+  Puppenblick mehr. Ohren sitzen am Schädel. Beim Sprechen öffnet sich der Mund bis in die Winkel.
+- **Bemalung, Narben und Sommersprossen** liegen passgenau auf der neuen Gesichtsform. Die Blattranken der Waldelfen
+  winden sich von der Schläfe um das Auge auf den Wangenknochen, der Augenbalken der Orks läuft über Nase und Lider.
+- **Haare und Bärte bestehen aus Strähnen.** Alle Frisuren und Bärte sind neu: Strähnen wachsen aus der Kopfhaut,
+  fallen über Stirn, Schläfen und Schultern und glänzen entlang der Faser. Lange Bärte liegen auf der Brust, statt
+  hindurchzustechen.
+- **Kleidung fällt in Falten.** Schultern sind rund und gehen in den Arm über; Ärmel, Tuniken und Roben haben
+  Faltenwurf, Säume und gestickte Borten. Schürzen liegen über dem Hemd. Umhang und Gugel liegen auf den Schultern
+  und gehen mit dem Arm mit – der Ärmel sticht beim Gestikulieren nicht mehr durch den Kragen.
+
+**Tiere**
+
+- Pferde, Schafe, Hühner und die Füchsin Fyra sind neu geformt (eine Haut über einem Skelett statt aneinandergesetzter
+  Kapseln), mit Fell, Mähne, Schritt, Kopfbewegung und Grasen bis zum Boden.
+
+**Landschaft**
+
+- **Bäume und Büsche tragen Laub.** Eichen, Birken, Tannen, Büsche und Hecken bestehen aus Zweigen mit Blättern.
+  Wiesen sind dichter, Weizen hat Ähren.
+- **Berge** sind ein durchgerechnetes, vom Wasser gekerbtes Gebirge mit Fels, Matten und Schnee, das in der
+  Luftperspektive zurücktritt. Wolken und Himmel sind neu, das Licht je Tageszeit abgestimmt.
+- **Felsen, Hinkelsteine und Runensteine** sind rund verwittert, mit Körnung, Rissen und Moos auf den Oberseiten.
+
+**Gespräche und Oberfläche**
+
+- **Behoben: Das Bild war in jedem Gespräch rund 1,8-fach in die Breite gezogen.** Der Ausschnitt der
+  Gesprächskamera überschrieb das Seitenverhältnis. Deshalb wirkten Gesichter im Gespräch breiter als im Spiel.
+- Die Gesprächskamera weicht jetzt auch Pferden und Schafen aus.
+- Die Völkerwahl zeigt Gesichter statt Anfangsbuchstaben.
+
+**Ebenfalls behoben**
+
+- Flimmernde Flächen am Torbogen der Alten Warte (zwei Mauern in genau derselben Ebene).
+- Ungültige Bildpunkte in Normalen und Relief, die als schwarze oder grelle Punkte aufblitzen konnten.
+
+**Kosten** (Software-Rendering, dieselben Szenen, 2.24.0 gegen 3.0.0; Einzelheiten im Prüfbericht)
+
+| | Hoch | Mittel | Niedrig |
+|---|---|---|---|
+| Markt | 354 → 428 ms | 280 → 316 ms | 128 → 148 ms |
+| Koppel | 275 → 418 ms | 188 → 257 ms | 78 → 111 ms |
+| Wald (Alte Warte) | 293 → 640 ms | 219 → 332 ms | 99 → 123 ms |
+| Taverne abends | 234 → 278 ms | 204 → 230 ms | 113 → 118 ms |
+| Programmstart bis Hauptmenü | 5,1 → 6,9 s | 4,9 → 7,5 s | 5,5 → 8,2 s |
+
+Die neue Gestalt kostet also Leistung, am meisten im Wald auf „Hoch“ (dort entfallen rund 40 % auf den Schattenwurf).
+Zeichenaufrufe je Bild bleiben gleich (höchstens zwölf mehr). Die absoluten Zahlen stammen von einem Rechner ohne
+Grafikkarte; auf echter Hardware ist 3.0.0 nicht gemessen.
+
 ## 2.24.0 – 13. November 2026: Strenge globale Nachprüfung
 
 Nach den Mängeln in den Gesprächen der Gefährten (2.23) wurde alles Übrige nach denselben Maßstäben geprüft: die

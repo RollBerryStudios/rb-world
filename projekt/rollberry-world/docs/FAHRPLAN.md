@@ -1,6 +1,11 @@
 # Fahrplan – Aufwertung von RollBerry World zum Zielbild
 
-Stand: Version 2.24.0, 13. November 2026 (abnahmefähig, siehe `docs/ABNAHME.md`).
+Stand: Version 3.0.0, 25. Dezember 2026 (siehe `docs/ABNAHME.md`).
+
+**Ziel dieser Runde (3.0):** die Modelle auf das Niveau von Inhalt und Oberfläche heben. Erreicht: Köpfe, Haare,
+Bärte, Kleidung und Tiere neu modelliert, Laub statt Ballen, Gebirge, Himmel und Felsen neu, das in die Breite
+gezogene Gesprächsbild behoben. Offen und als Nächstes sinnvoll: Leistung auf echter Hardware messen (3.0 ist deutlich
+aufwendiger, vor allem im Wald), danach Monster, Hände und Gebäude nach demselben Maßstab.
 
 **Ziel dieser Runde (2.24):** nach den Mängeln aus 2.23 alles Übrige mit denselben Maßstäben prüfen und nachbessern –
 nicht nur die Gefährten. Erreicht: Tagespläne aller Figuren gegen die wirklichen Wege gerechnet und korrigiert,
@@ -44,8 +49,7 @@ Bewohner, die sichtbar unterwegs sind, und ein Auftrag, der beides verbindet. Er
 drei Bewohner mit Tageslauf (einer zieht durchs ganze Tal), Auftrag „Wolle für den Winter“.
 
 **Ziel der laufenden Arbeit:** erst die offenen Aufgaben abarbeiten, dann den Inhalt erweitern. Offen sind noch
-(in dieser Reihenfolge): Kleidung der Figuren (Ärmel, Faltenwurf), Hände, lange Haare im Fall; Klang; Firefox
-und Safari. Der Controller ist seit 2.16 erledigt (an echter Hardware noch zu prüfen). Inhaltlich als Nächstes: die Passherberge und Hohenstein als zweites Gebiet, sobald mehrere
+(in dieser Reihenfolge): Messung auf echter Hardware, Monster und Hände, Klang, Firefox und Safari. Der Controller ist seit 2.16 erledigt (an echter Hardware noch zu prüfen). Inhaltlich als Nächstes: die Passherberge und Hohenstein als zweites Gebiet, sobald mehrere
 Regionen geladen werden können.
 
 **Zielbild:** ein hochwertiges Produkt mit Tiefe, Immersion und Abwechslung, bei guter Leistung.
@@ -69,6 +73,7 @@ Regionen geladen werden können.
 | 2.4 | Figuren, Schritt 1 | größerer Kopf, schmalere Schultern, schlankerer Hals für alle Völker |
 | 2.4 | Tastenbelegung | 14 Aktionen frei belegbar; HUD, Hilfe und Tipps nennen die gewählten Tasten |
 | 2.5 | Figuren, Schritt 2 | Umhang als Schulterkragen mit Rückenbahn in Falten (Arme frei); größere, rundere Augen ohne Schielen; Blickkontakt auf Augenhöhe; abfallende Schultern, rundere Brust, lockere Arme |
+| 3.0 | Neue Gestalt | Köpfe, Haare, Bärte, Kleidung, Tiere, Laub, Gebirge, Himmel und Felsen neu; Gesprächsbild nicht mehr verzerrt |
 | 2.24 | Strenge globale Nachprüfung | Tagespläne aller 31 Figuren gegen die wirklichen Wege; Begrüßungen aller Bewohner nach Ort; Antworten ohne Unterstellungen; Zurufe mit Orts- und Stundenfilter; Anrede nach Körperbau; tiefere Gesprächsschritte ohne vorausgesetzten Ort; Handel und Heldenerstellung in kleinen Fenstern; fünf weitere Gesprächsregeln (R11–R15), ein simulierter Tag und Regeln für Tagespläne und Zurufe als Tests |
 | 2.23 | Strenge Prüfung der Gespräche | Name vor dem Gespräch; erste Begegnungen neu; ein Sprecher je Schritt mit Namensschild und Kamera; Szenen nur mit Anwesenden; Begrüßungen nach Ort; Tagesläufe gegen Wegzeiten geprüft; zehn Gesprächsregeln als Tests |
 | 2.22 | Was der Rat beschloss | Folgeaufträge „Wo die Luft zieht“, „Wer vor uns da war“, „Das Jahr dazwischen“; Wetterschacht als zweiter Zugang zum Stollen; fünfter Ausgang „Wache der Sieben“; bedingte Tagespläne (Yaevis’ Nachtwache, Allanon am Mundloch) |
@@ -95,9 +100,9 @@ Regionen geladen werden können.
 
 | Nr. | Vorhaben | Warum | Aufwand (Schätzung) |
 |---|---|---|---|
-| 1 | **Messung auf der Zielhardware** mit dem eingebauten Leistungstest (Einstellungen → Grafik), „Hoch“ in 1080p und 1440p | Die Kosten von 2.2 sind nur unter Software-WebGL gemessen (+10 … +18 % je Bild). Vor weiteren Effekten auf „Hoch“ muss feststehen, wie viel Reserve bleibt. | ½ Tag, braucht den Rechner |
+| 1 | **Messung auf der Zielhardware** mit dem eingebauten Leistungstest (Einstellungen → Grafik), „Hoch“ in 1080p und 1440p | Seit 3.0 dringender: Software-Rendering zeigt „Hoch“ +19 … +118 % gegen 2.24. Auch die Kosten von 2.2 sind nur unter Software-WebGL gemessen (+10 … +18 % je Bild). Vor weiteren Effekten auf „Hoch“ muss feststehen, wie viel Reserve bleibt. | ½ Tag, braucht den Rechner |
 | 1b | **Ältere Gespräche inhaltlich gegenlesen**: wer weiß was, und ab wann | Die Regeln R1–R15 prüfen Form, Voraussetzungen und Ortsbezug. Dass eine Figur nur weiß, was sie wissen kann, prüft außerhalb der ersten Gespräche noch nichts; die älteren Gespräche sind nicht Satz für Satz neu gelesen. | 1–2 Tage |
-| 2 | **Figuren, Schritt 6**: Ärmel und Faltenwurf an Gewändern, Hände, lange Haare im Fall über Schultern und Rücken | Proportionen, Schulterlinie, Umhang und Augen stimmen seit 2.5, Kopfform und Haare sind seit 2.7–2.9 überarbeitet; die größte Schwäche an den Figuren sind jetzt die Gewänder und die Hände. Erzeugt bleibt erzeugt – die Obergrenze ist ein stimmiger, stilisierter Figurenstil, kein Fotorealismus. | 3–5 Tage |
+| 2 | **Figuren und Monster**: Hände mit freien Fingern, schwingende Haare und Umhänge; Wölfe, Goblins, Spinnen und Skelette nach dem Maßstab der neuen Tiere (`engine/animals`) | Kleidung, Köpfe und Haare sind seit 3.0 erledigt; daneben fallen jetzt die Monster ab. | 5–8 Tage |
 | 2b | **Oberfläche, Schritt 4**: Porträts der Gesprächspartner im Tagebuch und im Verlauf, Vorschau der Figur in den Spielständen, Ladebild; Gegenstände neu zeichnen | Karte, HUD und Heldenvorschau sind seit 2.5/2.6 aufgewertet, die Gegenstandsbilder haben seit 2.15 Tintenrand und Schatten – die Zeichnungen selbst sind unverändert. | 3–5 Tage |
 | 3 | **Klang**: Raumhall je Innenraum, Schritte je Untergrund, Musik mit Motiven je Ort und für die Hauptgeschichte | Zweitgrößter Hebel für Immersion. Braucht ein Ohr – Änderungen an der Synthese sind ohne Anhören nicht zu beurteilen. | 3–5 Tage |
 | 4 | **Alle Fenster mit dem Controller**: Heldenbogen, Tagebuch, Karte und Einstellungen | Der Controller steuert seit 2.16/2.17 Spiel, Gespräche, Menüs, Inventar und Handel; diese vier Fenster brauchen noch die Maus. Geprüft ist bisher nur mit vorgetäuschtem Gamepad. | 1–2 Tage |
@@ -105,7 +110,7 @@ Regionen geladen werden können.
 | 6 | **Folgen sichtbar machen**: Ruf bei den Bewohnern (Preise, Zurufe, Gesprächsoptionen), Dorffest nach der Hauptgeschichte je Ausgang | Tiefe: Entscheidungen sollen nach dem Epilog im Dorf zu spüren sein. | 3–4 Tage |
 | 7 | **Die Gefährten weiter ins Spiel holen**: eine Figur geht sichtbar mit in den Stollen, die Wachen des fünften Ausgangs als acht einzelne Nächte, Folgen dieses Ausgangs im Dorf (Liste an der Ratstür, Dorfbewohner am Feuer) | Offen seit 2.22; die sieben sind der Mittelpunkt des Spiels. Braucht Wegfindung neben der Spielfigur. | 5–8 Tage |
 | 8 | **Zweite Region** (Hohenstein oder das Graue Joch), Fortsetzung über Vex’ „Ort im Süden“ | Umfang: aus drei bis vier Stunden werden acht bis zehn. | mehrere Wochen |
-| 9 | **Natur 2**: Baumkronen mit Blattbüscheln statt Kugeln, Bodendetail an Wegrändern, Lichtstrahlen in der Dämmerung | Bild; nachrangig, weil Wiese, Feld und Wald nach 2.2 stimmig wirken. | 3–4 Tage |
+| 9 | **Natur 2**: Bodendetail an Wegrändern, Lichtstrahlen in der Dämmerung | Laub ist seit 3.0 erledigt; der Rest ist nachrangig. | 2 Tage |
 | 10 | Firefox und Safari prüfen; `game.ts` (rund 3 700 Zeilen) in Teilbereiche zerlegen | Reichweite und Wartbarkeit vor der zweiten Region. | 2–3 Tage |
 
 ## Grundsätze für die weiteren Schritte

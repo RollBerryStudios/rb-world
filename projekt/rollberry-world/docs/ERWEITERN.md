@@ -350,13 +350,20 @@ Figur hindurch oder bleibt hängen.
   `door`/`lid`/`leaf` oder tragen `userData.dynamic = true`; sonst werden ihre Matrizen eingefroren und sie bewegen
   sich nicht mehr.
 - **Vegetation:** Bäume haben drei Stufen (voll, vereinfacht, Impostor ab `treeLod1`, siehe `nature/impostor.ts`).
-  Neue Arten brauchen `lod0`/`lod1`-Geometrien; den Impostor erzeugt das Spiel automatisch.
+  Neue Arten brauchen `fine`/`lod0`/`lod1`-Geometrien und eine Schattenform (`shadow`, `shadowFar`; siehe `TreeGeo` in
+  `nature/trees.ts`); den Impostor erzeugt das Spiel automatisch. Laub besteht aus Blattkarten (`nature/leaves.ts`).
+- **Tiere:** `animals/models.ts` beschreibt jedes Tier als Gliedmaßen mit Radien über einem Skelett (`implicit.ts`
+  formt daraus eine geschlossene Haut). Eine neue Art braucht Form, Fell (`material.ts`) und Gang (`rig.ts`). Die
+  Fernform entsteht beim Laden, die feine danach in Zeitscheiben von 3 ms.
+- **Felsen:** `rockGeo`, `menhirGeo` und `carvedStoneGeo` in `builders/b2_kit.ts`; `mossy` färbt Oberseiten moosig.
+- **Stoff auf den Schultern** (Umhang, Gugel) nimmt Form und Skin-Gewichte aus `shoulderDrape`/`drapeSkin`
+  (`character/body_section.ts`), damit der Ärmel nicht durchsticht (`tests/umhang.test.ts`).
 - **Figuren und Kreaturen:** Die Animationsrate sinkt mit der Entfernung, ab `characterHideDistance` werden sie
   ausgeblendet (`character/lod.ts`); Tagesablauf und Simulation laufen weiter. Schatten werfen sie über einen
   einfachen Stellvertreter.
 - **Detailstufen der Figuren:** `CharacterModel` baut je Figur bis zu drei Geometrien am selben Skelett
-  (`setDetailTier(0|1|2)`; fein erst bei Bedarf). Alle Bauteile lesen `mb.detail` (0 fern ≤ 3 k, 1 mittel ≤ 9 k,
-  2 fein ≤ 25 k Dreiecke) – neue Kleidung, Frisuren oder Gegenstände brauchen alle drei Stufen mit gleicher
+  (`setDetailTier(0|1|2)`; fein erst bei Bedarf). Alle Bauteile lesen `mb.detail` (0 fern ≤ 3 k, 1 mittel ≤ 12 k,
+  2 fein ≤ 56 k Dreiecke) – neue Kleidung, Frisuren oder Gegenstände brauchen alle drei Stufen mit gleicher
   Silhouette; `tests/look_f1.test.ts`, `look_f2b.test.ts` und `look_k.test.ts` prüfen Budgets und Umriss.
   Vor jedem Teil `mb.surface = SURF.cloth | skin | hair | leather | metal | wood | …` setzen: Der Oberflächenkanal
   steuert Feinstruktur, Rauheit und Glanz im gemeinsamen Material (`character/materials.ts`), ohne neue Drawcalls.

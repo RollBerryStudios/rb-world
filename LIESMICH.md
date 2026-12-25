@@ -1,26 +1,28 @@
-# RollBerry World – Gesamtpaket 2.24.0
+# RollBerry World – Gesamtpaket 3.0.0
 
-Stand: 13. November 2026.
+Stand: 25. Dezember 2026.
 
 Dieses Paket enthält das Spiel in seiner aktuellen Fassung, das vollständige Projekt, die Versionsgeschichte und die
-Arbeitsdokumentation aus der Aufwertung von 2.1.0 auf 2.24.0.
+Arbeitsdokumentation der Aufwertung ab 2.1.0. Version 3.0.0 baut Figuren, Tiere und Landschaft neu; Inhalt, Aufträge
+und Spielstände sind dieselben wie in 2.24.0.
 
 RollBerry World ist ein 3D-Fantasy-Rollenspiel für den Browser am Desktop, ohne Kampf und ohne Würfel. Alle Inhalte
 entstehen im Browser; es gibt keine externen Dateien, und das ganze Spiel läuft als eine einzige HTML-Datei.
 
 ## Sofort spielen
 
-`spiel/rollberry-world-standalone_2.24.0.html` doppelklicken. Kein Server, kein Netz, keine Installation. Unten
-rechts im Hauptmenü steht die Version 2.24.0.
+`spiel/rollberry-world-standalone_3.0.0.html` doppelklicken. Kein Server, kein Netz, keine Installation. Unten
+rechts im Hauptmenü steht die Version 3.0.0. Die vorige Fassung liegt zum Vergleich daneben
+(`rollberry-world-standalone_2.24.0.html`).
 
 ## Inhalt des Pakets
 
 | Ordner oder Datei | Inhalt |
 |---|---|
 | `LIESMICH.md` | diese Übersicht |
-| `spiel/` | das Spiel als Einzeldatei |
-| `projekt/rollberry-world/` | Quelltext, Tests, Dokumentation (`docs/`), Bilder (`docs/bilder/`), fertiger Build (`dist/`); ohne `node_modules` |
-| `changelog/VERSIONSUEBERSICHT.md` | eine Zeile je Version, 1.0.0 bis 2.24.0 |
+| `spiel/` | das Spiel als Einzeldatei: 3.0.0 und die vorige Fassung 2.24.0 |
+| `projekt/rollberry-world/` | Quelltext, Tests, Dokumentation (`docs/`), Bilder (`docs/bilder/`); `dist/` entsteht mit `npm run build`, `node_modules` mit `npm ci` |
+| `changelog/VERSIONSUEBERSICHT.md` | eine Zeile je Version, 1.0.0 bis 3.0.0 |
 | `changelog/CHANGELOG.md` | die vollständige Versionsgeschichte (Kopie aus dem Projekt) |
 | `arbeitsdokumentation/ARBEITSPROTOKOLL.md` | Aufträge, Phasen, Befunde, die die Arbeitsweise geändert haben, Lieferungen |
 | `arbeitsdokumentation/ARBEITSWEISE.md` | Ablauf einer Runde, Prüfkette, Prüfumgebung und ihre Grenzen |
@@ -52,7 +54,7 @@ Voraussetzung: Node.js 20 oder neuer (geprüft mit 22). Im Ordner `projekt/rollb
 ```bash
 npm ci               # Abhängigkeiten exakt nach package-lock.json; braucht einmalig Netz
 npm run typecheck    # TypeScript strict
-npm test             # 1162 Unit-Tests in 61 Suites
+npm test             # 1178 Unit-Tests in 64 Suites
 npm run build        # dist/ und dist/rollberry-world-standalone.html
 npm run preview      # http://localhost:4173
 ```
@@ -64,24 +66,16 @@ Der Browser-Test braucht zusätzlich Playwright: `npm i -D playwright && npx pla
 
 | Prüfung | Ergebnis |
 |---|---|
-| Projekt aus diesem Paket in leerem Ordner: `npm ci`, Typprüfung, Tests, Build | ohne Fehler; 1162 von 1162 Tests |
-| Neu gebauter `dist/` gegen den mitgelieferten | bytegleich, auch die Einzeldatei |
-| Einzeldatei aus `spiel/` per `file://` | startet als 2.24.0, keine Konsolenfehler |
+| Typprüfung und Unit-Tests | ohne Fehler; 1178 von 1178 Tests in 64 Suites |
+| Einzeldatei aus `spiel/` per `file://`, auf allen drei Stufen | startet als 3.0.0, keine Konsolenfehler, keine Netzwerkanfrage |
 | Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32, ohne Konsolenfehler, ohne Netzwerkzugriff |
 | Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31 |
 
-Die beiden Browser-Tests liefen gegen genau diesen Build, vor dem Zusammenstellen des Pakets. Geprüft wurde in
-Chromium mit Software-Rendering.
+Die beiden Browser-Tests liefen gegen den Build, aus dem die Einzeldatei stammt. Geprüft wurde in Chromium mit
+Software-Rendering.
 
-## Verhältnis zu den Einzellieferungen
-
-- Das Projekt entspricht `rollberry-world_2.24.0.zip`: Quelltext, Tests, Build und Konfiguration sind bytegleich.
-  Sechs Dokumente sind für dieses Paket berichtigt – `CHANGELOG.md` (Nachtrag am Ende von 2.24.0), `README.md`,
-  `docs/UEBERGABE.md`, `docs/FAHRPLAN.md`, `docs/PRUEFBERICHT.md`, `docs/ABNAHME.md`. Was sich darin geändert hat,
-  steht im Nachtrag des Changelogs.
-- Die Einzeldatei ist bytegleich mit `rollberry-world-standalone_2.24.0.html`.
-- Nicht im Paket: die Archive der Zwischenstände 2.2.0 bis 2.23.0 und die Ausgangsfassung (beides liegt als eigene
-  Dateien vor), `node_modules` und die Bildschirmfotos der Prüfläufe. Ausgewählte Bilder liegen unter `docs/bilder/`.
+3.0.0 sieht deutlich besser aus und kostet dafür mehr Leistung: je nach Ort 13 bis 52 % mehr Rechenzeit je Bild, im
+Wald auf „Hoch“ mehr als das Doppelte, dazu rund zwei Sekunden mehr beim Start. Die Messwerte stehen im Prüfbericht.
 
 ## Nicht geprüft
 

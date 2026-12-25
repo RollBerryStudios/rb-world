@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, G_GLOW, G_MATTE, G_METAL, G_SCALES, SURF, hash3, lerp, mix, rgb, scaleRGB, smoothstep, v3, type MeshBuilder, type RGB, type SkinW } from './meshBuilder';
 import type { BodySpec } from './proportions';
 import { B } from './rig';
-import { HeadShape, PI, SKIN_HEAD, SKIN_JAW, faceSkin, lod, mouthBone, setRGB } from './head_shape';
+import { HeadShape, PI, SKIN_HEAD, SKIN_JAW, faceSkin, lod, mouthBone, setRGB, warpedSamples } from './head_shape';
 import type { FaceAnchors } from './head';
 
 /**
@@ -52,7 +52,28 @@ export function mouthAnchors(bs: BodySpec, hs: HeadShape, anchors: FaceAnchors):
 
 /** Zeilen des Mundschlitzes (für das Loch in der Kopfhaut der feinen Stufe) */
 export function mouthSlot(hs: HeadShape): { ph0: number; ph1: number; th: number } {
-  return { ph0: hs.mouthPh - 0.03, ph1: hs.mouthPh + 0.034, th: hs.mouthW * 0.78 };
+  return { ph0: hs.mouthPh - 0.03, ph1: hs.mouthPh + 0.034, th: hs.mouthW * 0.86 };
+}
+
+/**
+ * Hautzeilen am Mund: Die Ränder des Schlitzes folgen dem Lippenumriss und laufen im Mundwinkel zusammen. So liegt die
+ * Öffnung überall unter den Lippen (als Rechteck schaute sie unter dem schmalen Lippenende hervor).
+ */
+export function mouthRows(bs: BodySpec, hs: HeadShape): (th: number, ph: number) => number {
+  const slot = mouthSlot(hs);
+  const L = lipShape(bs, hs);
+  const reach = 0.16;
+  return (th, ph) => {
+    const q = Math.abs(th) / L.w;
+    if (q > 1.2 || ph < slot.ph0 - reach || ph > slot.ph1 + reach) return ph;
+    const c = Math.min(q, 1);
+    const up = L.upper(c), lo = L.lower(c), m = Math.min(0.012, 0.3 * Math.max(0, lo - up));
+    const t0 = up + m, t1 = lo - m;
+    const warped = ph < slot.ph0 ? lerp(slot.ph0 - reach, t0, (ph - slot.ph0 + reach) / reach)
+      : ph > slot.ph1 ? lerp(t1, slot.ph1 + reach, (ph - slot.ph1) / reach)
+      : lerp(t0, t1, (ph - slot.ph0) / (slot.ph1 - slot.ph0));
+    return lerp(warped, ph, smoothstep(1, 1.2, q));
+  };
 }
 
 export function buildMouth(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors: FaceAnchors): void {
@@ -336,6 +357,72 @@ export function buildEars(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, cover: s
 
 // ───────────────────────────── Bemalung, Narben, Sommersprossen ─────────────────────────────
 
+/** Abtastwinkel des Schädels je Stufe (Gesicht dichter) */
+export function skullSamples(mb: MeshBuilder, hs: HeadShape): { ph: number[]; th: number[] } {
+  const det = mb.detail;
+  const nPh = det === 0 ? 9 : det === 1 ? 26 : 62;
+  const nTh = det === 0 ? 12 : det === 1 ? 30 : 74;
+  const aPh = det === 0 ? 0.6 : det === 1 ? 1.7 : 2.6;
+  const aTh = det === 0 ? 0.6 : det === 1 ? 1.6 : 2.2;
+  const nose = det === 0 ? 0 : det === 1 ? 2.2 : 5;
+  const ph = warpedSamples(nPh, 0, PI, (a) => 1 + aPh * Math.exp(-Math.pow((a - 1.93) / 0.46, 2)));
+  const thAll = warpedSamples(nTh, -PI, PI, (a) => 1 + aTh * Math.exp(-Math.pow(a / 0.75, 2)) + nose * Math.exp(-Math.pow(a / 0.24, 2)));
+  if (det === 2) {
+    // Zeilen genau an den Rändern des Mundschlitzes (Loch in der Haut hinter den Lippen)
+    const slot = mouthSlot(hs);
+    for (const target of [slot.ph0, slot.ph1]) {
+      let best = 1;
+      for (let i = 1; i < ph.length - 1; i++) if (Math.abs(ph[i] - target) < Math.abs(ph[best] - target)) best = i;
+      ph[best] = target;
+    }
+    ph.sort((a, b) => a - b);
+  }
+  return { ph, th: thAll.slice(0, nTh) };
+}
+
+type SkullSkin = (th: number, ph: number, off: number, out: THREE.Vector3) => THREE.Vector3;
+const skinCache = new WeakMap<HeadShape, (SkullSkin | undefined)[]>();
+const sA = new THREE.Vector3(), sB = new THREE.Vector3(), sC = new THREE.Vector3(), sN = new THREE.Vector3();
+
+/**
+ * Punkt auf der gezeichneten Gesichtshaut, also auf den Dreiecken des Schädels statt auf der glatten Form. Bemalung auf
+ * der glatten Form versinkt überall dort, wo ein Dreieck sie überspannt.
+ */
+export function skullSkin(mb: MeshBuilder, hs: HeadShape): SkullSkin {
+  const byTier = skinCache.get(hs) ?? [];
+  skinCache.set(hs, byTier);
+  const have = byTier[mb.detail];
+  if (have) return have;
+  const { ph: PH, th: TH } = skullSamples(mb, hs);
+  const find = (a: number[], v: number) => {
+    let lo = 0, hi = a.length - 1;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (a[m] <= v) lo = m;
+      else hi = m;
+    }
+    return lo;
+  };
+  const fn: SkullSkin = (th, ph, off, out) => {
+    const j = find(TH, th), i = find(PH, ph);
+    const u = clamp((th - TH[j]) / (TH[j + 1] - TH[j]), 0, 1), v = clamp((ph - PH[i]) / (PH[i + 1] - PH[i]), 0, 1);
+    // Diagonale wie in MeshBuilder.grid
+    hs.point(TH[j], PH[i], sA);
+    hs.point(TH[j + 1], PH[i + 1], sC);
+    if (u >= v) {
+      hs.point(TH[j + 1], PH[i], sB);
+      out.copy(sA).multiplyScalar(1 - u).addScaledVector(sB, u - v).addScaledVector(sC, v);
+    } else {
+      hs.point(TH[j], PH[i + 1], sB);
+      out.copy(sA).multiplyScalar(1 - v).addScaledVector(sB, v - u).addScaledVector(sC, u);
+    }
+    hs.normal(th, ph, sN);
+    return out.addScaledVector(sN, off);
+  };
+  byTier[mb.detail] = fn;
+  return fn;
+}
+
 export function decal(
   mb: MeshBuilder,
   hs: HeadShape,
@@ -347,10 +434,11 @@ export function decal(
   col: RGB,
   shape: 'rect' | 'leaf' | 'dot' = 'rect',
   group = G_MATTE,
-  off = 0.0011,
+  off = mb.detail === 2 ? 0.0011 : 0.0019,
 ): void {
   const cr = Math.cos(rot), sr = Math.sin(rot);
-  const step = mb.detail === 2 ? 0.05 : 0.07;
+  const step = mb.detail === 2 ? 0.024 : mb.detail === 1 ? 0.045 : 0.07;
+  const skin = skullSkin(mb, hs);
   const rows = shape === 'dot' ? 2 : Math.max(mb.detail === 0 ? 2 : 3, Math.ceil(h / step) + 1);
   const cols = shape === 'dot' ? (mb.detail === 2 ? 5 : 4) : Math.max(2, Math.ceil(w / step) + 1);
   const pos = (i: number, j: number) => {
@@ -374,11 +462,13 @@ export function decal(
     shape === 'dot',
     (i, j, out) => {
       const p = pos(i, j);
-      hs.surf(p.th, p.ph, off * hs.k, out);
+      skin(p.th, p.ph, off * hs.k, out);
     },
     {
       group,
       color: col,
+      // flache Stücke haben keine erkennbare Außenseite: nach der Haut ausrichten
+      facing: hs.normal(th, ph, new THREE.Vector3()),
       skin: mb.detail === 2 ? (i, j) => {
         const p = pos(i, j);
         return hs.skinAtAngles(p.th, p.ph);
@@ -399,15 +489,15 @@ export function buildMarkings(mb: MeshBuilder, bs: BodySpec, hs: HeadShape): voi
   // Sommersprossen (fern: keine)
   const fr = race === 'human' || race === 'half_elf' ? bs.opt('freckles', 0) : 0;
   if (fr > 0.01 && mb.detail > 0) {
-    const col = mix(bs.skin, rgb('#8a4a2a'), 0.45);
-    const count = Math.round((8 + fr * 26) * (mb.detail === 2 ? 0.8 : 0.45));
+    const col = mix(bs.skin, rgb('#8a4a2a'), 0.72);
+    const count = Math.round((10 + fr * 50) * (mb.detail === 2 ? 1 : 0.4));
     for (let q = 0; q < count; q++) {
       const side = q % 2 ? 1 : -1;
-      rnd();
-      const th = side * (0.08 + rnd() * 0.5);
-      const ph = 1.68 + rnd() * 0.28 + (Math.abs(th) < 0.15 ? -0.08 : 0);
-      const sz = mb.detail === 2 ? 0.009 + rnd() * 0.006 : 0.012;
-      decal(mb, hs, th, ph, sz, sz, 0, mix(bs.skin, col, 0.45 + fr * 0.5 * (0.6 + 0.4 * hash3(q, 3, 1))), 'dot');
+      const a = 0.03 + rnd() * 0.62;
+      // Nasenrücken und Wangen, unter dem Auge erst ab dem Lidrand
+      const ph = hs.eyePh + (a < 0.17 ? 0.02 + rnd() * 0.32 : 0.17 + rnd() * 0.24);
+      const sz = (mb.detail === 2 ? 0.0038 + rnd() * 0.0045 : 0.0085) * (a < 0.17 ? 1.15 : 1);
+      decal(mb, hs, side * a, ph, sz / Math.sin(ph), sz, 0, mix(bs.skin, col, 0.45 + fr * 0.45 * (0.5 + 0.5 * hash3(q, 3, 1))), 'dot', G_MATTE, 0.0007);
     }
   }
   // Narbe
@@ -415,11 +505,11 @@ export function buildMarkings(mb: MeshBuilder, bs: BodySpec, hs: HeadShape): voi
   const scarCol = mix(scaleRGB(bs.skin, 0.8), rgb('#b0524a'), 0.45);
   const scarLight = mix(bs.skin, rgb('#f0d0c0'), 0.3);
   if (scar === 'cheek') {
-    decal(mb, hs, -0.62, 1.85, 0.012, 0.16, 0.55, scarCol);
-    if (mb.detail === 2) decal(mb, hs, -0.62, 1.85, 0.005, 0.15, 0.55, scarLight, 'rect', G_MATTE, 0.0016);
+    decal(mb, hs, -0.6, 1.9, 0.012, 0.16, 0.55, scarCol);
+    if (mb.detail === 2) decal(mb, hs, -0.6, 1.9, 0.005, 0.15, 0.55, scarLight, 'rect', G_MATTE, 0.0016);
     if (mb.detail > 0) {
-      decal(mb, hs, -0.62, 1.85, 0.03, 0.015, 0.55, scarCol);
-      decal(mb, hs, -0.56, 1.8, 0.03, 0.012, 0.55, scarCol);
+      decal(mb, hs, -0.6, 1.9, 0.03, 0.015, 0.55, scarCol);
+      decal(mb, hs, -0.55, 1.86, 0.03, 0.012, 0.55, scarCol);
     }
   } else if (scar === 'brow') {
     decal(mb, hs, hs.eyeTh + 0.04, hs.eyePh - 0.28, 0.014, 0.14, 0.15, scarCol);
@@ -431,9 +521,8 @@ export function buildMarkings(mb: MeshBuilder, bs: BodySpec, hs: HeadShape): voi
     if (wp === 'jaw') {
       for (const x of [-0.18, 0, 0.18]) decal(mb, hs, x, 2.42, 0.03, 0.13, 0, col);
       for (const side of [1, -1]) decal(mb, hs, side * 0.75, 2.05, 0.035, 0.22, side * 0.3, col);
-    } else if (wp === 'eyes') {
-      decal(mb, hs, 0, hs.eyePh, 1.05, 0.085, 0, scaleRGB(rgb('#7a1e1a'), 0.9));
     }
+    // „Augenbalken“ färbt die Haut selbst (head.ts, faceColor): er läuft über Nase und Lider
   }
   // Waldelfen-Bemalung
   if (race === 'wood_elf') {
@@ -441,19 +530,27 @@ export function buildMarkings(mb: MeshBuilder, bs: BodySpec, hs: HeadShape): voi
     const col = rgb(bs.optS('paintColor', '#2f5a2a'));
     if (fp === 'stripes') {
       for (const side of [1, -1]) {
-        for (let q = 0; q < 3; q++) decal(mb, hs, side * (0.55 + q * 0.13), 1.82 + q * 0.04, 0.02, 0.16, side * 0.35, col);
+        for (let q = 0; q < 3; q++) decal(mb, hs, side * (0.58 + q * 0.13), 1.94 + q * 0.01, 0.02, 0.14, side * 0.35, col);
       }
     } else if (fp === 'leaves') {
       for (const side of [1, -1]) {
-        // Ranke von der Schläfe über den Wangenknochen
-        const N = mb.detail === 0 ? 3 : 5;
-        for (let q = 0; q < N; q++) {
-          const t = q / (N - 1);
-          const th = side * (0.95 - t * 0.42);
-          const ph = 1.35 + t * 0.42;
-          decal(mb, hs, th, ph, 0.03, 0.065, side * (0.8 + t * 0.6) + (q % 2 ? 0.7 : -0.7), col, 'leaf');
+        // Ranke von der Schläfe um den äußeren Augenwinkel auf den Wangenknochen, Blätter wechselseitig
+        const at = (t: number) => ({ th: hs.eyeTh + 0.68 - 0.62 * Math.pow(t, 1.6), ph: hs.eyePh - 0.3 + 0.62 * Math.pow(t, 0.85) });
+        const S = mb.detail === 0 ? 2 : 6;
+        for (let q = 0; q < S; q++) {
+          const a = at(q / S), b = at((q + 1) / S);
+          const dt = b.th - a.th, dp = b.ph - a.ph;
+          decal(mb, hs, side * (a.th + b.th) / 2, (a.ph + b.ph) / 2, 0.009, Math.hypot(dt, dp) * 0.53, side * Math.atan2(-dt, dp), col);
         }
-        decal(mb, hs, side * 0.75, 1.55, 0.012, 0.25, side * 0.6, col);
+        const N = mb.detail === 0 ? 3 : 6;
+        for (let q = 0; q < N; q++) {
+          const t = (q + 0.6) / N, e = 0.04;
+          const p = at(t), a = at(Math.max(0, t - e)), b = at(Math.min(1, t + e));
+          const dir = Math.atan2(-(b.th - a.th), b.ph - a.ph), turn = q % 2 ? 0.85 : -0.85;
+          const h = 0.075 - 0.02 * t, r = dir + turn;
+          // Blattfuß an der Ranke: Mitte um eine halbe Länge entlang der Blattachse versetzt
+          decal(mb, hs, side * (p.th - Math.sin(r) * h), p.ph + Math.cos(r) * h, 0.026, h, side * r, col, 'leaf');
+        }
       }
     }
   }

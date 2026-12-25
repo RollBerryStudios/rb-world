@@ -84,6 +84,10 @@ Wendels altem Mittagsplan und Rosas altem Platz schlägt der simulierte Tag an, 
 **Drei Fenstergrößen (2.24).** Die Suche nach abgeschnittenem Text lief zuerst bei zwei Größen. Erst bei 960×540
 zeigte sich, dass der Handel dort nicht benutzbar war. Geprüft wird seither bei 1280×720, 1024×600 und 960×540.
 
+**Zeichnen heißt Dreiecke, nicht Formeln (3.0).** Bemalung, Ärmel und Torbogen saßen nach der Formel richtig und waren
+im Bild trotzdem falsch: Gezeichnet werden Dreiecke, und die liegen neben der glatten Form. Tests messen seither am
+fertigen Netz, und jede neue Form wird aus der Nähe, von der Seite und in Bewegung angesehen.
+
 ## Lieferungen
 
 | Was | Umfang |
@@ -96,8 +100,22 @@ zeigte sich, dass der Handel dort nicht benutzbar war. Geprüft wird seither bei
 
 Alle Lieferungen liegen als eigene Dateien neben den beiden Originalen; keine frühere Datei wurde überschrieben.
 
-## Stand bei Abschluss
+## Stand bei Abschluss von 2.24.0
 
 TypeScript ohne Fehler; 1162 von 1162 Unit-Tests in 61 Suites; Browser-Test 32 von 32 auf „Niedrig“ und 31 von 31 mit
 Start auf „Hoch“; die Einzeldatei startet ohne Netz als 2.24.0. Was offen ist und was nur auf einem echten Rechner
 geprüft werden kann, steht in `projekt/rollberry-world/docs/ABNAHME.md`.
+
+## Nachtrag: 3.0.0 – Neue Gestalt (25. Dezember 2026)
+
+Auftrag: die schwach umgesetzten Modelle und alles Übrige, was gegenüber dem Inhalt zurückgeblieben war, drastisch
+verbessern, bis das Spiel vorzeigbar ist. Entscheidung: Es bleibt bei Inhalten, die im Browser entstehen, und bei der
+einen HTML-Datei. Deshalb wurden keine fertigen Modelle eingebunden, sondern die Formen selbst neu gerechnet.
+
+Reihenfolge: Köpfe, Haare und Bärte, Körper und Kleidung, Bäume und Büsche, Gebirge, Himmel und Licht,
+Gesprächskamera und Oberfläche, Tiere; danach Startzeit und Waldschatten, zuletzt die Nachprüfung im Bild.
+
+Stand: TypeScript ohne Fehler; 1178 von 1178 Unit-Tests in 64 Suites; Browser-Test 32 von 32 auf „Niedrig“ und 31 von
+31 mit Start auf „Hoch“; die Einzeldatei startet ohne Netz als 3.0.0. Geliefert: `spiel/rollberry-world-standalone_3.0.0.html`
+neben der Fassung 2.24.0 und `abnahmeblaetter/ABNAHME_3.0.0.md`. Befunde, Messwerte, angehobene Grenzwerte und offene
+Punkte stehen im Prüfbericht.

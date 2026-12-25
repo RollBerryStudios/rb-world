@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { G_MATTE, SURF, hash3, mix, rgb, scaleRGB, smoothstep, type MeshBuilder, type RGB } from './meshBuilder';
 import type { BodySpec } from './proportions';
-import { HeadShape, PI, SKIN_HEAD, gauss, setRGB, warpedSamples } from './head_shape';
+import { HeadShape, PI, SKIN_HEAD, gauss, setRGB } from './head_shape';
 import { buildBrows, buildEyes, eyeFrame } from './head_eyes';
-import { buildEars, buildMarkings, buildMouth, buildTusks, lipShape, mouthAnchors, mouthSlot } from './head_face';
+import { nostrilAt } from './head_sculpt';
+import { mouthRows, buildEars, buildMarkings, buildMouth, buildTusks, lipShape, mouthAnchors, mouthSlot, skullSamples } from './head_face';
 import { buildHair, hairStyleParams, hairVolume, hairline } from './hair';
 import { buildBeard } from './hair_beard';
 import { buildDragonHead, buildGoggles, buildHorns } from './head_race';
@@ -78,8 +79,8 @@ export function buildHead(mb: MeshBuilder, bs: BodySpec, hw: HeadwearSpec | null
     return d;
   };
   const tint = dragon ? null : faceColor(mb, bs, hs, hairStyle, beard, cover);
-  if (tint) buildSkull(mb, hs, tint);
-  else buildDragonHead(mb, bs, hs, anchors);
+  if (tint) buildSkull(mb, bs, hs, tint);
+  else buildDragonHead(mb, bs, hs, anchors, cover);
   headStats.skull = mark();
 
   buildEyes(mb, bs, hs, anchors, tint);
@@ -126,29 +127,6 @@ export function buildHead(mb: MeshBuilder, bs: BodySpec, hw: HeadwearSpec | null
 
 // ───────────────────────────── Schädel / Gesichtshaut ─────────────────────────────
 
-/** Abtastwinkel des Schädels je Stufe (Gesicht dichter) */
-function skullSamples(mb: MeshBuilder, hs: HeadShape): { ph: number[]; th: number[] } {
-  const det = mb.detail;
-  const nPh = det === 0 ? 9 : det === 1 ? 26 : 62;
-  const nTh = det === 0 ? 12 : det === 1 ? 30 : 74;
-  const aPh = det === 0 ? 0.6 : det === 1 ? 1.7 : 2.6;
-  const aTh = det === 0 ? 0.6 : det === 1 ? 1.6 : 2.2;
-  const nose = det === 0 ? 0 : det === 1 ? 2.2 : 5;
-  const ph = warpedSamples(nPh, 0, PI, (a) => 1 + aPh * Math.exp(-Math.pow((a - 1.93) / 0.46, 2)));
-  const thAll = warpedSamples(nTh, -PI, PI, (a) => 1 + aTh * Math.exp(-Math.pow(a / 0.75, 2)) + nose * Math.exp(-Math.pow(a / 0.24, 2)));
-  if (det === 2) {
-    // Zeilen genau an den Rändern des Mundschlitzes (Loch in der Haut hinter den Lippen)
-    const slot = mouthSlot(hs);
-    for (const target of [slot.ph0, slot.ph1]) {
-      let best = 1;
-      for (let i = 1; i < ph.length - 1; i++) if (Math.abs(ph[i] - target) < Math.abs(ph[best] - target)) best = i;
-      ph[best] = target;
-    }
-    ph.sort((a, b) => a - b);
-  }
-  return { ph, th: thAll.slice(0, nTh) };
-}
-
 /** Glocke im Maß des Menschenkopfs (Meter) */
 function spot(p: THREE.Vector3, x: number, y: number, z: number, r: number): number {
   return gauss(Math.abs(p.x) - x, p.y - y, p.z - z, r);
@@ -182,6 +160,7 @@ function faceColor(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hairStyle: stri
   const scalpCol = scaleRGB(bs.hair, 0.5);
   const scalpLine = bald || shaved ? null : hairStyleParams(hairStyle, bs, hs.k).hl;
   const L = det === 0 ? lipShape(bs, hs) : null;
+  const eyeBar = race === 'orc' && bs.optS('warpaint', 'none') === 'eyes' ? scaleRGB(rgb('#7a1e1a'), 0.9) : null;
   return (th, ph, out) => {
     const p = hs.refPoint(th, ph, _rp);
     const front = smoothstep(-0.01, 0.045, p.z);
@@ -200,7 +179,10 @@ function faceColor(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hairStyle: stri
       c = mix(c, light, 0.5 * spot(p, 0, -0.018, 0.093, 0.011));
       c = mix(c, shade, 0.14 * spot(p, 0.0125, -0.018, 0.08, 0.011));
       c = mix(c, shade, 0.4 * spot(p, s.alaX + s.alaR * 1.05, s.noseTipY - 0.002, s.noseTipZ - 0.017, 0.0055));
-      c = mix(c, nostril, Math.min(1, 1.35 * spot(p, s.alaX * 0.52, s.noseTipY - 0.0042 - s.alaR * 0.62, s.noseTipZ - 0.0075, s.alaR * 0.5)));
+      // Nasenloch: dunkle Mulde an der Nasenunterseite, nach hinten bis an die Oberlippe (von vorn sieht man nur sie)
+      const n = nostrilAt(s);
+      const inside = Math.hypot((Math.abs(p.x) - n.x) / n.rx, (p.y - n.y) / (n.ry * 1.15), (p.z - n.z + n.rz * 0.6) / (n.rz * 1.5));
+      c = mix(c, nostril, smoothstep(1.35, 0.95, inside));
       // unter der Unterlippe
       c = mix(c, shade, 0.26 * gauss(p.x * 0.6, p.y - s.mouthY + 0.0145, p.z - 0.088, 0.008));
     }
@@ -225,29 +207,32 @@ function faceColor(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hairStyle: stri
       const q = th / L.w;
       if (Math.abs(q) < 1.05 && ph > L.upper(q) - 0.02 && ph < L.lower(q) + 0.02) c = mix(c, bs.lips, 0.75);
     }
+    // Kriegsbemalung „Augenbalken“: deckende Farbe quer über Augen und Nasenwurzel
+    if (eyeBar) c = mix(c, eyeBar, 0.94 * smoothstep(0.13, 0.085, Math.abs(ph - hs.eyePh)) * smoothstep(1.12, 1.04, Math.abs(th)));
     setRGB(out, c);
   };
 }
 
-function buildSkull(mb: MeshBuilder, hs: HeadShape, colorAt: FaceColor): void {
+export function buildSkull(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, colorAt: FaceColor): void {
   const fine = mb.detail === 2;
   const { ph: PH, th: TH } = skullSamples(mb, hs);
   const rows = PH.length;
   const cols = TH.length;
   const base = mb.idx[G_MATTE].length;
+  const at = fine ? mouthRows(bs, hs) : (_th: number, ph: number) => ph;
   mb.grid(
     rows,
     cols,
     true,
     (i, j, out) => {
-      hs.point(TH[j], PH[i], out);
+      hs.point(TH[j], at(TH[j], PH[i]), out);
     },
     {
       normal: (i, j, out) => {
-        hs.normal(TH[j], PH[i], out);
+        hs.normal(TH[j], at(TH[j], PH[i]), out);
       },
-      skin: fine ? (i, j) => hs.skinAtAngles(TH[j], PH[i]) : SKIN_HEAD,
-      color: (i, j, _x, _y, _z, out) => colorAt(TH[j], PH[i], out),
+      skin: fine ? (i, j) => hs.skinAtAngles(TH[j], at(TH[j], PH[i])) : SKIN_HEAD,
+      color: (i, j, _x, _y, _z, out) => colorAt(TH[j], at(TH[j], PH[i]), out),
       shadeBottom: 0.08,
     },
   );

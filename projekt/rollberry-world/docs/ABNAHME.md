@@ -1,6 +1,6 @@
-# Abnahme – RollBerry World 2.24.0
+# Abnahme – RollBerry World 3.0.0
 
-Stand: 13. November 2026. Dieses Blatt fasst zusammen, was geliefert ist, was geprüft wurde, was offen bleibt und
+Stand: 25. Dezember 2026. Dieses Blatt fasst zusammen, was geliefert ist, was geprüft wurde, was offen bleibt und
 wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Version: `CHANGELOG.md`,
 `docs/PRUEFBERICHT.md`; Ausblick: `docs/FAHRPLAN.md`.
 
@@ -8,12 +8,16 @@ wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Ve
 
 | Teil | Inhalt |
 |---|---|
-| `rollberry-world_2.24.0.zip` | Projekt mit Quelltext, Tests, Dokumentation und fertigem Build (`dist/`) |
-| `rollberry-world-standalone_2.24.0.html` | das ganze Spiel in einer Datei, startet per Doppelklick ohne Netz |
-| `rollberry-world-gesamtpaket_2.24.0.zip` | beides zusammen, dazu Versionsübersicht, Arbeitsprotokoll, Arbeitsweise, Arbeitsnotizen, Prüfwerkzeuge, Prüfprotokolle und die Abnahmeblätter ab 2.17.0; Einstieg über `LIESMICH.md` |
+| `spiel/rollberry-world-standalone_3.0.0.html` | das ganze Spiel in einer Datei, startet per Doppelklick ohne Netz; die Fassung 2.24.0 liegt unverändert daneben |
+| `projekt/rollberry-world/` | Quelltext, Tests und Dokumentation; `npm run build` erzeugt `dist/` und dieselbe Einzeldatei |
 
 ## Was seit der Ausgangsfassung (2.1.0) dazugekommen ist
 
+- **Neue Gestalt (neu in 3.0):** Köpfe modelliert statt zusammengesetzt; Haare und Bärte aus Strähnen; runde
+  Schultern, Faltenwurf, Borten, Umhang ohne durchstechende Ärmel; Pferde, Schafe, Hühner und Fuchs neu geformt;
+  Bäume, Büsche und Hecken mit Laub; Gebirge, Wolken und Himmel neu; Felsen und Runensteine rund verwittert;
+  Gesichter in der Völkerwahl. **Behoben:** Das Bild war in jedem Gespräch rund 1,8-fach in die Breite gezogen.
+  Inhalt, Aufträge und Bedienung sind gegenüber 2.24 unverändert. Vergleich: `docs/bilder/vergleich_300.jpg`.
 - **Bild:** Umgebungsverdeckung, Schärfentiefe im Gespräch, dichteres Gras (Stufe „Hoch“).
 - **Figuren:** größere Köpfe und Augen, Blickkontakt, abfallende Schultern, Umhang als Schulterkragen mit
   Rückenbahn, vollere Haare mit runden Strähnen, Ringellocken, größere Ohren, schmalere Kinnlinie.
@@ -32,7 +36,7 @@ wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Ve
   Allanon als erste Begegnung direkt am Startpunkt, gemeinsame Szene von Thorwall und Milo an der Brücke.
 - **Hauptgeschichte über die Gefährten:** „Rat am Feuer“ – Lionoras Frage nach dem zweiten Stern, eine Szene mit
   allen sieben, Abmachung und Gaben für den Weg in den Silberstollen.
-- **Strenge globale Nachprüfung (neu in 2.24):** Tagespläne aller 31 Figuren gegen die wirklichen Wege gerechnet
+- **Strenge globale Nachprüfung (2.24):** Tagespläne aller 31 Figuren gegen die wirklichen Wege gerechnet
   und korrigiert; jede Figur hat ihren eigenen Platz (Kundenplätze vor den Marktständen, Lindenbank, Bank am Markt,
   Klotz vor der Mühle); Begrüßungen aller Bewohner nach Ort statt Uhrzeit, mit neutraler Fassung für unterwegs;
   Antworten ohne unterstellte Stimmung oder vorausgesetztes Wissen; Schmieden, Kochen und Ladenthemen nur am Ort;
@@ -54,18 +58,21 @@ wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Ve
 | Prüfung | Ergebnis |
 |---|---|
 | TypeScript strict | ohne Fehler |
-| Unit-Tests (`npm test`) | 1162 von 1162 in 61 Suites |
+| Unit-Tests (`npm test`) | 1178 von 1178 in 64 Suites, davon 16 neu |
 | Browser-Test (`npm run e2e`, Stufe „Niedrig“, Mensch und Ork) | 32 von 32, ohne Konsolenfehler, ohne Netzwerkzugriff |
 | Browser-Test mit Start auf „Hoch“ (Mensch) | 31 von 31 |
-| Einzeldatei per `file://`, ohne Netz | startet als Version 2.24.0, ohne Konsolenfehler |
-| Neue Inhalte | jeder neue Auftrag im Browser von Anfang bis Ende gespielt, bei zwei Enden beide |
+| Einzeldatei per `file://`, ohne Netz | startet als Version 3.0.0, ohne Konsolenfehler, ohne Netzwerkzugriff |
+| Bildzeit gegen 2.24.0 (Software-Rendering) | höher: „Hoch“ +19 … +118 %, „Mittel“ +13 … +52 %, „Niedrig“ +4 … +42 %; Start 2 bis 3 s länger (Tabelle im Prüfbericht) |
+| Inhalte (Stand 2.24, seither unverändert) | jeder neue Auftrag im Browser von Anfang bis Ende gespielt, bei zwei Enden beide |
 
 Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen unter `docs/bilder/`.
 
 ## In zehn Minuten selbst prüfen
 
-1. `rollberry-world-standalone_2.24.0.html` doppelklicken – Hauptmenü erscheint, unten rechts steht 2.24.0.
-2. Neues Spiel, Held erschaffen, starten. Oben links das Porträt, oben rechts die runde Übersichtskarte. Wenige
+1. `spiel/rollberry-world-standalone_3.0.0.html` doppelklicken – Hauptmenü erscheint, unten rechts steht 3.0.0. Zum
+   Vergleich die Datei 2.24.0 daneben öffnen.
+2. Neues Spiel, Held erschaffen (die Völkerkarten zeigen Gesichter; Kopf heranzoomen, Frisuren und Bärte
+   durchschalten), starten. Unterwegs auf Laub, Berge, Pferde an der Koppel und Schafe bei Lindenbruch achten. Oben links das Porträt, oben rechts die runde Übersichtskarte. Wenige
    Schritte voraus steht Allanon auf der Straße. Schon vor dem Gespräch steht sein Name in der Aufforderung („Mit
    Allanon sprechen“). Er stellt sich vor, erklärt, wer die sieben sind, und hat einen eigenen Auftrag (Wolfspfad,
    gleich in der Nähe). Regieanweisungen stehen kursiv.
@@ -85,14 +92,15 @@ Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen 
 7. Über die Brücke, gleich dahinter rechts den Pfad am Fluss entlang: Lager der Gefährten. Abends sitzen sie am
    Feuer, vollzählig von etwa 19:30 bis 21:30 Uhr; tagsüber trifft man Tibba und Pelaios am Markt, Thorwall im Tempel oder in der Schmiede,
    Allanon mittags unter der Linde von Lindenbruch. Thorwall vergibt den Auftrag „Sieben am Feuer“.
-8. Einstellungen → Grafik → **Leistungstest** auf dem eigenen Rechner laufen lassen (siehe „Offen“).
+8. Einstellungen → Grafik → **Leistungstest** auf dem eigenen Rechner laufen lassen (siehe „Offen“). Seit 3.0 ist das
+   der wichtigste offene Punkt, am besten im Wald an der Alten Warte.
 9. Falls vorhanden: Controller anschließen, einen Knopf drücken, mit dem linken Stick laufen.
 
 ## Offen – braucht deinen Rechner oder andere Browser
 
 | Punkt | Warum hier nicht möglich |
 |---|---|
-| Leistung auf echter Grafikkarte (Ziel: 60 Bilder/s auf „Hoch“) | in der Prüfumgebung gibt es nur Software-Rendering |
+| Leistung auf echter Grafikkarte (Ziel: 60 Bilder/s auf „Hoch“) | in der Prüfumgebung gibt es nur Software-Rendering; 3.0 ist aufwendiger als 2.24 |
 | Echter Controller | geprüft nur mit vorgetäuschtem Gamepad |
 | Firefox und Safari | in der Prüfumgebung ist nur Chromium vorhanden |
 | Klang nach Gehör | erzeugte Klänge lassen sich hier nicht anhören |
@@ -101,7 +109,9 @@ Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen 
 
 | Punkt | Stand |
 |---|---|
-| Kleidung der Figuren (Ärmel, Faltenwurf), Hände, lange Haare im Fall | nicht begonnen; betrifft den Aufbau aller Gewänder |
+| Hände, bewegte lange Haare und Umhänge | Kleidung und Haare sind seit 3.0 neu; Finger haben weiter feste Posen, Haare schwingen nicht |
+| Monster und Untote (Wölfe, Goblins, Spinnen, Skelette) | nicht neu modelliert; sie stammen aus der Fassung 2.x |
+| Gebäude und Innenräume | Bauweise unverändert, nur Felsen, Steine und einzelne Fehler überarbeitet |
 | Hohenstein als zweites Gebiet | erzählerisch vorbereitet („Antwort aus dem Archiv“); das Spiel lädt bisher eine Region |
 | Bedienung aller Fenster nur mit Controller | Gespräche, Menüs, Inventar und Handel gehen; Heldenbogen, Tagebuch, Karte und Einstellungen brauchen die Maus |
 | Aufteilen von `src/game.ts` (rund 3 700 Zeilen) | reine Pflege, ohne Wirkung im Spiel |

@@ -106,7 +106,7 @@ export function buildHorns(mb: MeshBuilder, bs: BodySpec, hs: HeadShape): void {
 
 // ───────────────────────────── Drachenkopf ─────────────────────────────
 
-export function buildDragonHead(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors: FaceAnchors): void {
+export function buildDragonHead(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, anchors: FaceAnchors, cover = ''): void {
   const prevSurf = mb.surface;
   mb.surface = SURF.scales;
   const k = hs.k;
@@ -238,7 +238,7 @@ export function buildDragonHead(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, an
     const NP = v3(side * 0.13 * hw, c.y - 0.38 * hh, z0 + sl * 1.04);
     if (fine) mb.ellipsoid(NP.clone().add(v3(side * 0.002 * k, 0.001 * k, -0.002 * k)), 0.0068 * k, 0.0048 * k, 0.008 * k, 3, 8, { ...opt, color: light, skin: SKIN_HEAD });
     mb.ellipsoid(NP, 0.0045 * k, 0.003 * k, 0.006 * k, lod(mb, 1, 2, 2), lod(mb, 4, 6, 8), { color: rgb('#1a0e0a'), skin: SKIN_HEAD });
-    // Brauenwulst
+    // Brauenwulst (unter Helm, Hut und Kappe liegt er verdeckt)
     const bTh = side * hs.eyeTh;
     const bp = [hs.surf(bTh - side * 0.4, hs.eyePh - 0.24, 0.003 * k, new THREE.Vector3()), hs.surf(bTh, hs.eyePh - 0.34, 0.008 * k, new THREE.Vector3()), hs.surf(bTh + side * 0.45, hs.eyePh - 0.28, 0.003 * k, new THREE.Vector3())];
     (side > 0 ? anchors.browL : anchors.browR).copy(bp[1]);
@@ -248,7 +248,7 @@ export function buildDragonHead(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, an
       const s = Math.sin(t * PI);
       return [(0.004 + 0.005 * s) * k, (0.008 + 0.008 * s) * k];
     };
-    mb.sweep(bpn, fine ? bpn.map((_, q) => brR(q / (bpn.length - 1))) : [[0.006 * k, 0.012 * k], [0.009 * k, 0.016 * k], [0.004 * k, 0.008 * k]], lod(mb, 3, 6, 9), { ...opt, color: dark, skin: SKIN_BROW(side), capStart: true, capEnd: true });
+    if (cover !== 'helm' && cover !== 'cap' && cover !== 'hat_feather') mb.sweep(bpn, fine ? bpn.map((_, q) => brR(q / (bpn.length - 1))) : [[0.006 * k, 0.012 * k], [0.009 * k, 0.016 * k], [0.004 * k, 0.008 * k]], lod(mb, 3, 6, 9), { ...opt, color: dark, skin: SKIN_BROW(side), capStart: true, capEnd: true });
     // Wangenkamm
     const cp = [hs.surf(side * 1.3, 1.95, 0.0, new THREE.Vector3()), hs.surf(side * 1.75, 1.8, 0.012 * k, new THREE.Vector3()), hs.surf(side * 2.2, 1.62, 0.0, new THREE.Vector3())];
     if (det > 0) mb.sweep(cp, [[0.006 * k, 0.01 * k], [0.008 * k, 0.012 * k], [0.002 * k, 0.004 * k]], lod(mb, 3, 5, 7), { ...opt, color: dark, skin: SKIN_HEAD, capStart: true, capEnd: true });

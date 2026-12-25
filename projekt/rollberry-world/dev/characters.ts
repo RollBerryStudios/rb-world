@@ -381,6 +381,14 @@ if (mode === 'races') {
       return { race: race as RaceId, bt: bt as 'm' | 'f', over: { hairStyle: st, beardStyle: beard, hairColor: col, ...(face ? { facePreset: face } : {}) }, eq: { body: 'shirt_plain' }, act: 'idle' };
     });
   }
+  // marks=1: alle Gesichtszeichnungen (Narben, Bemalung, Sommersprossen, Stirnzeichen)
+  if (params.get('marks')) {
+    const M: [RaceId, 'm' | 'f', Record<string, string | number>][] = [
+      ['wood_elf', 'f', { facepaint: 'leaves' }], ['wood_elf', 'm', { facepaint: 'stripes' }], ['orc', 'm', { warpaint: 'jaw' }], ['orc', 'f', { warpaint: 'eyes' }],
+      ['human', 'm', { scar: 'cheek' }], ['orc', 'm', { scar: 'brow' }], ['human', 'f', { freckles: 1 }], ['high_elf', 'f', { circlet: 'dot' }], ['high_elf', 'm', { circlet: 'line' }], ['wood_elf', 'm', { facepaint: 'leaves', paintColor: '#d8d0b0' }],
+    ];
+    list = M.map(([race, bt, raceOptions]) => ({ race, bt, over: { raceOptions, hairStyle: 'ponytail', beardStyle: 'none' } as Partial<Appearance>, eq: { body: 'shirt_plain' }, act: 'idle' }));
+  }
   const pick = params.get('pick');
   if (pick) list = pick.split(',').map((q) => list[Number(q)]).filter(Boolean);
   // ?hair=bald&beard=none&bare=1 – nur die Kopfform zeigen

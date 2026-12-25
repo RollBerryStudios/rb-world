@@ -79,9 +79,9 @@ class BeardBuilder {
   private ang(u: number, t: number): { th: number; ph: number } {
     const au = Math.abs(u);
     const m = this.hs.mouthPh;
-    // obere Linie: unter der Unterlippe, am Mundwinkel hoch zum Schnurrbart, über die Wange zur Kotelette
-    let top = m + 0.19;
-    top = lerp(top, m - 0.04, smoothstep(0.17, 0.3, au));
+    // obere Linie: dicht unter der Unterlippe, am Mundwinkel hoch zum Schnurrbart, über die Wange zur Kotelette
+    let top = m + 0.092 - 0.03 * smoothstep(0, 0.12, au);
+    top = lerp(top, m - 0.04, smoothstep(0.14, 0.24, au));
     top = lerp(top, 1.76, smoothstep(0.34, 0.72, au));
     top = lerp(top, 1.5, smoothstep(0.78, 1, au));
     const bot = 2.78 - 0.5 * smoothstep(0.35, 1, au);

@@ -1,12 +1,12 @@
-# Versionsübersicht – RollBerry World 1.0.0 bis 2.24.0
+# Versionsübersicht – RollBerry World 1.0.0 bis 3.0.0
 
 Eine Zeile je Version. Was sich im Einzelnen geändert hat, steht in [`CHANGELOG.md`](CHANGELOG.md) (identisch mit
 `projekt/rollberry-world/CHANGELOG.md`); was dazu geprüft wurde und was nicht, in
 `projekt/rollberry-world/docs/PRUEFBERICHT.md` unter derselben Versionsnummer.
 
 Die Versionen 1.0.0 bis 2.1.0 sind die Ausgangsfassung (`rollberry-world_1.zip`). Die Aufwertung zum Zielbild umfasst
-2.2.0 bis 2.24.0 – 23 Versionen vom 10. bis 13. November 2026. Jede davon wurde als eigenes Archiv und als
-Einzeldatei ausgeliefert.
+2.2.0 bis 2.24.0 – 23 Versionen vom 10. bis 13. November 2026, jede als eigenes Archiv und als Einzeldatei
+ausgeliefert. 3.0.0 (25. Dezember 2026) erneuert die Modelle und liegt als Einzeldatei neben 2.24.0 unter `spiel/`.
 
 Die Spalte „Unit-Tests“ nennt die Zahl der bestandenen Tests laut Prüfbericht. Der Browser-Test lief in jeder Version
 ab 2.2.0 zweimal: auf „Niedrig“ mit Mensch und Ork (32 Prüfungen) und mit Start auf „Hoch“ mit Mensch (31 Prüfungen).
@@ -69,3 +69,9 @@ ab 2.2.0 zweimal: auf „Niedrig“ mit Mensch und Ork (32 Prüfungen) und mit S
 
 Zum Gesamtpaket gehört ein Nachtrag ohne neue Versionsnummer: nur Dokumentation, Quelltext und Build unverändert
 (siehe Ende des Abschnitts 2.24.0 im Changelog).
+
+## Neue Gestalt
+
+| Version | Datum | Titel | Schwerpunkt | Unit-Tests |
+|---|---|---|---|---|
+| 3.0.0 | 25. Dez. | Neue Gestalt | Köpfe, Haare, Bärte, Kleidung und Tiere neu modelliert; Laub, Gebirge, Himmel und Felsen neu; verzerrtes Bild in Gesprächen behoben; Inhalt unverändert | 1178 |

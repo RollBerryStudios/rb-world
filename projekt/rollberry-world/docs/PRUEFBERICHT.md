@@ -1,7 +1,7 @@
 # Prüfbericht – RollBerry World
 
-Dieser Bericht listet ausschließlich Prüfungen, die tatsächlich durchgeführt wurden (Stand: 13. November 2026,
-Version 2.24.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
+Dieser Bericht listet ausschließlich Prüfungen, die tatsächlich durchgeführt wurden (Stand: 25. Dezember 2026,
+Version 3.0.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
 Prüfungen mit Ergebnis und ausdrücklich das, was **nicht** geprüft oder gemessen wurde. Die Abschnitte ab „Statische Prüfung“ am
 Ende beschreiben den Übergabestand 2.1.0 (10. November 2026) mit seinen Messungen auf echter Hardware. Alle
 automatischen Browser-Prüfungen liefen in Chromium mit Software-Rendering; Firefox und Safari sind ungetestet.
@@ -12,6 +12,79 @@ Das Übergabepaket `rollberry-world.zip` wurde in einem leeren Ordner entpackt u
 Abhängigkeiten geprüft: `npm ci` (48 Pakete, exakt nach `package-lock.json`), `npm run typecheck` ohne Fehler,
 `npm test` 852 von 852 bestanden, `npm run build` erzeugt `dist/` und die Einzeldatei; `dist/index.html` ist
 identisch mit dem mitgelieferten Build.
+
+## Neue Gestalt (Version 3.0.0, 25. Dezember 2026)
+
+Anlass: Inhalt und Oberfläche waren den Modellen voraus. Neu gebaut wurden Köpfe, Haare, Bärte, Kleidung, Tiere, Laub,
+Gebirge, Himmel und Felsen; Inhalt und Spielregeln sind unverändert. Bilder: `docs/bilder/vergleich_300.jpg` (dieselben
+Stellen in 2.24.0 und 3.0.0) und `docs/bilder/figuren_300.jpg`.
+
+**Befunde an der alten Fassung und unterwegs**
+
+| Befund | Ursache | Behoben durch |
+|---|---|---|
+| Bild in jedem Gespräch rund 1,8-fach in die Breite gezogen | `setViewOffset` der Gesprächskamera setzte das Seitenverhältnis auf das des Ausschnitts | Seitenverhältnis bleibt; Test in `tests/dialog_camera.test.ts` |
+| Pferd oder Schaf steht im Gespräch vor der Kamera | die Kamera kannte nur Figuren als Hindernis | Tiere zählen mit ihrem Radius; Test |
+| Ärmel sticht durch den Umhangkragen, bei Gesten bis 87 mm | der Kragen folgte dem Oberarm nur zu 55 %, der Ärmel ganz | gleiche Gewichte über dem Arm, Ärmel liegt darunter enger an; Test in `tests/umhang.test.ts` |
+| Blattranken, Narben und Kriegsbemalung versinken stellenweise in der neuen Haut | sie lagen auf der glatten Form, gezeichnet werden aber Dreiecke, die sie überspannen | Bemalung liegt auf den Dreiecken der Haut; Test über alle Zeichnungen in `tests/gesicht.test.ts` |
+| Dunkler Fleck unter dem Mundwinkel, Hautreste im offenen Mund | die Mundöffnung war ein Rechteck, die Lippen laufen spitz zu | Öffnung folgt dem Lippenumriss; Test |
+| Vollbärte ließen das Kinn frei; Augenwülste der Drachenblütigen lagen auf dem Helm; Spalt vorn an Hutkrempe und Helmrand | Bartlinie saß zu tief; Wulst kannte die Kopfbedeckung nicht; Ring schloss mit zwei verschiedenen Richtungen | Bart beginnt unter der Unterlippe; Wulst entfällt unter Helm, Hut und Kappe; Ringe schließen bündig (im Bild geprüft) |
+| Helle Flecken unter der Nase | der Boden der Nasenlöcher schaute beleuchtet hervor | flache, dunkle Mulde |
+| Flimmernde Streifen am Torbogen der Alten Warte | Keilsteine und Mauer in derselben Ebene | Mauer 6 bzw. 12 % schmaler |
+| Einzelne schwarze oder grelle Bildpunkte | ungültige Werte (NaN) in Normalen und Relief | Shader korrigiert (`shaderFixes.ts`) |
+| Umgedrehte Dreiecke an dünnen Beinen von Schaf und Fuchs (Fernform) | Raster zu grob | feineres Raster; Test auf geschlossene Oberfläche |
+| Programmstart zwischenzeitlich 8,6 s statt 5,8 s | Köpfe, Laub und Tiere werden beim Laden berechnet | schnellere Berechnung; die Feinform der Tiere entsteht erst nach dem Laden in Zeitscheiben |
+| Wald auf „Hoch“ zwischenzeitlich 2,9-mal so teuer wie 2.24 | der Schatten zeichnete alle überlappenden Blattkarten | eigene Schattenform der Bäume, nahe Zellen zuerst |
+
+**Prüfungen**
+
+| Prüfung | Ergebnis |
+|---|---|
+| TypeScript strict | ohne Fehler |
+| Unit-Tests | 1178 von 1178 in 64 Suites, davon 16 neu (Tiere, Felsen, Umhang, Gesicht, Gesprächskamera) |
+| Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32, ohne Konsolenfehler, ohne Netzwerkzugriff |
+| Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31, ohne Konsolenfehler, ohne Netzwerkzugriff |
+| Einzeldatei per `file://` auf allen drei Stufen | startet als 3.0.0, keine Konsolenfehler, keine Netzwerkanfrage |
+| Ärmel und Kragen, gerechnet über 6 Völker, 2 Körper, 4 Oberteile, 7 Armhaltungen | fein und mittel: in Ruhe, beim Gehen und seitlich höchstens 1 mm, bei Gesten höchstens 8 mm; bei waagrecht vorgestrecktem Arm schiebt sich der Ärmel vorn weiter heraus |
+
+**Geänderte Grenzwerte in bestehenden Tests** – die Tests laufen weiter, ihre Budgets sind angehoben:
+
+| Budget | 2.24 | 3.0 | Grund |
+|---|---|---|---|
+| Kopf mit Haaren: fern / mittel / fein (Dreiecke) | 800 / 3 500 / 9 000 | 870 / 6 600 / 29 500 | einzelne Strähnen, modellierter Kopf |
+| ganze Figur: mittel / fein | 9 000 / 25 000 | 12 000 / 56 000 | dito; fein sind nur Spielfigur, Gesprächspartner und höchstens zwei Bewohner |
+| Baum, volle Stufe (Ecken) | 1 000 | 1 300 | Blattkarten teilen keine Ecken; Dreiecke unverändert begrenzt |
+| Baum, Feinstufe (Dreiecke) | 3 600 | 4 000 | dichteres Laub in der Nähe |
+| Lidspalte der Augen | 0,85 rad | 0,80 rad | Oberlid liegt leicht auf der Iris |
+| Baumreichweite | 400 m | 480 m | Übergang zum Gebirge |
+
+Zwei Tests zu Gesichtsform und Strähnen prüften Kennwerte der alten Bauweise; sie sind durch gleichwertige für die neue
+ersetzt.
+
+**Messung** (beide Einzeldateien nacheinander auf demselben Rechner, 960×540, Software-Rendering, Median aus 24 Bildern,
+nach jedem Bild auf das Ende der Grafikarbeit gewartet)
+
+| Szene | Hoch | Mittel | Niedrig | Aufrufe (Hoch) | Dreiecke (Hoch) |
+|---|---|---|---|---|---|
+| Markt, Mittag | 354 → 428 ms (+21 %) | 280 → 316 ms (+13 %) | 128 → 148 ms (+16 %) | 188 → 196 | 620 k → 820 k |
+| Koppel, Vormittag | 275 → 418 ms (+52 %) | 188 → 257 ms (+37 %) | 78 → 111 ms (+42 %) | 176 → 158 | 427 k → 730 k |
+| Alte Warte im Wald | 293 → 640 ms (+118 %) | 219 → 332 ms (+52 %) | 99 → 123 ms (+24 %) | 145 → 157 | 435 k → 668 k |
+| Taverne, abends | 234 → 278 ms (+19 %) | 204 → 230 ms (+13 %) | 113 → 118 ms (+4 %) | 82 → 82 | 159 k → 252 k |
+| Start bis Hauptmenü | 5,1 → 6,9 s | 4,9 → 7,5 s | 5,5 → 8,2 s | | |
+
+Die Zahlen taugen nur zum Vergleich der beiden Fassungen. Ohne Grafikkarte wiegen Dreiecke und verdeckte Flächen anders
+als mit; daraus lässt sich keine Bildrate auf echter Hardware ableiten.
+
+**Nicht geprüft**
+
+- **Bildrate auf einer echten Grafikkarte.** Ob „Hoch“ auf der Zielhardware 60 Bilder/s hält, ist offen und wegen der
+  höheren Kosten wichtiger als zuvor. Auch die Onboard-Messung der Fassung 2.1.0 (Intel Iris 5100) ist nicht wiederholt.
+- Firefox und Safari, ein echter Controller, Klang nach Gehör.
+- Die Heldenerschaffung im Browser-Test lief mit zwei von zehn Völkern.
+- Nicht jede Kombination aus Volk, Frisur, Bart, Kopfbedeckung und Kleidung ist angesehen; die Tests prüfen Budgets und
+  Maße, nicht das Aussehen.
+- Die fernste Stufe der Figuren (ab 35 m) ist beim Umhang nicht frei von Durchstichen (bis 80 mm bei Gesten).
+- Aufträge und Gespräche sind nicht erneut durchgespielt; ihr Inhalt ist unverändert, die Tests dazu bestehen.
 
 ## Strenge globale Nachprüfung (Version 2.24.0, 13. November 2026)
 

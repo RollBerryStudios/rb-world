@@ -544,15 +544,18 @@ export class MeshBuilder {
   }
 }
 
-/** Ringe entlang eines Pfades mit Parallel-Transport */
+/** Ringe entlang eines Pfades mit Parallel-Transport; endet der Pfad an seinem Anfang (Krempe, Helmrand), schließt er ohne Spalt */
 export function pathRings(path: THREE.Vector3[], radii: [number, number][], up?: THREE.Vector3, n?: number): Ring[] {
   const rings: Ring[] = [];
   const T = new THREE.Vector3();
   let U = new THREE.Vector3();
   const prevT = new THREE.Vector3();
+  const last = path.length - 1;
+  const closed = last > 2 && path[0].distanceToSquared(path[last]) < 1e-10;
   for (let i = 0; i < path.length; i++) {
-    if (i === 0) T.subVectors(path[1], path[0]);
-    else if (i === path.length - 1) T.subVectors(path[i], path[i - 1]);
+    if (closed && (i === 0 || i === last)) T.subVectors(path[1], path[last - 1]);
+    else if (i === 0) T.subVectors(path[1], path[0]);
+    else if (i === last) T.subVectors(path[i], path[i - 1]);
     else T.subVectors(path[i + 1], path[i - 1]);
     T.normalize();
     if (i === 0) {
@@ -569,6 +572,7 @@ export function pathRings(path: THREE.Vector3[], radii: [number, number][], up?:
       U = U.clone().applyQuaternion(q);
       U.addScaledVector(T, -U.dot(T)).normalize();
     }
+    if (closed && i === last) U.copy(rings[0].u);
     prevT.copy(T);
     const V = new THREE.Vector3().crossVectors(T, U).normalize();
     const r = radii[Math.min(i, radii.length - 1)];

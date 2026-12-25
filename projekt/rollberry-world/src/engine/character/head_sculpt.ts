@@ -194,6 +194,15 @@ function smax(a: number, b: number, k: number): number {
   return -smin(-a, -b, k);
 }
 
+/**
+ * Nasenloch (rechte Seite, x > 0): Mitte an der Nasenunterseite und Halbachsen. Eine flache Mulde, die erst die dunkle
+ * Farbe zum Loch macht: eine echte Höhle kann das Kugelnetz des Kopfes nicht abbilden, ihr Boden schaute hell hervor.
+ */
+export function nostrilAt(s: SculptParams): { x: number; y: number; z: number; rx: number; ry: number; rz: number } {
+  const r = s.alaR;
+  return { x: s.alaX * 0.56, y: s.noseTipY - 0.0042 - r * 0.86, z: s.noseTipZ - 0.0092, rx: r * 0.52, ry: r * 0.62, rz: r * 0.72 };
+}
+
 /** Nase, Nasenlöcher, Philtrum, Kinnfurche und Nasolabialfalte (nur nahe der Mitte aufgerufen) */
 function noseAndMouth(s: SculptParams, d: number, x: number, y: number, z: number): number {
   const mz = s.muzzle;
@@ -211,7 +220,9 @@ function noseAndMouth(s: SculptParams, d: number, x: number, y: number, z: numbe
   n = smin(n, ell(x, y - ty + tr * 0.85, z - tz + 0.0075, 0.0034, 0.0042, 0.0085), 0.004);
   d = smin(d, n, 0.0135);
   // Nasenlöcher
-  d = smax(d, -ell(x - s.alaX * 0.52, y - ty + 0.0042 + s.alaR * 0.82, z - tz + 0.0078, s.alaR * 0.46, s.alaR * 0.55, s.alaR * 0.8), 0.0016);
+  const h = nostrilAt(s);
+  const hq = ((x - h.x) / h.rx) ** 2 + ((y - h.y) / h.ry) ** 2 + ((z - h.z) / h.rz) ** 2;
+  if (hq < 6) d += 0.2 * s.alaR * Math.exp(-hq * hq * 0.7);
   // Philtrum und Kinnfurche
   d += 0.0011 * Math.exp(-(x * x) / 0.0000068) * Math.exp(-Math.pow((y - (ty + s.mouthY) * 0.5 + 0.0015) / 0.0058, 2)) * (z > 0.07 ? 1 : 0);
   d = smax(d, -cone(x, y, z, 0, s.mouthY - 0.0148, 0.0925 + 0.003 * mz, 0.012, s.mouthY - 0.0142, 0.0885 + 0.003 * mz, 0.0042, 0.003), 0.0095);
@@ -264,7 +275,7 @@ export function sculptDistance(s: SculptParams, xIn: number, y: number, z: numbe
   const dx = x - s.ex, dy = y - s.ey, dz = z - s.ez;
   const rx = s.er / s.sx, ry = s.er / s.sy, rz = s.er / s.sz;
   d = smin(d, ell(dx, dy, dz, rx * 0.965, ry * 0.965, rz * 0.965), 0.0055);
-  d = smax(d, -ell(dx, dy - 0.0004, dz - rz, rx * 0.86, ry * 0.49, rz * 0.66), 0.0008);
+  d = smax(d, -ell(dx, dy - 0.0004, dz - rz, rx * 0.99, ry * 0.5, rz * 0.8), 0.0008);
   return d;
 }
 

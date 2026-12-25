@@ -159,6 +159,27 @@ export function shoulderDrape(bs: BodySpec, st: Section[], off: number): (y: num
   };
 }
 
+/** Anteil des Oberarms an der Bewegung in der Strecke d des Schulterbogens (Ärmel und Stoff darüber gleich) */
+export function shoulderFollow(rD: number, dBend: number, d: number): number {
+  return smoothstep(-0.5 * rD, dBend * 0.85, d);
+}
+
+/**
+ * Skin-Gewichte für Stoff auf den Schultern (Umhangkragen, Gugel): über dem Arm geht er so weit mit wie der Ärmel
+ * darunter – sonst sticht der Ärmel beim Heben des Arms durch –, über Brust und Rücken bleibt er am Rumpf.
+ */
+export function drapeSkin(bs: BodySpec, x: number, y: number): SkinW {
+  const { rD, rb, dBend, cy } = shoulderArc(bs);
+  const ax = Math.abs(x);
+  const over = smoothstep(bs.shoulderX - 1.9 * rD, bs.shoulderX - 0.55 * rD, ax);
+  if (over <= 0) return skin1(B.CHEST);
+  // Strecke entlang des Arms: über dem Bogen aus dem Winkel um dessen Mitte, darunter senkrecht
+  const phi = y > cy ? Math.atan2(y - cy, Math.max(1e-4, ax - (bs.shoulderX - rb))) : 0;
+  const d = y > cy ? dBend * (1 - phi / (Math.PI / 2)) : bs.shoulderY - y;
+  const w = over * shoulderFollow(rD, dBend, d);
+  return w > 0.01 ? skin2(B.CHEST, x > 0 ? B.L_UARM : B.R_UARM, w) : skin1(B.CHEST);
+}
+
 // ───────────────────────────── Röcke, Säume ─────────────────────────────
 
 

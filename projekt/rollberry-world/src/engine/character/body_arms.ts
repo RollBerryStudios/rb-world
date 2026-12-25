@@ -3,7 +3,7 @@ import { G_MATTE, G_METAL, G_SCALES, MeshBuilder, SURF, clamp, lerp, mix, scaleR
 import type { BodySpec } from './proportions';
 import { B } from './rig';
 import type { BodyBuildCtx } from './body';
-import { shoulderArc } from './body_section';
+import { shoulderArc, shoulderFollow } from './body_section';
 import { polyK, skinSurf, tierOf, withSurf } from './body_detail';
 import { foldShade, shaded, sleeveFold } from './cloth';
 
@@ -90,8 +90,18 @@ export function armSkin(G: ArmGeom, d: number): SkinW {
   const L = G.side > 0;
   const UA = L ? B.L_UARM : B.R_UARM, FA = L ? B.L_FARM : B.R_FARM, SH = L ? B.L_SHO : B.R_SHO;
   const { bs, dBend, rD } = G;
-  if (d < dBend) return skin2(SH, UA, smoothstep(-0.5 * rD, dBend * 0.85, d));
+  if (d < dBend) return skin2(SH, UA, shoulderFollow(rD, dBend, d));
   return skin2(UA, FA, smoothstep(bs.uArm - 0.14 * bs.uArm, bs.uArm + 0.12 * bs.fArm, d));
+}
+
+/**
+ * Unter Umhangkragen oder Gugel liegt der Ärmel enger an, sonst drückt er sich durch. In den gröberen Stufen hat der
+ * Kragen weniger Ecken und schneidet Rundungen ab: dort braucht er mehr Luft.
+ */
+function sleeveTuck(mb: MeshBuilder, c: BodyBuildCtx, d: number): number {
+  if (!c.o.cloak && c.o.head?.kind !== 'hood') return 0;
+  const s = c.bs.s;
+  return (mb.detail === 2 ? 0.004 : mb.detail === 1 ? 0.012 : 0.026) * s * (1 - smoothstep(0.1 * s, 0.15 * s, d));
 }
 
 type Region = 'sleeve' | 'under' | 'skin';
@@ -126,15 +136,17 @@ export function buildArms(mb: MeshBuilder, c: BodyBuildCtx): void {
     for (const cd of cuts) ds.push(cd, cd + 1e-6);
     ds.sort((a, b) => a - b);
     const regionOf = (d: number): Region => (g.sleeveEnd > 0 && d <= end + 5e-7 ? 'sleeve' : d <= under + 5e-7 && g.underEnd > 0 ? 'under' : 'skin');
+    const covered = !!c.o.cloak || c.o.head?.kind === 'hood';
+    const under0 = (d: number) => (covered ? 1 - smoothstep(0.1 * s, 0.15 * s, d) : 0);
     // Trompetenärmel: der Arm darin ist schmaler Unterärmel
     const offOf = (d: number, reg: Region) => {
       if (reg === 'skin') return 0;
       if (reg === 'under') return 0.008 * s;
-      let o = g.sleeveOff + (hard ? 0 : 0.0045 * s * smoothstep(G.dBend, bs.uArm, d));
+      let o = g.sleeveOff - sleeveTuck(mb, c, d) + (hard ? 0 : 0.0045 * s * smoothstep(G.dBend, bs.uArm, d));
       if (g.puff) {
         const t = clamp((d + 0.2 * G.rD) / (bs.uArm * 0.72), 0, 1);
         // unter Umhang oder Gugel liegt der Puffärmel an
-        o += (c.o.cloak || c.o.head?.kind === 'hood' ? 0.009 : 0.024) * s * Math.pow(Math.sin(t * Math.PI), 0.8);
+        o += (covered ? 0.009 : 0.024) * s * Math.pow(Math.sin(t * Math.PI), 0.8);
       }
       // Stoff bauscht sich über der Manschette
       if (gather) {
@@ -170,7 +182,7 @@ export function buildArms(mb: MeshBuilder, c: BodyBuildCtx): void {
         if (q >= run.length) r *= 0.72;
         if (soft && r0 > 0) {
           const f = sleeveFold(c, side, d, a, end, gather);
-          r += fAmp * f.e * (f.h - 0.55);
+          r += fAmp * f.e * (f.h - 0.55) * (1 - 0.8 * under0(d));
           // Raffung am Ärmelansatz (Puffärmel)
           if (g.puff) r += 0.004 * s * (Math.abs(Math.sin(a * 6 + bs.seed * 5)) - 0.6) * (1 - smoothstep(0.1, 0.55, d / bs.uArm));
         }
@@ -250,7 +262,7 @@ function wideSleeve(mb: MeshBuilder, c: BodyBuildCtx, G: ArmGeom, seg0: number, 
     const t = smoothstep(dE * 0.45, dEnd, d);
     const t2 = t * t * 0.6 + t * 0.4;
     const back = 0.5 - 0.5 * Math.sin(a);
-    let r = lerp(base + g.sleeveOff + 0.006 * s, bs.rWrist + 0.043 * s + 0.03 * s * back, t2);
+    let r = lerp(base + g.sleeveOff + 0.006 * s - sleeveTuck(mb, c, d), bs.rWrist + 0.043 * s + 0.03 * s * back, t2);
     if (fine) r += (Math.abs(Math.sin(a * 4 + sd + 0.5 * Math.sin(d * 14 / s))) - 0.62) * 0.011 * s * t2;
     return Math.max(0.004 * s, r - inset);
   };

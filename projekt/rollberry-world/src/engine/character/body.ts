@@ -9,7 +9,7 @@ import { B } from './rig';
 import { buildHandsTiered } from './hands';
 import { garmentSurf, polyK, skinSurf, tierOf, withSurf } from './body_detail';
 
-import { torsoStations, torsoSkin, sectionAt, sectionPoint, shoulderDrape, skirtSection, skirtSkin, legEnvelope, type Section } from './body_section';
+import { torsoStations, torsoSkin, sectionAt, sectionPoint, shoulderDrape, skirtSection, skirtSkin, legEnvelope, drapeSkin, type Section } from './body_section';
 import { deriveGarment, deriveLegs, type Garment, type LegWear } from './body_garment';
 import { bootShaftR, bootTopY, buildFeet } from './body_feet';
 import { buildGarmentExtras } from './garment_extras';
@@ -575,6 +575,8 @@ export function cloakPanelHalfWidth(bs: BodySpec, y: number, skirtFlare = 0): nu
   return bs.shoulderX + 0.012 * bs.s + (bs.shoulderY - yy) * 0.085 + (yy < bs.hipY ? skirtFlare * (bs.hipY - yy) * 0.3 : 0);
 }
 
+const _cap = new THREE.Vector3();
+
 export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
   const { bs, o, g, st } = c;
   const cl = o.cloak;
@@ -615,11 +617,8 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
     return out.set(Math.sin(a) * r, y, Math.cos(a) * r - 0.004 * s);
   };
   const capSkin = (i: number, j: number): SkinW => {
-    // Seiten heben sich mit den Oberarmen
-    const u = (j / cols) * 2 - 1;
-    const a = PI + u * 2.2;
-    const w = 0.55 * smoothstep(0.55, 0.98, Math.abs(Math.sin(a))) * smoothstep(0.25, 1, i / (RC - 1));
-    return w > 0.01 ? skin2(B.CHEST, Math.sin(a) > 0 ? B.L_UARM : B.R_UARM, w) : skin1(B.CHEST);
+    const p = capPoint(i, j, 0, _cap);
+    return drapeSkin(bs, p.x, p.y);
   };
 
   // ── Rückenbahn: liegt auf einer Hüllkurve um Rücken, Arme und Rock; ihre Breite bestimmt der Bogen

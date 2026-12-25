@@ -3,7 +3,7 @@ import { G_GLOW, G_METAL, SURF, bezier, bezier3, lerp, mix, scaleRGB, skin2, smo
 import type { BodySpec } from './proportions';
 import { B } from './rig';
 import { HeadShape, PI, SKIN_HEAD, lod } from './head_shape';
-import { shoulderDrape, torsoStations } from './body_section';
+import { drapeSkin, shoulderDrape, torsoStations } from './body_section';
 import { KERCHIEF_EDGE, hairVolume, hairline } from './hair';
 
 /**
@@ -139,8 +139,7 @@ export function buildHeadwear(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hw: 
       };
       const skinAt = (y: number, x: number): SkinW => {
         if (y > yNeck) return skin2(B.HEAD, B.CHEST, smoothstep(c.y - hs.hh * 0.45, yNeck, y));
-        const w = 0.5 * smoothstep(0.55, 1, Math.abs(x) / (bs.shoulderW + 0.04 * sB)) * smoothstep(yNeck, yHem, y);
-        return skin2(B.CHEST, x > 0 ? B.L_UARM : B.R_UARM, w);
+        return drapeSkin(bs, x, y);
       };
       mb.grid(rows, cols + 1, false, (i, j, out) => wrap(ringsY[i], j / cols, 0, out), {
         color: (i, j, _x, _y, _z, out) => {

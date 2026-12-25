@@ -17,7 +17,7 @@ externen Assets. Nach dem Build läuft das Spiel **vollständig ohne Netzwerk**,
 | ![Gespräch](docs/bilder/dialog.jpg) | ![Gefahr am Wolfsbau](docs/bilder/woelfe.jpg) |
 | ![Silberstollen](docs/bilder/stollen.jpg) | ![Heldenbogen](docs/bilder/heldenbogen.jpg) |
 
-**Version 2.24.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
+**Version 3.0.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
 [`docs/UEBERGABE.md`](docs/UEBERGABE.md) · Versionsgeschichte: [`CHANGELOG.md`](CHANGELOG.md) · Erweitern:
 [`docs/ERWEITERN.md`](docs/ERWEITERN.md) · Prüfungen: [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md)
 
@@ -48,7 +48,7 @@ npm run preview      # liefert dist/ lokal aus: http://localhost:4173
 ### Tests
 
 ```bash
-npm test             # Vitest: 61 Suites, 1162 Tests (Heldensystem, Kreaturen, Dialoge, Quests, Handel, Speichern, Leistung, Robustheit, Bedienung …)
+npm test             # Vitest: 64 Suites, 1178 Tests (Heldensystem, Kreaturen, Dialoge, Quests, Handel, Speichern, Leistung, Robustheit, Bedienung …)
 npm run typecheck    # TypeScript strict
 npm i -D playwright && npx playwright install chromium   # einmalig für den Browser-Test
 npm run build && npm run e2e                             # Ende-zu-Ende im echten Browser
@@ -247,7 +247,7 @@ gleichem Skelett.
 
 | | fern (ab 35 m) | mittel | fein |
 |---|---|---|---|
-| Dreiecke je Figur | ≤ 3 k | ≤ 9 k | ≤ 25 k |
+| Dreiecke je Figur | ≤ 3 k | ≤ 12 k | ≤ 56 k |
 | wann | weit weg | Normalfall | Spielfigur bei naher Kamera, Gesprächspartner, Heldenerschaffung, die nächsten Bewohner |
 
 Die feine Stufe wird **im Voraus über mehrere Bilder verteilt** gebaut (höchstens 3 ms je Bild), sobald sich ein
@@ -269,9 +269,9 @@ die Schritte umgesetzt, dann vorher und nachher verglichen. Alle Budgets je Stuf
 | **Qualität automatisch** | Die Einstellung „Automatisch“ (Standard) erkennt die Grafikleistung beim Start (unbekannte Grafik: Mittel), stuft bei dauerhaft zu niedriger Bildrate ab und hebt bei **gemessener** Reserve (GPU-Zeitmessung) eine Stufe an. Die **dynamische Auflösung** richtet sich nach der gemessenen GPU-Zeit: Sie senkt nur, wenn die Grafikkarte bremst, und steigt wieder, sobald sie Luft hat (mit eingeschaltetem MSAA ist das Abschalten von MSAA ihre erste Sparstufe). |
 | **Pixelkosten** | Das Pixelverhältnis ist gedeckelt (Hoch 1,5 statt 2), dazu ein **Pixelbudget** je Stufe (Hoch ≈ 1440p, Mittel ≈ 1080p, Niedrig ≈ 1536×864) für hochauflösende Laptop-Bildschirme. Der Kontext hat kein eigenes MSAA. Mittel rendert in ein kompaktes HDR-Ziel (R11G11B10F, halbe Bandbreite). Geglättet wird per **FXAA** im Abschluss-Pass, auch auf „Hoch“; 4× MSAA gibt es als Einstellung „Kantenglättung: MSAA“ (schärfer, deutlich teurer). Bautexturen werden auf Mittel/Niedrig mit halber Kantenlänge hochgeladen. Bloom läuft ab viertel Auflösung und entfällt, wenn er nicht sichtbar ist. Es gibt 6/4/2 statt 10 echte Punktlichter; Laternen und Fenster leuchten über ihr Material. |
 | **Gebäude und Requisiten** | Die Geometrie ist je Material zu **einer indizierten Charge** zusammengeführt (vorher nicht indiziert). Sie ist nach 16-m-Zellen sortiert und wird per Mehrfach-Zeichnen (`WEBGL_multi_draw`) mit einem Drawcall je Material gezeichnet, nur für sichtbare Zellen. **Detailstufen:** Kleinteile ab 40 m, Details ab 90 m, Fernform ab 140 m. Kleinteile werfen keine Schatten. |
-| **Natur** | Bäume in drei Stufen bis zum **Impostor** (instanzierte Billboards), Schatten nur nah. Der Gelände-Shader ist billiger (Makrofarbe im Vertex, Detailmuster nur nah), das Gelände liegt in feineren Kacheln. Gras dünnt mit der Entfernung aus und ist opak, ohne Schatten. Wege und Fluss sind in Kacheln. Wolken und Rauch richten sich nach der Qualitätsstufe. |
+| **Natur** | Bäume aus Blattkarten in drei Stufen bis zum **Impostor** (instanzierte Billboards), nahe Zellen zuerst gezeichnet. Ihren Schatten wirft eine eigene sparsame Form (deckende Ballen mit wenigen Blattkarten am Rand). Der Gelände-Shader ist billiger (Makrofarbe im Vertex, Detailmuster nur nah), das Gelände liegt in feineren Kacheln. Gras dünnt mit der Entfernung aus und ist opak, ohne Schatten. Wege und Fluss sind in Kacheln. Wolken und Rauch richten sich nach der Qualitätsstufe. |
 | **Schatten** | Die Schattenkarte folgt dem Blick, ist auf Texel und Sektoren gerastert und wird nur bei Bedarf neu gezeichnet. Schattenwerfer gibt es nur im Umkreis. Figuren werfen Schatten über einen einfachen Stellvertreter (ein Draw statt 2–4). |
-| **Figuren** | Animations-LOD nach Entfernung und Sichtkegel, Ausblenden in der Ferne (die Simulation läuft weiter). Ruhende Skelette werden eingefroren: keine Matrix- und Knochen-Uploads. Mimik gibt es nur nah. **Drei Geometriestufen** (fern ≤ 3 k, mittel ≤ 9 k, fein ≤ 25 k Dreiecke) am selben Skelett; fein nur nah, im Gespräch und für höchstens zwei Bewohner gleichzeitig, erst bei Bedarf gebaut. Feinstruktur der Oberflächen nur bei feinen Figuren. |
+| **Figuren** | Animations-LOD nach Entfernung und Sichtkegel, Ausblenden in der Ferne (die Simulation läuft weiter). Ruhende Skelette werden eingefroren: keine Matrix- und Knochen-Uploads. Mimik gibt es nur nah. **Drei Geometriestufen** (fern ≤ 3 k, mittel ≤ 12 k, fein ≤ 56 k Dreiecke; seit 3.0 höher, weil Haare und Bärte aus Strähnen bestehen) am selben Skelett; fein nur nah, im Gespräch und für höchstens zwei Bewohner gleichzeitig, erst bei Bedarf gebaut. Feinstruktur der Oberflächen nur bei feinen Figuren. |
 | **CPU** | Kamera-, Interaktions- und Kollisionsabfragen laufen nur bei Bewegung. Pro Bild gibt es keine Allokationen in heißen Pfaden. Das HUD schreibt nur Änderungen. Partikel laden nur belegte Bereiche hoch. WebAudio-Knoten kommen aus einem Vorrat. |
 | **Wenige Materialwechsel** | Jeder Materialwechsel lädt beim Zeichnen alle Uniforms neu. Einfache Bauteile teilen sich über den **Bau-Atlas** (alle Bautexturen als Texturfeld, Farbe/Rauheit je Vertex) EIN Material; alle Figuren teilen sich je Stufe einen Materialsatz, Kreaturen je Art. Kleinkram (Kräuter, Truhen, Runensteine …) fällt jenseits der Detail-Reichweite weg. Laterne und Lichtkugel belegen Plätze im Punktlicht-Pool – die Lichterzahl im Shader ändert sich nie (vorher: zweiter Satz Shader beim Einschalten der Laterne). |
 | **Rendern nach Bedarf** | Das Hauptmenü läuft mit 30 Bildern/s. Bei bildschirmfüllenden Fenstern (Inventar, Karte, Heldenbogen …) sind es 5 Bilder/s, bei unsichtbarem Tab keine. Shader werden beim Laden vorkompiliert. |
@@ -399,12 +399,13 @@ src/
     quality.ts           Qualitätsprofile: alle Grafikbudgets je Stufe
     post/ perf/          Nachbearbeitung (HDR, Bloom, FXAA), Messsonde, GPU-Erkennung, Bildratenbegrenzung, Leistungstest
     dialogCamera.ts      filmische Gesprächskamera (DialogDirector)
+    animals/             Pferd, Schaf, Huhn, Fuchs: geformte Haut über einem Skelett, Gang, Grasen, Fell
     character/ builders/ nature/ monsters/ fx/ …
   ui/                    Bedienoberfläche (DOM/CSS); Vertrag in ui/api.ts
 tests/                   Vitest-Suites        e2e/   Browser-Test (Playwright)
 dev/                     Testseiten (Figuren, Gebäude, Kreaturen, Dialogkamera, Natur, UI …)
 docs/UEBERGABE.md        Übergabe: Betrieb, Veröffentlichen, gespeicherte Daten, Aufbau, Prüfstand, offene Punkte, nächste Schritte
-CHANGELOG.md             Versionsgeschichte 1.0 → 2.1
+CHANGELOG.md             Versionsgeschichte 1.0 → 3.0
 docs/FAHRPLAN.md         Aufwertung zum Zielbild: Entscheidungen, Erledigtes, nächste Schritte
 docs/ERWEITERN.md        Anleitung zum Erweitern (Klassen, Völker, Kreaturen, Hürden, Dungeons, Quests, Tipps …)
 docs/PRUEFBERICHT.md     durchgeführte Prüfungen und Ergebnisse
@@ -422,7 +423,8 @@ docs/SPEC_INTERN.md      Schnittstellen-Bauplan aus der Entstehung (maßgeblich 
 - **Schlanke Werte:** Leben, Kraft, Geschick und Magie, dazu Talente als Ja/Nein. Es gibt keine Punkteverteilung und
   keine Modifikatoren.
 - **Zeit:** Eine Echtzeitsekunde entspricht einer Spielminute. In Menüs und Gesprächen steht die Zeit still.
-- **Prozedurale Kunst:** Alle Modelle sind aus Primitiven zusammengesetzt, alle Texturen sind Canvas-Zeichnungen,
+- **Prozedurale Kunst:** Alle Modelle entstehen aus Code (seit 3.0 Köpfe und Tiere als geformte Flächen, Haare aus
+  Strähnen, Laub aus Blattkarten, Berge aus einem erodierten Höhenfeld), alle Texturen sind Canvas-Zeichnungen,
   alle Klänge entstehen per WebAudio-Synthese.
 - **Einstellungen** werden getrennt vom Spielstand gespeichert: Gefahr, Texttempo, filmische Gespräche, Lautstärken,
   Grafik (Automatisch/Niedrig/Mittel/Hoch), Auflösung, dynamische Auflösung, Kantenglättung (FXAA oder MSAA),
@@ -433,6 +435,9 @@ docs/SPEC_INTERN.md      Schnittstellen-Bauplan aus der Entstehung (maßgeblich 
 
 ## Bekannte Einschränkungen
 
+- Version 3.0 braucht mehr Grafikleistung als 2.24 (Software-Rendering, „Hoch“: Markt +21 %, Wald +118 %; „Niedrig“
+  +4 … +42 %) und startet rund zwei bis drei Sekunden später. Auf echter Hardware ist sie noch nicht gemessen; die
+  Tabellen unter „Leistung“ stammen aus Version 2.x.
 - Umgebungsverdeckung, Schärfentiefe und die dichte Wiese (Version 2.2, nur „Hoch“) sind bisher nur unter
   Software-WebGL gemessen (+10 … +18 % je Bild). Zielhardware für „Hoch“ ist eine eigenständige
   Mittelklasse-Grafikkarte; eine Messung dort steht aus (Leistungstest unter Einstellungen → Grafik).
