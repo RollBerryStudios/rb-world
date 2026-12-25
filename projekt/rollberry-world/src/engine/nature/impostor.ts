@@ -53,10 +53,10 @@ export interface RasterTexture {
  */
 export function rasterImpostor(geo: THREE.BufferGeometry, cw: number, ch: number, tex: RasterTexture | null = null): Cell {
   const pos = geo.getAttribute('position');
-  const nor = geo.getAttribute('normal');
-  const col = geo.getAttribute('color');
+  const nor = geo.getAttribute('normal').array;
+  const col = geo.getAttribute('color').array, cs = geo.getAttribute('color').itemSize;
   const veg = geo.getAttribute('aVeg');
-  const uv = tex ? geo.getAttribute('uv') : null;
+  const uv = tex && geo.getAttribute('uv') ? geo.getAttribute('uv').array : null;
   const index = geo.index;
   if (!geo.boundingBox) geo.computeBoundingBox();
   const bb = geo.boundingBox!;
@@ -71,7 +71,9 @@ export function rasterImpostor(geo: THREE.BufferGeometry, cw: number, ch: number
   const sRgb = new Float32Array(W * H * 3);
   const sNrm = new Float32Array(W * H * 3);
   const sMask = new Float32Array(W * H);
-  const hit = new Uint8Array(W * H);
+  // vorderstes Dreieck je Bildpunkt (−1 = leer) mit baryzentrischen Gewichten und Texel
+  const front = new Int32Array(W * H).fill(-1), texel = new Int32Array(W * H);
+  const b0 = new Float32Array(W * H), b1 = new Float32Array(W * H);
   const n = index ? index.count : pos.count;
   const vi = (k: number) => (index ? index.getX(k) : k);
   const P = [0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -89,57 +91,66 @@ export function rasterImpostor(geo: THREE.BufferGeometry, cw: number, ch: number
     if (Math.abs(area) < 1e-9) continue;
     const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx))), maxX = Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx)));
     const minY = Math.max(0, Math.floor(Math.min(ay, by, cy))), maxY = Math.min(H - 1, Math.ceil(Math.max(ay, by, cy)));
+    // baryzentrisch, spaltenweise fortgeschrieben (beide Umlaufrichtungen: doppelseitig wie das Laub aus der Ferne)
+    const d0 = (by - cy) / area, d1 = (cy - ay) / area, d2 = -d0 - d1;
+    const [i0, i1, i2] = ids;
+    const u0 = uv ? uv[i0 * 2] : 0, u1 = uv ? uv[i1 * 2] : 0, u2 = uv ? uv[i2 * 2] : 0;
+    const v0 = uv ? uv[i0 * 2 + 1] : 0, v1 = uv ? uv[i1 * 2 + 1] : 0, v2 = uv ? uv[i2 * 2 + 1] : 0;
+    const z0 = P[2], z1 = P[5], z2 = P[8];
     for (let py = minY; py <= maxY; py++) {
-      const sy = py + 0.5;
-      for (let px = minX; px <= maxX; px++) {
-        const sx = px + 0.5;
-        // baryzentrisch (beide Umlaufrichtungen: doppelseitig wie das Laub aus der Ferne)
-        const w0 = ((bx - sx) * (cy - sy) - (by - sy) * (cx - sx)) / area;
-        const w1 = ((cx - sx) * (ay - sy) - (cy - sy) * (ax - sx)) / area;
-        const w2 = 1 - w0 - w1;
-        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-        const z = w0 * P[2] + w1 * P[5] + w2 * P[8];
-        const p = py * W + px;
+      const sx = minX + 0.5, sy = py + 0.5;
+      const a0 = ((bx - sx) * (cy - sy) - (by - sy) * (cx - sx)) / area;
+      const a1 = ((cx - sx) * (ay - sy) - (cy - sy) * (ax - sx)) / area;
+      const a2 = 1 - a0 - a1;
+      // Spaltenbereich, in dem alle drei Gewichte ≥ 0 sind
+      let lo = 0, hi = maxX - minX;
+      if (d0 > 0) lo = Math.max(lo, -a0 / d0);
+      else if (d0 < 0) hi = Math.min(hi, -a0 / d0);
+      else if (a0 < 0) continue;
+      if (d1 > 0) lo = Math.max(lo, -a1 / d1);
+      else if (d1 < 0) hi = Math.min(hi, -a1 / d1);
+      else if (a1 < 0) continue;
+      if (d2 > 0) lo = Math.max(lo, -a2 / d2);
+      else if (d2 < 0) hi = Math.min(hi, -a2 / d2);
+      else if (a2 < 0) continue;
+      for (let q = Math.ceil(lo - 1e-9); q <= hi; q++) {
+        const w0 = a0 + d0 * q, w1 = a1 + d1 * q, w2 = 1 - w0 - w1;
+        const z = w0 * z0 + w1 * z1 + w2 * z2;
+        const p = py * W + minX + q;
         if (z <= depth[p]) continue;
         let ti = -1;
         if (tex && uv) {
-          const u = uv.getX(ids[0]) * w0 + uv.getX(ids[1]) * w1 + uv.getX(ids[2]) * w2;
-          const v = uv.getY(ids[0]) * w0 + uv.getY(ids[1]) * w1 + uv.getY(ids[2]) * w2;
+          const u = u0 * w0 + u1 * w1 + u2 * w2, v = v0 * w0 + v1 * w1 + v2 * w2;
           const N = tex.size;
           ti = Math.max(0, Math.min(N - 1, Math.floor(v * N))) * N + Math.max(0, Math.min(N - 1, Math.floor(u * N)));
           if (tex.a[ti] < 0.5) continue;
         }
+        // nur merken, was vorn liegt – Farbe und Normale folgen einmal je Bildpunkt
         depth[p] = z;
-        hit[p] = 1;
-        let nx = 0, ny = 0, nz = 0, r = 0, g = 0, b = 0, m = 0;
-        const ws = [w0, w1, w2];
-        for (let k = 0; k < 3; k++) {
-          const i = ids[k], w = ws[k];
-          nx += nor.getX(i) * w;
-          ny += nor.getY(i) * w;
-          nz += nor.getZ(i) * w;
-          r += col.getX(i) * w;
-          g += col.getY(i) * w;
-          b += col.getZ(i) * w;
-          m += (veg ? veg.getY(i) : 0) * w;
-        }
-        if (tex && ti >= 0) {
-          r *= tex.rgb[ti * 3];
-          g *= tex.rgb[ti * 3 + 1];
-          b *= tex.rgb[ti * 3 + 2];
-        }
-        // Rückseiten aus Sicht der Kamera: Normale zur Kamera drehen (wie doppelseitige Beleuchtung)
-        if (nz < 0) nz = -nz * 0.3;
-        const l = Math.hypot(nx, ny, nz) || 1;
-        sNrm[p * 3] = nx / l;
-        sNrm[p * 3 + 1] = ny / l;
-        sNrm[p * 3 + 2] = nz / l;
-        sRgb[p * 3] = r;
-        sRgb[p * 3 + 1] = g;
-        sRgb[p * 3 + 2] = b;
-        sMask[p] = m;
+        front[p] = t;
+        b0[p] = w0;
+        b1[p] = w1;
+        texel[p] = ti;
       }
     }
+  }
+  for (let p = 0; p < W * H; p++) {
+    const t = front[p];
+    if (t < 0) continue;
+    const i0 = vi(t), i1 = vi(t + 1), i2 = vi(t + 2), w0 = b0[p], w1 = b1[p], w2 = 1 - w0 - w1, ti = texel[p];
+    for (let k = 0; k < 3; k++) {
+      sNrm[p * 3 + k] = nor[i0 * 3 + k] * w0 + nor[i1 * 3 + k] * w1 + nor[i2 * 3 + k] * w2;
+      sRgb[p * 3 + k] = (col[i0 * cs + k] * w0 + col[i1 * cs + k] * w1 + col[i2 * cs + k] * w2) * (tex && ti >= 0 ? tex.rgb[ti * 3 + k] : 1);
+    }
+    if (veg) sMask[p] = veg.getY(i0) * w0 + veg.getY(i1) * w1 + veg.getY(i2) * w2;
+    // Rückseiten aus Sicht der Kamera: Normale zur Kamera drehen (wie doppelseitige Beleuchtung)
+    const nx = sNrm[p * 3], ny = sNrm[p * 3 + 1];
+    let nz = sNrm[p * 3 + 2];
+    if (nz < 0) nz = -nz * 0.3;
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    sNrm[p * 3] = nx / l;
+    sNrm[p * 3 + 1] = ny / l;
+    sNrm[p * 3 + 2] = nz / l;
   }
   // Herunterrechnen SS×SS → Zellpixel
   const rgb = new Float32Array(cw * ch * 3);
@@ -153,7 +164,7 @@ export function rasterImpostor(geo: THREE.BufferGeometry, cw: number, ch: number
       for (let j = 0; j < SS; j++) {
         for (let i = 0; i < SS; i++) {
           const p = (y * SS + j) * W + x * SS + i;
-          if (!hit[p]) continue;
+          if (front[p] < 0) continue;
           c++;
           for (let k = 0; k < 3; k++) {
             rgb[o * 3 + k] += sRgb[p * 3 + k];
@@ -179,36 +190,48 @@ export function rasterImpostor(geo: THREE.BufferGeometry, cw: number, ch: number
 function dilate(rgb: Float32Array, nrm: Float32Array, mask: Float32Array, cov: Float32Array, w: number, h: number, steps: number): void {
   const filled = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) filled[i] = cov[i] > 0 ? 1 : 0;
-  for (let s = 0; s < steps; s++) {
-    const next = filled.slice();
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const o = y * w + x;
+  // nur der jeweils neue Saum hat im nächsten Schritt leere Nachbarn
+  const NX = [1, -1, 0, 0], NY = [0, 0, 1, -1];
+  const acc = new Float64Array(7);
+  let rim: number[] = [];
+  for (let i = 0; i < w * h; i++) if (filled[i]) rim.push(i);
+  for (let s = 0; s < steps && rim.length; s++) {
+    const next: number[] = [];
+    for (const f of rim) {
+      const fx = f % w, fy = (f - fx) / w;
+      for (let q = 0; q < 4; q++) {
+        const xx = fx + NX[q], yy = fy + NY[q];
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const o = yy * w + xx;
         if (filled[o]) continue;
-        let c = 0;
-        const acc = [0, 0, 0, 0, 0, 0, 0];
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const xx = x + dx, yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-          const q = yy * w + xx;
-          if (!filled[q]) continue;
-          c++;
-          for (let k = 0; k < 3; k++) {
-            acc[k] += rgb[q * 3 + k];
-            acc[3 + k] += nrm[q * 3 + k];
-          }
-          acc[6] += mask[q];
-        }
-        if (!c) continue;
-        for (let k = 0; k < 3; k++) {
-          rgb[o * 3 + k] = acc[k] / c;
-          nrm[o * 3 + k] = acc[3 + k] / c;
-        }
-        mask[o] = acc[6] / c;
-        next[o] = 1;
+        filled[o] = 2; // vorgemerkt, zählt in diesem Schritt noch nicht mit
+        next.push(o);
       }
     }
-    filled.set(next);
+    for (const o of next) {
+      const x = o % w, y = (o - x) / w;
+      let c = 0;
+      acc.fill(0);
+      for (let q = 0; q < 4; q++) {
+        const xx = x + NX[q], yy = y + NY[q];
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const u = yy * w + xx;
+        if (filled[u] !== 1) continue;
+        c++;
+        for (let k = 0; k < 3; k++) {
+          acc[k] += rgb[u * 3 + k];
+          acc[3 + k] += nrm[u * 3 + k];
+        }
+        acc[6] += mask[u];
+      }
+      for (let k = 0; k < 3; k++) {
+        rgb[o * 3 + k] = acc[k] / c;
+        nrm[o * 3 + k] = acc[3 + k] / c;
+      }
+      mask[o] = acc[6] / c;
+    }
+    for (const o of next) filled[o] = 1;
+    rim = next;
   }
 }
 

@@ -95,9 +95,18 @@ function leafWidth(shape: LeafShape, a: number): number {
   return body * (0.8 + 0.24 * Math.cos((a * 3.6 + 0.35) * Math.PI * 2) * smoothstep(0.05, 0.3, a) * (1 - smoothstep(0.8, 1, a) * 0.5));
 }
 
+/** Blattbreiten als Tabelle: der Atlas fragt sie über eine Million Mal ab */
+const WIDTHS = {} as Record<LeafShape, Float32Array>;
+function widths(shape: LeafShape): Float32Array {
+  return (WIDTHS[shape] ??= Float32Array.from({ length: 1025 }, (_, i) => leafWidth(shape, clamp(i / 1024, 0.001, 0.999))));
+}
+
 /** ein Blatt: Stiel bei (x, y), Richtung `ang`, Länge `len` in Pixeln; wirft einen weichen Schatten auf darunterliegende */
 function leaf(s: Sheet, shape: LeafShape, x: number, y: number, ang: number, len: number, tone: number, warm: number): void {
   const ca = Math.cos(ang), sa = Math.sin(ang);
+  const table = widths(shape);
+  // breiter als 0,37 der Länge ist kein Blatt; 8 Pixel daneben endet auch der Schatten
+  const wide = 0.37 + 8 / len;
   const R = len * 0.56 + 9;
   const mx = x + ca * len * 0.5, my = y + sa * len * 0.5;
   const xa = Math.max(0, Math.floor(mx - R)), xb = Math.min(s.w - 1, Math.ceil(mx + R));
@@ -107,8 +116,8 @@ function leaf(s: Sheet, shape: LeafShape, x: number, y: number, ang: number, len
       const dx = px + 0.5 - x, dy = py + 0.5 - y;
       const a = (dx * ca + dy * sa) / len;
       const b = (-dx * sa + dy * ca) / len;
-      if (a < -0.12 || a > 1.12) continue;
-      const w = leafWidth(shape, clamp(a, 0.001, 0.999));
+      if (a < -0.12 || a > 1.12 || b > wide || b < -wide) continue;
+      const w = table[a <= 0 ? 0 : a >= 1 ? 1024 : (a * 1024 + 0.5) | 0];
       const over = a < 0 ? -a : a > 1 ? a - 1 : 0;
       const d = (w - Math.abs(b) - over) * len; // > 0 innen (Pixel, näherungsweise)
       const i = py * s.w + px;

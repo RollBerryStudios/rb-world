@@ -68,7 +68,7 @@ function rangesFor(p: QualityProfile): Record<string, number> {
 export const treeFine = (p: QualityProfile) => (p.characterDetailDistance >= 14 ? Math.round(p.treeLod0 * 0.45) : 0);
 /** Bäume als Impostor bis hierhin (m); dahinter liegt fast nur noch Dunst (und das Gelände endet) */
 export const treeFar = (p: QualityProfile) => Math.min(480, p.drawDistance * 0.55);
-/** Bis hierhin werfen Bäume den Schatten der vollen Form, dahinter den der vereinfachten (m) */
+/** Bis hierhin (m) werfen Bäume einen Schatten mit ausgefranstem Laubrand, dahinter den ihrer deckenden Körper */
 export const treeShadowNear = (p: QualityProfile) => Math.round(p.treeLod0 * 0.65);
 /** Boden-Aufkleber (Wege, Platz, Felder) bis (m) */
 export const decalFar = (p: QualityProfile) => Math.round(p.detailDistance * 2.9);
@@ -181,7 +181,7 @@ export function* buildNatureSteps(region: RegionDef, hf: Heightfield, avoid: Col
           { geometry: atlas.geometries[si * TREE_VARIANTS + v], maxDist: treeFar(P0), castShadow: false, material: impostorMat, receiveShadow: false },
         ],
         treeMats,
-        { tint: true, step: 5, jitter: 0.07, shadowDistance: P0.shadowDistance, shadowNear: treeShadowNear(P0), shadowFarGeometry: trees[sp][v].lod1, shadowGeometry: trees[sp][v].lod0 },
+        { tint: true, step: 5, jitter: 0.07, nearFirst: 2, shadowDistance: P0.shadowDistance, shadowNear: treeShadowNear(P0), shadowGeometry: trees[sp][v].shadow, shadowFarGeometry: trees[sp][v].shadowFar },
       );
       layers.push(layer);
       treeLayers.push(layer);

@@ -85,4 +85,29 @@ describe('Gesprächskamera', () => {
     for (let i = 0; i < 30; i++) cam.update(0.1, camera);
     expect(camera.fov).toBeCloseTo(second, 3);
   });
+
+  it('Das Bild behält sein Seitenverhältnis (Version 3.0: war in jedem Gespräch in die Breite gezogen)', () => {
+    const cam = new DialogCamera();
+    cam.begin(subject(0, 0, 1.62), subject(0, 1.5, 1.62), { collision: null });
+    const c = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 100);
+    for (let i = 0; i < 90; i++) cam.update(1 / 60, c);
+    expect(c.view?.enabled).toBe(true); // der Versatz für den Textkasten ist aktiv …
+    expect(c.aspect).toBeCloseTo(16 / 9, 6);
+    // … und Kreise bleiben rund: Verhältnis der Brennweiten in x und y
+    expect(c.projectionMatrix.elements[5] / c.projectionMatrix.elements[0]).toBeCloseTo(16 / 9, 5);
+  });
+
+  it('Ein Pferd mit eigenem Radius hält die Kamera weiter ab als ein Mensch', () => {
+    const player = subject(0, 0, 1.62);
+    const npc = subject(0, 1.5, 1.62);
+    const free = new DialogCamera();
+    free.begin(player, npc, { collision: null });
+    const at = cameraPos(free);
+    // Rumpfmitte einen Meter neben dem Kameraplatz: ein Mensch stört dort nicht, ein Pferd steht mitten im Bild
+    const spot = { x: at.x + Math.sign(at.x) * 0.95, y: 1.7, z: at.z };
+    const horse = new DialogCamera();
+    horse.begin(player, npc, { collision: null, bystanders: [{ ...spot, r: 0.95 }] });
+    const p = cameraPos(horse);
+    expect(Math.hypot(p.x - spot.x, p.z - spot.z)).toBeGreaterThan(1.3);
+  });
 });

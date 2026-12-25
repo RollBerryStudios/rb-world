@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { animalForm, animalGeometry, type AnimalKind } from './models';
+import { animalForm, animalGeometry, type AnimalForm, type AnimalGeometry, type AnimalKind } from './models';
 import { animalMaterial } from './material';
 
 /** Bewegungszustand eines Tiers für die Haltung */
@@ -41,14 +41,15 @@ export class AnimalRig {
   readonly root = new THREE.Group();
   readonly mesh: THREE.SkinnedMesh;
   private bones = new Map<string, THREE.Bone>();
-  private geos: { near: THREE.BufferGeometry; far: THREE.BufferGeometry };
+  private geos: AnimalGeometry;
+  private form: AnimalForm;
   private legs: { name: string; up: THREE.Bone; low: THREE.Bone | null; foot: THREE.Bone | null; reach: number }[] = [];
   private bodyY = 0;
   private neckRest: THREE.Vector3;
   private headRest: THREE.Vector3;
 
   constructor(readonly kind: AnimalKind, coat: number) {
-    const form = animalForm(kind);
+    const form = (this.form = animalForm(kind));
     this.geos = animalGeometry(kind, coat);
     const list: THREE.Bone[] = [];
     for (const d of form.bones) {
@@ -62,7 +63,7 @@ export class AnimalRig {
     }
     this.root.name = `tier-${kind}`;
     this.root.rotation.order = 'YXZ';
-    this.mesh = new THREE.SkinnedMesh(this.geos.near, animalMaterial());
+    this.mesh = new THREE.SkinnedMesh(this.geos.far, animalMaterial());
     this.mesh.add(list[0]);
     this.root.add(this.mesh);
     this.root.updateMatrixWorld(true);
@@ -83,8 +84,17 @@ export class AnimalRig {
 
   /** ferne Fassung mit einem Viertel der Dreiecke */
   setFar(far: boolean): void {
-    const g = far ? this.geos.far : this.geos.near;
+    const g = far || !this.geos.ready ? this.geos.far : this.geos.near;
     if (this.mesh.geometry !== g) this.mesh.geometry = g;
+  }
+
+  /** feine Fassung vorbereiten (höchstens `budgetMs`); true, sobald sie bereitsteht */
+  prepare(budgetMs: number): boolean {
+    if (this.geos.ready) return true;
+    // Einfärben im nächsten Aufruf: hält das Zeitbudget je Bild ein
+    if (!this.form.ready) this.form.step(budgetMs);
+    else void this.geos.near;
+    return this.geos.ready;
   }
 
   bone(name: string): THREE.Bone | undefined {

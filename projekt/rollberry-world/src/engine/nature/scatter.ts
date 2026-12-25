@@ -40,6 +40,8 @@ export interface ScatterOptions {
    * `shadowMeshFar`); davor mit der feinsten Stufe.
    */
   shadowNear?: number;
+  /** so viele Stufen vor allem Übrigen zeichnen, die fernen danach (Bäume: nahe Kronen verdecken viel) */
+  nearFirst?: number;
   shadowFarGeometry?: THREE.BufferGeometry;
   /**
    * Geometrie des nahen Schatten-Stellvertreters (Standard: die der feinsten Stufe). Für Schichten mit einer
@@ -86,6 +88,9 @@ export class ScatterLayer {
   private cellY: Float32Array;
   private cellZ: Float32Array;
   private cellR: Float32Array;
+  /** Zellen nach Entfernung zur Kamera (Zeichenreihenfolge) */
+  private cellOrder: Uint16Array;
+  private cellNear: Float32Array;
   private lastX = Infinity;
   private lastZ = Infinity;
   private lastView = -1;
@@ -173,6 +178,8 @@ export class ScatterLayer {
     this.cellY = new Float32Array(C);
     this.cellZ = new Float32Array(C);
     this.cellR = new Float32Array(C);
+    this.cellNear = new Float32Array(C);
+    this.cellOrder = Uint16Array.from({ length: C }, (_, c) => c);
     for (let c = 0; c < C; c++) {
       const a = starts[c], b = c + 1 < C ? starts[c + 1] : n;
       this.cellStart[c] = a;
@@ -202,6 +209,7 @@ export class ScatterLayer {
     for (let k = 0; k < lods.length; k++) {
       const mesh = new THREE.InstancedMesh(lods[k].geometry, lods[k].material ?? materials.material, Math.max(1, n));
       mesh.name = `nature.${name}.lod${k}`;
+      if (opts.nearFirst !== undefined) mesh.renderOrder = k < opts.nearFirst ? -2 : 1;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.count = 0;
       mesh.castShadow = false;
@@ -277,12 +285,15 @@ export class ScatterLayer {
     const arrays = this.meshes.map((m) => m.instanceMatrix.array as Float32Array);
     const tArrays = this.tintAttrs.map((a) => (a ? (a.array as Float32Array) : null));
     const C = this.cellStart.length;
+    // nahe Zellen zuerst: Was sie verdecken, verwirft die Tiefenprüfung (Laub überlappt sich vielfach)
+    const near = this.cellNear, order = this.cellOrder;
+    for (let c = 0; c < C; c++) near[c] = (this.cellX[c] - cx) ** 2 + (this.cellZ[c] - cz) ** 2;
+    order.sort((a, b) => near[a] - near[b]);
     const jit = this.jit;
     const reach = isFinite(lastMax) && jit ? lastMax * 1.25 : lastMax;
-    for (let c = 0; c < C; c++) {
-      const cdx = this.cellX[c] - cx, cdz = this.cellZ[c] - cz;
-      const cr = this.cellR[c];
-      if (isFinite(reach) && Math.sqrt(cdx * cdx + cdz * cdz) - cr > reach) continue;
+    for (let q = 0; q < C; q++) {
+      const c = order[q], cr = this.cellR[c];
+      if (isFinite(reach) && Math.sqrt(near[c]) - cr > reach) continue;
       if (view && !view.sphere(this.cellX[c], this.cellY[c], this.cellZ[c], cr)) continue;
       for (let i = this.cellStart[c], e = this.cellEnd[c]; i < e; i++) {
         const dx = this.xs[i] - cx, dz = this.zs[i] - cz;

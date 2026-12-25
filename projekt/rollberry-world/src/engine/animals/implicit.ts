@@ -44,34 +44,65 @@ export interface SkinData {
   mats: Map<string, number>[];
 }
 
-function limbDist(l: Limb, x: number, y: number, z: number): number {
-  const sx = l.sx ?? 1;
-  const [ax, ay, az] = l.a;
-  const dx = (l.b[0] - ax) / sx, dy = l.b[1] - ay, dz = l.b[2] - az;
-  const px = (x - ax) / sx, py = y - ay, pz = z - az;
-  const len2 = dx * dx + dy * dy + dz * dz;
-  const t = len2 > 1e-12 ? Math.min(1, Math.max(0, (px * dx + py * dy + pz * dz) / len2)) : 0;
-  const qx = px - dx * t, qy = py - dy * t, qz = pz - dz * t;
-  const r = l.ra + (l.rb - l.ra) * t;
-  return (Math.sqrt(qx * qx + qy * qy + qz * qz) - r) * Math.min(1, sx * 0.5 + 0.5);
+/** Glied mit vorgerechneten Größen (das Feld wird je Tier rund eine Million Mal abgefragt) */
+class Seg {
+  readonly ix: number;
+  readonly dx: number;
+  readonly dy: number;
+  readonly dz: number;
+  readonly inv: number;
+  readonly ra: number;
+  readonly dr: number;
+  readonly q: number;
+  readonly k: number;
+  readonly ax: number;
+  readonly ay: number;
+  readonly az: number;
+  readonly mat: string;
+  readonly bone: number;
+  constructor(l: Limb) {
+    const sx = l.sx ?? 1;
+    this.ix = 1 / sx;
+    [this.ax, this.ay, this.az] = l.a;
+    this.dx = (l.b[0] - l.a[0]) / sx;
+    this.dy = l.b[1] - l.a[1];
+    this.dz = l.b[2] - l.a[2];
+    const len2 = this.dx * this.dx + this.dy * this.dy + this.dz * this.dz;
+    this.inv = len2 > 1e-12 ? 1 / len2 : 0;
+    this.ra = l.ra;
+    this.dr = l.rb - l.ra;
+    this.q = Math.min(1, sx * 0.5 + 0.5);
+    this.k = l.k ?? 0.05;
+    this.mat = l.mat;
+    this.bone = l.bone;
+  }
+}
+
+function limbDist(l: Seg, x: number, y: number, z: number): number {
+  const px = (x - l.ax) * l.ix, py = y - l.ay, pz = z - l.az;
+  let t = (px * l.dx + py * l.dy + pz * l.dz) * l.inv;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const qx = px - l.dx * t, qy = py - l.dy * t, qz = pz - l.dz * t;
+  return (Math.sqrt(qx * qx + qy * qy + qz * qz) - l.ra - l.dr * t) * l.q;
 }
 
 export class Field {
   private d: Float64Array;
   /** Glieder, die gerade ausgewertet werden (blockweise eingeschränkt – der Rest ist zu weit weg, um mitzuwirken) */
-  active: Limb[];
+  active: Seg[];
+  readonly all: Seg[];
   constructor(readonly shape: Shape) {
     this.d = new Float64Array(shape.limbs.length);
-    this.active = shape.limbs;
+    this.active = this.all = shape.limbs.map((l) => new Seg(l));
   }
 
   /** Glieder, die im Umkreis `r` um den Punkt die Oberfläche mitformen können */
-  reaching(x: number, y: number, z: number, r: number): Limb[] {
-    const { limbs } = this.shape;
+  reaching(x: number, y: number, z: number, r: number): Seg[] {
+    const limbs = this.all;
     let min = 1e9;
     for (let i = 0; i < limbs.length; i++) min = Math.min(min, (this.d[i] = limbDist(limbs[i], x, y, z)));
     // Dehnung quer (sx) und weiche Verschmelzung einrechnen
-    return limbs.filter((l, i) => this.d[i] < min + 2.4 * r + (l.k ?? 0.05) * 1.6);
+    return limbs.filter((l, i) => this.d[i] < min + 2.4 * r + l.k * 1.6);
   }
 
   at(x: number, y: number, z: number): number {
@@ -83,9 +114,9 @@ export class Field {
         near = d;
         mat = l.mat;
       }
-      const k = l.k ?? 0.05;
-      const h = Math.max(k - Math.abs(m - d), 0) / k;
-      m = Math.min(m, d) - h * h * k * 0.25;
+      const e = m - d, h = l.k - (e < 0 ? -e : e);
+      if (e > 0) m = d;
+      if (h > 0) m -= (h * h * 0.25) / l.k;
     }
     if (relief && m < 0.12 && m > -0.12) m -= relief(x, y, z, mat);
     if (floor !== undefined) m = Math.max(m, floor - y);
@@ -106,13 +137,14 @@ export class Field {
 
   /** Knochengewichte (vier stärkste) und Stoffanteile aus den Abständen zu den Gliedern */
   weights(x: number, y: number, z: number, soft: number): { si: number[]; sw: number[]; mats: Map<string, number> } {
-    const { limbs } = this.shape;
+    const limbs = this.all;
     let min = 1e9;
     for (let i = 0; i < limbs.length; i++) min = Math.min(min, (this.d[i] = limbDist(limbs[i], x, y, z)));
     const bones = new Map<number, number>();
     const mats = new Map<string, number>();
     for (let i = 0; i < limbs.length; i++) {
       const e = this.d[i] - min;
+      if (e > soft * 4) continue; // unter der Schwelle für Knochen (2 %) und erst recht für den Stoff
       // größter Einfluss je Knochen/Stoff statt Summe: viele kurze Glieder eines Knochens ziehen nicht stärker
       const w = Math.exp(-e / soft), wm = Math.exp(-e / (soft * 0.35));
       const l = limbs[i];
@@ -132,6 +164,15 @@ export class Field {
 
 /** Oberfläche des Feldes als Netz mit Kantenlänge ≈ `cell`; `soft` = Übergangsbreite der Knochengewichte (m) */
 export function skinShape(shape: Shape, cell: number, soft: number): SkinData {
+  const it = skinShapeSteps(shape, cell, soft);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** dasselbe in Teilschritten (je Gitterschicht einer), damit sich die Arbeit über mehrere Bilder verteilen lässt */
+export function* skinShapeSteps(shape: Shape, cell: number, soft: number): Generator<void, SkinData, void> {
   const f = new Field(shape);
   const lo: P3 = [1e9, 1e9, 1e9], hi: P3 = [-1e9, -1e9, -1e9];
   // Rand: Verschmelzung und Relief tragen auf, dazu zwei Zellen Luft
@@ -150,14 +191,14 @@ export function skinShape(shape: Shape, cell: number, soft: number): SkinData {
   const val = new Float32Array(nx * ny * nz).fill(1);
   const at = (i: number, j: number, k: number): number => i + nx * (j + ny * k);
   const done = new Uint8Array(nx * ny * nz);
-  const blocks: Limb[][] = [];
+  const blocks: Seg[][] = [];
   const block = (i: number, j: number, k: number): number => Math.floor(i / B) + nx * (Math.floor(j / B) + ny * Math.floor(k / B));
   const reach = cell * B * 0.87 * 1.5 + 0.06;
-  for (let k = 0; k < nz - 1; k += B)
+  for (let k = 0; k < nz - 1; k += B) {
     for (let j = 0; j < ny - 1; j += B)
       for (let i = 0; i < nx - 1; i += B) {
         const cx = lo[0] + (i + B / 2) * cell, cy = lo[1] + (j + B / 2) * cell, cz = lo[2] + (k + B / 2) * cell;
-        f.active = shape.limbs;
+        f.active = f.all;
         const c = f.at(cx, cy, cz);
         const far = Math.abs(c) > reach;
         if (!far) f.active = blocks[block(i, j, k)] = f.reaching(cx, cy, cz, B * cell * 0.87);
@@ -173,12 +214,14 @@ export function skinShape(shape: Shape, cell: number, soft: number): SkinData {
               }
             }
       }
+    yield;
+  }
   const out: SkinData = { pos: [], nor: [], idx: [], si: [], sw: [], mats: [] };
   const vid = new Int32Array(nx * ny * nz).fill(-1);
   const nn: P3 = [0, 1, 0];
   const E = [0, 1, 2, 3, 4, 5, 6, 7];
   const corner = new Float64Array(8);
-  for (let k = 0; k < nz - 1; k++)
+  for (let k = 0; k < nz - 1; k++) {
     for (let j = 0; j < ny - 1; j++)
       for (let i = 0; i < nx - 1; i++) {
         let inside = 0;
@@ -187,7 +230,7 @@ export function skinShape(shape: Shape, cell: number, soft: number): SkinData {
           if (corner[e] < 0) inside++;
         }
         if (inside === 0 || inside === 8) continue;
-        f.active = blocks[block(i, j, k)] ?? shape.limbs;
+        f.active = blocks[block(i, j, k)] ?? f.all;
         let sx = 0, sy = 0, sz = 0, cnt = 0;
         for (const e of E)
           for (const bit of [1, 2, 4]) {
@@ -217,6 +260,8 @@ export function skinShape(shape: Shape, cell: number, soft: number): SkinData {
         out.sw.push(...w.sw);
         out.mats.push(w.mats);
       }
+    yield;
+  }
   const quad = (a: number, b: number, c: number, d: number, flip: boolean): void => {
     if (a < 0 || b < 0 || c < 0 || d < 0) return;
     if (flip) out.idx.push(a, c, b, a, d, c);

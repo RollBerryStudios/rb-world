@@ -195,6 +195,28 @@ export function menhirGeo(seed: number): THREE.BufferGeometry {
   });
 }
 
+/** Behauener Monolith für Inschriften (m): Fuß bei y = −0,35, Kopf schräg bei ≈ 1,85, ebene Vorderseite bei z = 0,235 */
+export function carvedStoneGeo(seed: number): THREE.BufferGeometry {
+  const rnd = mulberry32(seed * 4409 + 21);
+  const slope = -0.2 - rnd() * 0.2, ph = rnd() * 6, lean = (rnd() - 0.5) * 0.05;
+  return sculptStone(
+    new THREE.IcosahedronGeometry(1, 7),
+    (p) => {
+      p.multiplyScalar(Math.pow(p.x ** 6 + p.y ** 6 + p.z ** 6, -1 / 6));
+      const t = (p.y + 1) / 2;
+      // Kanten bestoßen, Seiten und Rücken leicht wellig
+      const chip = 1 - 0.05 * Math.max(0, Math.sin(p.y * 7 + ph) * Math.sin(p.y * 17 + p.x * 4 + ph));
+      const x = p.x * 0.49 * (1 - 0.2 * t) * chip + lean * t;
+      const z = p.z * 0.262 * (1 - 0.05 * t) + (p.z < 0 ? 0.012 * Math.sin(p.x * 5 + p.y * 6 + ph) : 0);
+      const y = -0.35 + 2.2 * t + Math.max(0, t - 0.7) * 3.3 * (x * slope) + 0.02 * Math.sin(x * 14 + ph) * t;
+      // Schauseite geglättet; am Rand fällt sie rund ab
+      const over = z - 0.215;
+      return p.set(x, y, over > 0 ? 0.215 + 0.02 * (1 - Math.exp(-over / 0.012)) : z);
+    },
+    0.035,
+  );
+}
+
 /**
  * Stein mit bemoosten Oberseiten: Eckenfarben (Grundton → Moos nach Neigung) für `keepColors`. `sx/sy/sz` = spätere
  * Skalierung – sie bestimmt, welche Flächen am Ende nach oben zeigen. Ersetzt die früheren aufgelegten Moosscheiben.

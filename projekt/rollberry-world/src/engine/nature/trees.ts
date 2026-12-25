@@ -15,6 +15,13 @@ export interface TreeGeo {
   fine: THREE.BufferGeometry;
   lod0: THREE.BufferGeometry;
   lod1: THREE.BufferGeometry;
+  /**
+   * nur für die Schattenkarte: deckende Ballen mit wenigen Blattkarten am Rand. Die sichtbaren Kronen bestehen aus
+   * vielen überlappenden Karten – in der Schattenkarte kostete das im Wald mehr als das ganze übrige Bild.
+   */
+  shadow: THREE.BufferGeometry;
+  /** Schattenform in der Ferne: nur deckende Körper, keine Blattkarten */
+  shadowFar: THREE.BufferGeometry;
   trunkRadius: number;
   height: number;
 }
@@ -207,6 +214,32 @@ function addCrown(acc: GeoAcc, s: CrownSpec, lod: TreeLod, seed: number): void {
   }
 }
 
+/** Krone für die Schattenkarte: je Ballen ein deckender Körper und eine Karte, die den Umriss ausfranst */
+function addShadowCrown(acc: GeoAcc, s: CrownSpec, seed: number, card: number): void {
+  const far = card <= 0;
+  const plain = new THREE.Color(1, 1, 1);
+  const body = (b: Clump, r: number, q: number, detail: number) =>
+    blob(acc, b.c, r, { detail, squash: b.squash, seed: seed * 13 + q, rough: 0.14, crownCenter: s.crown, normalBlend: 0.6, color: () => plain, sway: s.sway, tint: 1, uv: LEAF_UV.carpet });
+  body(s.core, s.core.r * (far ? 1.45 : 1.1), 0, 1);
+  const rnd = mulberry32(seed * 977 + 3);
+  s.clumps.forEach((b, i) => {
+    if (far && i % 3 === 2) return;
+    body(b, b.r * (far ? 0.86 : 0.74), i + 1, 0);
+    if (far) return;
+    // eine Karte quer durch den Ballen (Lage wechselt), etwas größer als er selbst
+    const a = rnd() * Math.PI, tilt = (rnd() - 0.5) * 1.2;
+    const R = v3(Math.cos(a), 0, Math.sin(a)), U = v3(-Math.sin(a) * Math.sin(tilt), Math.cos(tilt), Math.cos(a) * Math.sin(tilt));
+    // liegende Karten sieht die hohe Sonne, stehende die tiefe
+    if (i % 3 !== 0) U.set(-Math.sin(a), 0.35 * Math.sin(tilt), Math.cos(a)).normalize();
+    const h = b.r * card, [u0, v0, u1, v1] = s.uv, base = acc.count;
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const p = b.c.clone().addScaledVector(R, x * h).addScaledVector(U, z * h);
+      acc.vert(p, UP, plain, s.sway(p), 1, x < 0 ? u0 : u1, z < 0 ? v0 : v1);
+    }
+    acc.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  });
+}
+
 export function oakTree(seed: number): TreeGeo {
   const rnd = mulberry32(seed * 97 + 13);
   const Ht = 2.3 + rnd() * 1.0;
@@ -260,10 +293,18 @@ export function oakTree(seed: number): TreeGeo {
     tube(acc, lod > 0 ? tp : [tp[0], tp[2], tp[5], crown], lod > 0 ? tr : [0.62, 0.42, 0.3, 0.12], { radial, color: bark, sway, uv });
     if (lod > 0) for (const b of branches) tube(acc, b.path, b.radii, { radial: lod === 2 ? 7 : 4, color: bark, sway, cap: true, uv });
     if (lod === 2) for (const r of roots) tube(acc, r.path, r.radii, { radial: 6, color: bark, sway: () => 0, cap: true, uv });
-    addCrown(acc, { clumps, core, crown, uv: LEAF_UV.broad, color, sway, cards: [5, 12, 22], size: [2.1, 1.5, 1.2], blend: 0.4 }, lod, seed);
+    addCrown(acc, spec, lod, seed);
     return acc.build();
   };
-  return { fine: build(2), lod0: build(1), lod1: build(0), trunkRadius: 0.42, height: H };
+  const spec: CrownSpec = { clumps, core, crown, uv: LEAF_UV.broad, color, sway, cards: [5, 12, 22], size: [2.1, 1.5, 1.2], blend: 0.4 };
+  const shadow = (card: number) => {
+    const acc = new GeoAcc();
+    acc.hasUv = true;
+    tube(acc, [v3(0, -0.3, 0), v3(lean.x * 0.4, Ht * 0.45, lean.z * 0.4), trunkTop, crown], [0.6, 0.38, 0.3, 0.12], { radial: 6, color: bark, sway, uv: LEAF_UV.rough });
+    addShadowCrown(acc, spec, seed, card);
+    return acc.build();
+  };
+  return { fine: build(2), lod0: build(1), lod1: build(0), shadow: shadow(1.12), shadowFar: shadow(0), trunkRadius: 0.42, height: H };
 }
 
 /**
@@ -315,7 +356,7 @@ export function firTree(seed: number): TreeGeo {
     }
   };
 
-  const build = (lod: TreeLod) => {
+  const build = (lod: TreeLod, shadow = false) => {
     const acc = new GeoAcc();
     acc.hasUv = true;
     tube(acc, [v3(0, -0.3, 0), v3(0, 0.35, 0), v3(0, 1.4, 0), v3(0, H * 0.5, 0), v3(0, H * 0.94, 0)].filter((_, i) => lod > 0 || i % 2 === 0), [0.36, 0.27, 0.22, 0.15, 0.04].filter((_, i) => lod > 0 || i % 2 === 0), {
@@ -324,29 +365,38 @@ export function firTree(seed: number): TreeGeo {
     // dunkler Kern: schließt die Krone nach innen
     const core = needleColor(0.22, 0.3, 0, 1);
     const coreFn = (p: V3) => core.clone().multiplyScalar(0.9 + 0.5 * clamp((p.y - y0) / (H - y0), 0, 1));
-    tube(acc, [v3(0, y0 + 0.05, 0), v3(0, y0 + 0.5, 0), v3(0, H * 0.55, 0), v3(0, H * 0.93, 0)], [0.1, R * 0.34, R * 0.2, 0.04], { radial: lod === 2 ? 8 : 5, color: coreFn, sway, tint: 1, uv: LEAF_UV.carpet });
-    const tiers = lod === 2 ? 19 : lod === 1 ? 14 : 11;
+    tube(acc, [v3(0, y0 + 0.05, 0), v3(0, y0 + 0.5, 0), v3(0, H * 0.55, 0), v3(0, H * 0.93, 0)], shadow ? [0.1, R * 0.52, R * 0.36, 0.08] : [0.1, R * 0.34, R * 0.2, 0.04], { radial: lod === 2 ? 8 : 5, color: coreFn, sway, tint: 1, uv: LEAF_UV.carpet });
+    // Schattenkarte: breiter deckender Kern, dafür nur sieben Kränze zu vier Ästen
+    const tiers = shadow ? 7 : lod === 2 ? 19 : lod === 1 ? 14 : 11;
     const r2 = mulberry32(seed * 313 + 11);
     for (let i = 0; i < tiers; i++) {
       const t = i / (tiers - 1);
       const y = y0 + 0.15 + (H * 0.955 - y0) * (1 - Math.pow(1 - t, 1.3)) * 0.97;
       // Kegel mit leichtem Bauch, unregelmäßig
       const len = R * Math.pow(1 - t, 0.82) * (0.93 + 0.14 * r2()) + 0.42;
-      const n = Math.max(4, Math.round((lod === 2 ? 9 : lod === 1 ? 7 : 6) * (1 - 0.4 * t)));
+      const n = shadow ? 4 : Math.max(4, Math.round((lod === 2 ? 9 : lod === 1 ? 7 : 6) * (1 - 0.4 * t)));
       const ph = i * 2.1 + r2() * 0.7;
       const grow = lod === 0 ? 1.7 : lod === 1 ? 1.16 : 1;
       for (let k = 0; k < n; k++) {
         const l = len * (0.86 + 0.26 * r2());
         const rise = lerp(0.12, 0.3, t * t) + (r2() - 0.5) * 0.16;
         const droop = lerp(0.78, 0.95, t);
-        bough(acc, y + (r2() - 0.5) * 0.24, ph + ((k + (r2() - 0.5) * 0.4) / n) * Math.PI * 2, l, Math.min(l * 1.02, 1.95) * grow, rise, droop, t, lod === 2 ? 4 : 2, lod === 0 ? 1 : 2, 0.88 + 0.24 * r2());
+        bough(acc, y + (r2() - 0.5) * 0.24, ph + ((k + (r2() - 0.5) * 0.4) / n) * Math.PI * 2, l, Math.min(l * 1.02, 1.95) * grow, rise, droop, t, shadow ? 1 : lod === 2 ? 4 : 2, lod === 0 ? 1 : 2, 0.88 + 0.24 * r2());
       }
     }
     // Spitze: aufrechte Triebe
     for (let k = 0; k < (lod === 0 ? 2 : 3); k++) bough(acc, H * 0.93, (k * Math.PI * 2) / 3 + seed, 0.32, 0.36, 2.3, 0.5, 1, 1, 2, 1.05);
     return acc.build();
   };
-  return { fine: build(2), lod0: build(1), lod1: build(0), trunkRadius: 0.3, height: H };
+  const shadowFar = () => {
+    const acc = new GeoAcc();
+    acc.hasUv = true;
+    // Stamm und drei gestufte Kegel in einem Zug
+    const at = (t: number) => v3(0, y0 + (H - y0) * t, 0);
+    tube(acc, [v3(0, -0.3, 0), at(0), at(0.03), at(0.34), at(0.35), at(0.64), at(0.65), at(1)], [0.3, 0.2, R * 1.02, R * 0.56, R * 0.8, R * 0.34, R * 0.52, 0.03], { radial: 7, color: () => dark.clone(), sway, uv: LEAF_UV.carpet });
+    return acc.build();
+  };
+  return { fine: build(2), lod0: build(1), lod1: build(0), shadow: build(0, true), shadowFar: shadowFar(), trunkRadius: 0.3, height: H };
 }
 
 export function birchTree(seed: number): TreeGeo {
@@ -405,10 +455,18 @@ export function birchTree(seed: number): TreeGeo {
     } else {
       tube(acc, [curve[0], curve[2], curve[5]], [0.22, 0.13, 0.04], { radial: 5, color: barkFn, sway, uv });
     }
-    addCrown(acc, { clumps, core, crown, uv: LEAF_UV.small, color, sway, cards: [5, 10, 17], size: [2.6, 2.05, 1.75], blend: 0.5, hang: 1 }, lod, seed);
+    addCrown(acc, spec, lod, seed);
     return acc.build();
   };
-  return { fine: build(2), lod0: build(1), lod1: build(0), trunkRadius: 0.2, height: H };
+  const spec: CrownSpec = { clumps, core, crown, uv: LEAF_UV.small, color, sway, cards: [5, 10, 17], size: [2.6, 2.05, 1.75], blend: 0.5, hang: 1 };
+  const shadow = (card: number) => {
+    const acc = new GeoAcc();
+    acc.hasUv = true;
+    tube(acc, [curve[0], curve[2], curve[5]], [0.22, 0.13, 0.04], { radial: 5, color: barkFn, sway, uv: LEAF_UV.white });
+    addShadowCrown(acc, spec, seed, card);
+    return acc.build();
+  };
+  return { fine: build(2), lod0: build(1), lod1: build(0), shadow: shadow(1.35), shadowFar: shadow(0), trunkRadius: 0.2, height: H };
 }
 
 /** Busch aus mehreren Laubballen; `detail` 0 = Fernstufe (weniger, größere Karten) */

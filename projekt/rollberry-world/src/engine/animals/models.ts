@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fbm3, mulberry32, noise3 } from './noise';
-import { addBall, addTube, Field, skinShape, type Limb, type P3, type Shape, type SkinData } from './implicit';
+import { addBall, addTube, Field, skinShape, skinShapeSteps, type Limb, type P3, type Shape, type SkinData } from './implicit';
 
 /**
  * Tiermodelle (Version 3.0): Pferd, Schaf, Fuchs und Huhn als durchgehend geformte Körper mit Skelett – ein
@@ -14,12 +14,47 @@ export interface BoneDef {
   p: P3;
 }
 
-export interface AnimalForm {
-  kind: AnimalKind;
-  bones: BoneDef[];
-  /** nahe und ferne Fassung (gleiche Knochen) */
-  near: SkinData;
-  far: SkinData;
+/**
+ * Form einer Tierart. Die ferne Fassung entsteht sofort, die feine erst auf Abruf oder stückweise über mehrere Bilder
+ * (`step`) – beim Laden kosteten alle vier Arten sonst eine knappe Sekunde.
+ */
+export class AnimalForm {
+  private fine: SkinData | null = null;
+  private job: Generator<void, SkinData, void> | null = null;
+
+  constructor(readonly kind: AnimalKind, readonly bones: BoneDef[], readonly far: SkinData, private build: () => Generator<void, SkinData, void>) {}
+
+  get ready(): boolean {
+    return this.fine !== null;
+  }
+
+  /** feine Fassung weiterbauen, bis `budgetMs` verbraucht ist; true, sobald sie fertig ist */
+  step(budgetMs: number): boolean {
+    if (this.fine) return true;
+    const t0 = performance.now();
+    this.job ??= this.build();
+    do {
+      const r = this.job.next();
+      if (r.done) {
+        this.fine = r.value;
+        this.job = null;
+        return true;
+      }
+    } while (performance.now() - t0 < budgetMs);
+    return false;
+  }
+
+  get near(): SkinData {
+    while (!this.step(Infinity));
+    return this.fine!;
+  }
+}
+
+/** feine Fassung: Oberfläche in Teilschritten, danach die angesetzten Teile (Mähne, Augen, Federn …) */
+function* fineForm(shape: Shape, cell: number, soft: number, deco: (out: SkinData, fine: boolean) => void): Generator<void, SkinData, void> {
+  const d = yield* skinShapeSteps(shape, cell, soft);
+  deco(d, true);
+  return d;
 }
 
 const mirror = (p: P3): P3 => [-p[0], p[1], p[2]];
@@ -168,10 +203,9 @@ function horseForm(): AnimalForm {
       addBall(out, [s * 0.043, 1.64, 1.565], [0.009, 0.013, 0.012], 'nostril', head, 6, 4);
     }
   };
-  const near = skinShape(shape, 0.036, 0.055), far = skinShape(shape, 0.054, 0.055);
-  deco(near, true);
+  const far = skinShape(shape, 0.054, 0.055);
   deco(far, false);
-  return { kind: 'horse', bones: b.bones, near, far };
+  return new AnimalForm('horse', b.bones, far, () => fineForm(shape, 0.036, 0.055, deco));
 }
 
 // ───────────────────────────── Schaf ─────────────────────────────
@@ -202,10 +236,12 @@ function sheepForm(): AnimalForm {
   b.chain([[0.105, 0.045, -0.31, 0.024], [0.105, 0.01, -0.298, 0.03]], ['hindLow'], 'hoof', { both: true, k: 0.008 });
   const relief = (x: number, y: number, z: number, mat: string): number => (mat === 'wool' ? 0.012 + 0.03 * (fbm3(x * 9, y * 9, z * 9) - 0.42) + 0.03 * Math.abs(noise3(x * 17 + 7, y * 17, z * 17) - 0.5) : 0);
   const shape: Shape = { limbs: b.limbs, floor: 0, relief };
-  const near = skinShape(shape, 0.026, 0.025), far = skinShape({ ...shape, relief: undefined }, 0.045, 0.025);
-  for (const [o, fine] of [[near, true], [far, false]] as const)
+  const deco = (o: SkinData, fine: boolean): void => {
     for (const s of [1, -1]) addBall(o, [s * 0.05, 0.862, 0.487], [0.009, 0.012, 0.013], 'eye', b.id('head'), fine ? 8 : 5, fine ? 6 : 4);
-  return { kind: 'sheep', bones: b.bones, near, far };
+  };
+  const far = skinShape({ ...shape, relief: undefined }, 0.033, 0.025);
+  deco(far, false);
+  return new AnimalForm('sheep', b.bones, far, () => fineForm(shape, 0.026, 0.025, deco));
 }
 
 // ───────────────────────────── Fuchs ─────────────────────────────
@@ -241,13 +277,14 @@ function foxForm(): AnimalForm {
   b.chain([[0, 0.2, -0.6, 0.05], [0, 0.185, -0.7, 0.008]], ['tail2'], 'white', { k: 0.02 });
   const relief = (x: number, y: number, z: number, mat: string): number => (mat === 'dark' ? 0 : 0.007 * (fbm3(x * 42, y * 42, z * 16) - 0.5) * (z < -0.28 ? 2.2 : 1));
   const shape: Shape = { limbs: b.limbs, floor: 0, relief };
-  const near = skinShape(shape, 0.0145, 0.02), far = skinShape({ ...shape, relief: undefined }, 0.028, 0.02);
   const head = b.id('head');
-  for (const o of [near, far]) {
+  const deco = (o: SkinData): void => {
     addBall(o, [0, 0.4335, 0.4375], [0.0095, 0.008, 0.008], 'nostril', head, 8, 6);
     for (const s of [1, -1]) addBall(o, [s * 0.0315, 0.467, 0.3625], [0.0075, 0.0085, 0.0075], 'eye', head, 8, 6);
-  }
-  return { kind: 'fox', bones: b.bones, near, far };
+  };
+  const far = skinShape({ ...shape, relief: undefined }, 0.021, 0.02);
+  deco(far);
+  return new AnimalForm('fox', b.bones, far, () => fineForm(shape, 0.0145, 0.02, deco));
 }
 
 // ───────────────────────────── Huhn ─────────────────────────────
@@ -266,9 +303,8 @@ function chickenForm(): AnimalForm {
   b.twin([[0.07, 0.225, 0.045, 0.034], [0.078, 0.21, -0.03, 0.034], [0.062, 0.215, -0.095, 0.012]], 'body', 'wing', { sx: 0.6, k: 0.015 });
   b.chain([[0.04, 0.165, 0.005, 0.034], [0.038, 0.11, -0.008, 0.015]], ['hind'], 'coat', { both: true, k: 0.02 });
   const shape: Shape = { limbs: b.limbs };
-  const near = skinShape(shape, 0.0125, 0.014), far = skinShape(shape, 0.026, 0.014);
   const head = b.id('head'), tail = b.id('tail1');
-  for (const [o, fine] of [[near, true], [far, false]] as const) {
+  const deco = (o: SkinData, fine: boolean): void => {
     // Schwanzfedern als Fächer
     const F = fine ? 9 : 4;
     for (let i = 0; i < F; i++) {
@@ -289,8 +325,10 @@ function chickenForm(): AnimalForm {
       addTube(o, [[x, 0.09, -0.012], [x, 0.012, 0.0]], [0.0068, 0.0062], fine ? 6 : 3, 'horn', h);
       if (fine) for (const [tx, tz] of [[0, 0.05], [0.026, 0.038], [-0.026, 0.038], [0, -0.026]]) addTube(o, [[x, 0.011, 0], [x + tx * 0.6, 0.009, tz * 0.6], [x + tx, 0.003, tz]], [0.0062, 0.005, 0.0018], 5, 'horn', h);
     }
-  }
-  return { kind: 'chicken', bones: b.bones, near, far };
+  };
+  const far = skinShape(shape, 0.026, 0.014);
+  deco(far, false);
+  return new AnimalForm('chicken', b.bones, far, () => fineForm(shape, 0.0125, 0.014, deco));
 }
 
 const FORMS = new Map<AnimalKind, AnimalForm>();
@@ -385,17 +423,35 @@ function toGeometry(kind: AnimalKind, d: SkinData, coat: Coat, seed: number): TH
   return g;
 }
 
-const GEOS = new Map<string, { near: THREE.BufferGeometry; far: THREE.BufferGeometry }>();
+/** Geometrien einer Tierart in einer Fellfarbe; `near` baut die feine Fassung notfalls sofort */
+export interface AnimalGeometry {
+  readonly far: THREE.BufferGeometry;
+  readonly near: THREE.BufferGeometry;
+  /** ist die feine Fassung fertig (Anzeige ohne Ruckler)? */
+  readonly ready: boolean;
+}
+
+const GEOS = new Map<string, AnimalGeometry>();
 
 /** Geometrie einer Tierart in einer Fellfarbe (geteilt zwischen allen Tieren gleicher Farbe) */
-export function animalGeometry(kind: AnimalKind, coat: number): { near: THREE.BufferGeometry; far: THREE.BufferGeometry } {
+export function animalGeometry(kind: AnimalKind, coat: number): AnimalGeometry {
   const coats = kind === 'horse' ? HORSE_COATS : kind === 'sheep' ? SHEEP_COATS : kind === 'fox' ? [FOX_COAT] : HEN_COATS;
   const c = coat % coats.length;
   const key = `${kind}:${c}`;
   let g = GEOS.get(key);
   if (!g) {
     const f = animalForm(kind);
-    GEOS.set(key, (g = { near: toGeometry(kind, f.near, coats[c], c), far: toGeometry(kind, f.far, coats[c], c) }));
+    let near: THREE.BufferGeometry | null = null;
+    g = {
+      far: toGeometry(kind, f.far, coats[c], c),
+      get near() {
+        return (near ??= toGeometry(kind, f.near, coats[c], c));
+      },
+      get ready() {
+        return near !== null;
+      },
+    };
+    GEOS.set(key, g);
   }
   return g;
 }

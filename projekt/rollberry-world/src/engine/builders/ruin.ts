@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PropDef, RegionDef, SpecialDef, Vec2 } from '../../data/types';
 import { hashString, mulberry32, smoothstep } from '../../core/math';
 import { SimplexNoise } from '../../core/noise';
-import type { BuildContext } from './sink';
+import { applyBoxUV, type BuildContext } from './sink';
+import { b2mats, carvedStoneGeo, mossy } from './b2_kit';
 import { Acc, P, PS, cylGeo, icoGeo, mix, shade, sphereGeo, type PO, type V3 } from './arch/mesh';
 import { localMats, type LocalMats } from './arch/mats';
 import { terrainFn } from './arch/house';
@@ -212,7 +213,8 @@ function ruinArch(R: RC, p: PropDef): void {
       acc.box(lm.ashlar, pw + 0.18, 0.2, dep + 0.14, P(x, g + spring + 0.1, 0), so(0.92));
       // Mauerwerk über dem Kämpfer (außen hoch, gezackt)
       const hTop = g + spring + r + (sx < 0 ? 1.4 : 0.6) * sc;
-      acc.box(lm.stone, pw, hTop - (g + spring + 0.2), dep, P(x, (hTop + g + spring + 0.2) / 2, 0), { color: STONE, s: 2.4 });
+      // etwas schmaler als die Keilsteine: gleiche Tiefe ließ beide Flächen gegeneinander flimmern
+      acc.box(lm.stone, pw, hTop - (g + spring + 0.2), dep * 0.94, P(x, (hTop + g + spring + 0.2) / 2, 0), { color: STONE, s: 2.4 });
       acc.box(lm.plain, pw + 0.04, 0.06, dep + 0.04, P(x, hTop + 0.02, 0), { color: MOSS[0] });
     }
     // Keilsteine (einer fehlt, liegt am Boden)
@@ -227,7 +229,7 @@ function ruinArch(R: RC, p: PropDef): void {
     }
     acc.box(lm.ashlar, 0.5, 0.6, dep, P(1.6, g + 0.3, 1.8, 0.6, 0.3, 1.2), so(0.9));
     // Zwickelmauerwerk links über dem Bogen
-    acc.box(lm.stone, r * 0.9, 0.9 * sc, dep * 0.95, P(-r * 0.75, g + spring + r + 0.45, 0), { color: STONE, s: 2.4 });
+    acc.box(lm.stone, r * 0.9, 0.9 * sc, dep * 0.88, P(-r * 0.75, g + spring + r + 0.45, 0), { color: STONE, s: 2.4 });
     acc.box(lm.plain, r * 0.9 + 0.04, 0.06, dep, P(-r * 0.75, g + spring + r + 0.92, 0), { color: MOSS[1] });
   });
   const c = Math.cos(rot), s = Math.sin(rot);
@@ -736,31 +738,6 @@ function symbolGeos(kind: string): THREE.BufferGeometry[] {
   return out;
 }
 
-function stoneGeo(rnd: () => number): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(0.95, 2.2, 0.46, 3, 6, 2);
-  const pos = g.getAttribute('position') as THREE.BufferAttribute;
-  const n = new SimplexNoise(Math.floor(rnd() * 1000));
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const yn = (y + 1.1) / 2.2;
-    x *= 1 - 0.2 * yn;
-    z *= 1 - 0.12 * yn;
-    y = y + 1.1 - 0.35;
-    if (yn > 0.99) y -= x * 0.35 + 0.05;
-    const j = n.noise2(x * 3 + z * 5, y * 3);
-    const front = z > 0.2;
-    const panel = front && Math.abs(x) < 0.3 && y > 0.5 && y < 1.6;
-    x += j * 0.05;
-    z += (panel ? 0.004 : front ? 0.03 : 0.05) * n.noise2(y * 4, x * 4);
-    y += j * 0.03;
-    pos.setXYZ(i, x, y, z);
-  }
-  const ng = g.toNonIndexed();
-  g.dispose();
-  ng.computeVertexNormals();
-  return ng;
-}
-
 function runeStone(R: RC, sp: SpecialDef): void {
   const { ctx, lm } = R;
   const [x, z] = sp.pos;
@@ -773,17 +750,12 @@ function runeStone(R: RC, sp: SpecialDef): void {
   group.position.set(x, g, z);
   group.rotation.y = yaw;
   const dyn = new Acc(null);
-  // facettierter Monolith: Flächen leicht unterschiedlich getönt (ein Material → ein Mesh)
-  const sg = stoneGeo(rnd);
-  const sp3 = sg.getAttribute('position') as THREE.BufferAttribute;
-  const tones = ['#8f8c84', '#9a978e', '#85827a', '#a19d93', '#8a8a80'];
-  for (let i = 0; i + 2 < sp3.count; i += 3) {
-    const tri: V3[] = [0, 1, 2].map((k) => [sp3.getX(i + k), sp3.getY(i + k), sp3.getZ(i + k)] as V3);
-    const lowY = Math.min(tri[0][1], tri[1][1], tri[2][1]);
-    const tone = lowY < 0.15 ? mix(tones[Math.floor(rnd() * tones.length)], '#5e6a40', 0.45) : tones[Math.floor(rnd() * tones.length)];
-    dyn.tris(lm.plain, tri.flat(), null, null, null, { color: tone });
-  }
-  sg.dispose();
+  const sg = mossy(carvedStoneGeo(Math.floor(rnd() * 1000)), '#b4afa3', 1, 1, 1, 1.05);
+  applyBoxUV(sg, 1.3);
+  const monolith = new THREE.Mesh(sg, b2mats(ctx.mats).rockVC);
+  monolith.name = 'monolith';
+  monolith.castShadow = monolith.receiveShadow = true;
+  group.add(monolith);
   for (let k = 0; k < 5; k++) {
     const a = rnd() * Math.PI * 2;
     dyn.geo(lm.plain, icoGeo(0.14), PS(Math.sin(a) * 0.45, 0.04, Math.cos(a) * 0.25, 1.4, 0.5, 1.1, rnd() * 3), { color: MOSS[k % 3] });

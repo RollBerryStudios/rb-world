@@ -1301,6 +1301,21 @@ const LEAFY = { uv: 'keep', keepColors: true } as const;
 
 // ───────────────────────────── Linienobjekte ─────────────────────────────
 
+/** Heckenstück von 2,6 m Länge in sechs Formen (jedes Stück einzeln zu formen kostete beim Laden eine halbe Sekunde) */
+const HEDGES = 6;
+const hedges: THREE.BufferGeometry[] = [];
+function hedgeGeo(v: number): THREE.BufferGeometry {
+  if (hedges[v]) return hedges[v];
+  const rnd = rngFor(`hedge|${v}`);
+  const clumps: [number, number, number, number][] = [];
+  for (let q = 0; q < 4; q++) {
+    const u = ((q + 0.5) / 4 - 0.5) * 2.6;
+    clumps.push([u + (rnd() - 0.5) * 0.12, 0.42, (rnd() - 0.5) * 0.2, 0.56 + rnd() * 0.08]);
+    clumps.push([u + (rnd() - 0.5) * 0.2, 1.02 + rnd() * 0.12, (rnd() - 0.5) * 0.22, 0.46 + rnd() * 0.1]);
+  }
+  return (hedges[v] = foliageGeometry({ seed: 900 + v * 37, clumps, palette: 'bush', leaf: 'small', cards: 9, size: 1.55, squash: 0.95 }));
+}
+
 function lineProp(p: PropDef, e: Env, type: 'stone_wall' | 'fence' | 'hedge'): void {
   const pts = p.points;
   if (!pts || pts.length < 2) return;
@@ -1386,17 +1401,10 @@ function lineProp(p: PropDef, e: Env, type: 'stone_wall' | 'fence' | 'hedge'): v
       const step = len / n;
       for (let j = 0; j < n; j++) {
         const c0 = at((j + 0.5) * step);
-        const clumps: [number, number, number, number][] = [];
-        const m = Math.max(2, Math.round(step / 0.62));
-        for (let q = 0; q < m; q++) {
-          const u = ((q + 0.5) / m - 0.5) * step;
-          const pt = at((j + 0.5) * step + u);
-          const dy = pt.y - c0.y;
-          clumps.push([u + (rnd() - 0.5) * 0.12, dy + 0.42, (rnd() - 0.5) * 0.2, 0.56 + rnd() * 0.08]);
-          clumps.push([u + (rnd() - 0.5) * 0.2, dy + 1.02 + rnd() * 0.12, (rnd() - 0.5) * 0.22, 0.46 + rnd() * 0.1]);
-        }
+        // auf geneigtem Boden kippt das Stück mit; gestreckt auf die wirkliche Teillänge
+        const slope = Math.atan2(at((j + 1) * step).y - at(j * step).y, step);
         const kk = root.at(c0.x, c0.y, c0.z, rot);
-        kk.geo(foliageGeometry({ seed: 900 + Math.floor(rnd() * 800), clumps, palette: 'bush', leaf: 'small', cards: 9, size: 1.55, squash: 0.95 }), foliageMaterial(), 0, 0, 0, 1, 1, 1, LEAFY);
+        kk.geo(hedgeGeo(Math.floor(rnd() * HEDGES)), foliageMaterial(), 0, 0, 0, step / 2.6, 1, 1, { ...LEAFY, rz: slope });
         for (let q = 0; q < 4; q++) if (rnd() < 0.5) root.sphere(e.VC, 0.03, 0.03, 0.03, c0.x + ux * (rnd() - 0.5) * step - uz * 0.6 * (q % 2 ? 1 : -1), c0.y + 0.6 + rnd() * 0.7, c0.z + uz * (rnd() - 0.5) * step + ux * 0.6 * (q % 2 ? 1 : -1), { color: '#f0f0e8', w: 5, h: 3 });
       }
       const c = at(len / 2);

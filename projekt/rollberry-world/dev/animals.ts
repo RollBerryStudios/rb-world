@@ -30,6 +30,7 @@ const ms = performance.now() - t0;
 const size = { horse: 2.5, sheep: 1.15, fox: 1.15, chicken: 0.5 }[kind];
 for (let i = 0; i < 3; i++) {
   const rig = new AnimalRig(kind, num('coat', 0) + i);
+  while (!rig.prepare(Infinity));
   rig.setFar(num('far', 0) > 0);
   rig.root.position.set((i - 1) * size * 1.02, 0, 0);
   rig.root.rotation.y = num('yaw', 0.9) + num('spread', 0) * i;

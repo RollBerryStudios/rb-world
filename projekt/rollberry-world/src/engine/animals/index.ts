@@ -32,9 +32,14 @@ interface Animal {
 /** ab dieser Entfernung (m) die einfache Fassung */
 const FAR: Record<Kind, number> = { horse: 24, sheep: 16, fox: 14, chicken: 9 };
 
+/** Rechenzeit je Bild (ms) für das Nachreichen der feinen Fassungen */
+const PREPARE_MS = 3;
+
 export class AnimalSystem {
   readonly group = new THREE.Group();
   private list: Animal[] = [];
+  /** Tiere, deren feine Fassung noch entsteht */
+  private waiting: AnimalRig[] = [];
   private rnd = mulberry32(2024);
   /** Tierarten, die gerade nicht da sind (z. B. die Füchsin Fyra, solange sie gesucht wird) */
   private hidden = new Set<Kind>();
@@ -82,6 +87,7 @@ export class AnimalSystem {
     if (kind === 'chicken') rig.mesh.castShadow = false;
     this.group.add(rig.root);
     this.list.push(a);
+    this.waiting.push(rig);
   }
 
   /** Wurzelobjekte aller Tiere (für die Schattenplanung) */
@@ -119,7 +125,15 @@ export class AnimalSystem {
     return out;
   }
 
+  /** feine Fassungen aller Tiere vollständig bauen (Prüfstand, Tests) */
+  prepareAll(): void {
+    for (const a of this.list) while (!a.rig.prepare(Infinity));
+    this.waiting.length = 0;
+  }
+
   update(dt: number, _time: number, focus: THREE.Vector3): void {
+    // feine Fassungen nach dem Laden nebenbei fertigstellen (Hauptmenü, Heldenerschaffung); bis dahin die einfache
+    if (this.waiting.length && this.waiting[0].prepare(PREPARE_MS)) this.waiting.shift();
     for (const a of this.list) {
       const dist = Math.hypot(a.x - focus.x, a.z - focus.z);
       const near = dist < 110 && !this.hidden.has(a.kind);

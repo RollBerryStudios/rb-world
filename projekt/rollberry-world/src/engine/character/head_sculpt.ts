@@ -194,6 +194,37 @@ function smax(a: number, b: number, k: number): number {
   return -smin(-a, -b, k);
 }
 
+/** Nase, Nasenlöcher, Philtrum, Kinnfurche und Nasolabialfalte (nur nahe der Mitte aufgerufen) */
+function noseAndMouth(s: SculptParams, d: number, x: number, y: number, z: number): number {
+  const mz = s.muzzle;
+  // ── Nase
+  const nz = 0.0775 + 0.0015 * s.bridge;
+  const tz = s.noseTipZ, ty = s.noseTipY, tr = s.noseTipR;
+  const w0 = 0.0056 * s.noseW * (0.9 + 0.1 * s.bridge), w1 = Math.max(0.0068 * s.noseW, tr * 0.8);
+  const my = ty + 0.022, mzn = lerp(nz, tz, 0.55) + s.hump;
+  let n = cone(x, y, z, 0, 0.0075, nz, 0, my, mzn, w0, w1);
+  n = smin(n, cone(x, y, z, 0, my, mzn, 0, ty, tz - tr * 0.25, w1, tr * 0.86), 0.012);
+  n = smin(n, ell(x, y - ty, z - tz + tr * 0.1, tr, tr * 0.92, tr), 0.005);
+  n = smin(n, ell(x - s.alaX, y - ty + 0.0042, z - tz + 0.0115, s.alaR, s.alaR * 0.86, s.alaR * 1.2), 0.0065);
+  // Sockel der Spitze: Flanken fallen schräg ab (sternförmig, keine Überhänge bei Knollennasen)
+  n = smin(n, cone(x, y, z, 0, ty + tr * 0.2, tz - tr * 0.6, 0, ty + 0.004, 0.078, tr * 0.92, tr * 1.3), 0.011);
+  n = smin(n, ell(x, y - ty + tr * 0.85, z - tz + 0.0075, 0.0034, 0.0042, 0.0085), 0.004);
+  d = smin(d, n, 0.0135);
+  // Nasenlöcher
+  d = smax(d, -ell(x - s.alaX * 0.52, y - ty + 0.0042 + s.alaR * 0.82, z - tz + 0.0078, s.alaR * 0.46, s.alaR * 0.55, s.alaR * 0.8), 0.0016);
+  // Philtrum und Kinnfurche
+  d += 0.0011 * Math.exp(-(x * x) / 0.0000068) * Math.exp(-Math.pow((y - (ty + s.mouthY) * 0.5 + 0.0015) / 0.0058, 2)) * (z > 0.07 ? 1 : 0);
+  d = smax(d, -cone(x, y, z, 0, s.mouthY - 0.0148, 0.0925 + 0.003 * mz, 0.012, s.mouthY - 0.0142, 0.0885 + 0.003 * mz, 0.0042, 0.003), 0.0095);
+  // Nasolabialfalte: flache Rinne vom Nasenflügel zum Mundwinkel
+  if (s.fold > 0) {
+    const fx = s.alaX + s.alaR + 0.002, fy = ty - 0.004;
+    const q = (fy - y) / (fy - s.mouthY - 0.002);
+    const line = fx + (0.029 - fx) * clamp(q, 0, 1.15);
+    d += 0.0011 * s.fold * Math.exp(-Math.pow((x - line) / 0.0036, 2)) * Math.exp(-Math.pow((q - 0.5) / 0.42, 4)) * (z > 0.05 ? 1 : 0);
+  }
+  return d;
+}
+
 /** Distanz (m) zur Kopfoberfläche; symmetrisch zu x = 0 */
 export function sculptDistance(s: SculptParams, xIn: number, y: number, z: number): number {
   const x = Math.abs(xIn);
@@ -224,33 +255,11 @@ export function sculptDistance(s: SculptParams, xIn: number, y: number, z: numbe
   const br = s.brow;
   d = smin(d, cone(x, y, z, 0.0105, s.browY - 0.001, 0.0765 + 0.0016 * br, 0.0455, s.browY - 0.003, 0.0545 + 0.0014 * br, 0.0062 + 0.0014 * br, 0.0056 + 0.0008 * br), 0.015);
   if (z < 0.02) return d;
-  // ── Augenhöhle
-  d = smax(d, -ell(x - s.ex, y - s.ey - 0.001, z - 0.0935, 0.0222, 0.0148, 0.0195), 0.012);
-  // ── Nase
-  const nz = 0.0775 + 0.0015 * s.bridge;
-  const tz = s.noseTipZ, ty = s.noseTipY, tr = s.noseTipR;
-  const w0 = 0.0056 * s.noseW * (0.9 + 0.1 * s.bridge), w1 = Math.max(0.0068 * s.noseW, tr * 0.8);
-  const my = ty + 0.022, mzn = lerp(nz, tz, 0.55) + s.hump;
-  let n = cone(x, y, z, 0, 0.0075, nz, 0, my, mzn, w0, w1);
-  n = smin(n, cone(x, y, z, 0, my, mzn, 0, ty, tz - tr * 0.25, w1, tr * 0.86), 0.012);
-  n = smin(n, ell(x, y - ty, z - tz + tr * 0.1, tr, tr * 0.92, tr), 0.005);
-  n = smin(n, ell(x - s.alaX, y - ty + 0.0042, z - tz + 0.0115, s.alaR, s.alaR * 0.86, s.alaR * 1.2), 0.0065);
-  // Sockel der Spitze: Flanken fallen schräg ab (sternförmig, keine Überhänge bei Knollennasen)
-  n = smin(n, cone(x, y, z, 0, ty + tr * 0.2, tz - tr * 0.6, 0, ty + 0.004, 0.078, tr * 0.92, tr * 1.3), 0.011);
-  n = smin(n, ell(x, y - ty + tr * 0.85, z - tz + 0.0075, 0.0034, 0.0042, 0.0085), 0.004);
-  d = smin(d, n, 0.0135);
-  // Nasenlöcher
-  d = smax(d, -ell(x - s.alaX * 0.52, y - ty + 0.0042 + s.alaR * 0.82, z - tz + 0.0078, s.alaR * 0.46, s.alaR * 0.55, s.alaR * 0.8), 0.0016);
-  // Philtrum und Kinnfurche
-  d += 0.0011 * Math.exp(-(x * x) / 0.0000068) * Math.exp(-Math.pow((y - (ty + s.mouthY) * 0.5 + 0.0015) / 0.0058, 2)) * (z > 0.07 ? 1 : 0);
-  d = smax(d, -cone(x, y, z, 0, s.mouthY - 0.0148, 0.0925 + 0.003 * mz, 0.012, s.mouthY - 0.0142, 0.0885 + 0.003 * mz, 0.0042, 0.003), 0.0095);
-  // Nasolabialfalte: flache Rinne vom Nasenflügel zum Mundwinkel
-  if (s.fold > 0) {
-    const fx = s.alaX + s.alaR + 0.002, fy = ty - 0.004;
-    const q = (fy - y) / (fy - s.mouthY - 0.002);
-    const line = fx + (0.029 - fx) * clamp(q, 0, 1.15);
-    d += 0.0011 * s.fold * Math.exp(-Math.pow((x - line) / 0.0036, 2)) * Math.exp(-Math.pow((q - 0.5) / 0.42, 4)) * (z > 0.05 ? 1 : 0);
-  }
+  // ── Augenhöhle (nur in ihrer Nähe; weiter weg ohne Wirkung auf die Oberfläche)
+  const eye = Math.abs(y - s.ey) < 0.034 && Math.abs(x - s.ex) < 0.042;
+  if (eye) d = smax(d, -ell(x - s.ex, y - s.ey - 0.001, z - 0.0935, 0.0222, 0.0148, 0.0195), 0.012);
+  if (x < 0.05) d = noseAndMouth(s, d, x, y, z);
+  if (!eye) return d;
   // ── Lidwulst (Haut liegt auf dem Augapfel) und Lidspalte
   const dx = x - s.ex, dy = y - s.ey, dz = z - s.ez;
   const rx = s.er / s.sx, ry = s.er / s.sy, rz = s.er / s.sz;
@@ -284,8 +293,8 @@ function warp(n: number, a1: number, dens: (a: number) => number): { at: Float64
   return { at, inv };
 }
 
-const WU = warp(NU, PI, (a) => 1 + 5 * Math.exp(-Math.pow(a / 0.3, 2)) + 1.6 * Math.exp(-Math.pow(a / 0.9, 2)));
-const WV = warp(NV, PI, (a) => 1 + 2.1 * Math.exp(-Math.pow((a - 1.92) / 0.42, 2)));
+export const WU = warp(NU, PI, (a) => 1 + 5 * Math.exp(-Math.pow(a / 0.3, 2)) + 1.6 * Math.exp(-Math.pow(a / 0.9, 2)));
+export const WV = warp(NV, PI, (a) => 1 + 2.1 * Math.exp(-Math.pow((a - 1.92) / 0.42, 2)));
 
 function lookup(t: Float64Array, x01: number): number {
   const q = x01 * LUT;
@@ -308,32 +317,44 @@ export class SculptGrid {
     }
   }
 
-  /** Radius entlang der Richtung: von außen nach innen bis zur Oberfläche */
+  /**
+   * Radius entlang der Richtung: von außen nach innen bis zur Oberfläche. Schrittweite aus der Steigung der letzten
+   * beiden Abstände (Sekante), nach oben begrenzt – sonst sprängen die Schritte über Lidrand und Nasenflügel.
+   */
   private trace(dx: number, dy: number, dz: number, hint: number): number {
     const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
     const s = this.s;
-    let t = Math.min(1.75, hint + 0.16);
+    let t = Math.min(1.75, hint + 0.05);
+    let d = sculptDistance(s, dx * t, dy * t, dz * t);
     // Startpunkt sicher außerhalb
-    if (sculptDistance(s, dx * t, dy * t, dz * t) < 0.004) t = 1.75;
-    let last = t;
+    if (d < 0.002) {
+      t = Math.min(1.75, hint + 0.16);
+      d = sculptDistance(s, dx * t, dy * t, dz * t);
+      if (d < 0.004) d = sculptDistance(s, dx * (t = 1.75), dy * t, dz * t);
+    }
+    let last = t, dl = d;
     for (let it = 0; it < 40; it++) {
-      const d = sculptDistance(s, dx * t, dy * t, dz * t);
       if (d < 0.00004) {
-        // Überschritten → halbieren
-        if (d < -0.00004) {
-          let a = t, b = last;
-          for (let q = 0; q < 8; q++) {
-            const m = (a + b) / 2;
-            if (sculptDistance(s, dx * m, dy * m, dz * m) < 0) a = m;
-            else b = m;
-          }
-          return (a + b) / 2;
+        if (d >= -0.00004) return t;
+        // überschritten → zwischen den beiden Punkten einschachteln
+        let a = t, da = d, b = last, db = dl;
+        for (let q = 0; q < 6; q++) {
+          const m = q & 1 ? (a + b) / 2 : a + ((b - a) * da) / (da - db);
+          const dm = sculptDistance(s, dx * m, dy * m, dz * m);
+          if (Math.abs(dm) < 0.00004) return m;
+          if (dm < 0) (a = m), (da = dm);
+          else (b = m), (db = dm);
         }
-        return t;
+        return a + ((b - a) * da) / (da - db);
       }
+      const base = d / len;
+      let step = base * 0.92;
+      if (it > 0 && dl > d) step = Math.min(Math.max((d * (last - t)) / (dl - d), step), base * 2.2);
       last = t;
-      t -= (d * 0.92) / len;
+      dl = d;
+      t -= step;
       if (t < 0.2) return 0.2;
+      d = sculptDistance(s, dx * t, dy * t, dz * t);
     }
     return t;
   }

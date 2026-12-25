@@ -271,7 +271,7 @@ function makeDemoState(): GameState {
 class MockGameApi implements UIGameApi {
   state: GameState | null = null;
   ui!: UIController;
-  version = '2.24.0 (Prüfstand)';
+  version = '3.0.0 (Prüfstand)';
   settings: Settings = { ...DEFAULT_SETTINGS };
   store = new SaveStore(useLocal ? window.localStorage : new MemoryStorage(), 'eichenfurt-dev.');
   tracked: string | null = 'q_moonwort';
