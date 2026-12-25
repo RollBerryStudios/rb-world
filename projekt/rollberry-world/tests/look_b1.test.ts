@@ -4,7 +4,7 @@ import { Acc, type V3 } from '../src/engine/builders/arch/mesh';
 import { archPoints, hewn, hewnBeam, roundOpening, stoneBox, wallPanel, Patch, type Opening } from '../src/engine/builders/arch/near';
 import { buildRoof, type RoofInfo, type RoofSpec } from '../src/engine/builders/arch/roofs';
 import type { RoofNear } from '../src/engine/builders/arch/roofs_near';
-import { CLS_FAR, CLS_MID, classVisible } from '../src/engine/builders/staticlod';
+import { CLS_FAR, CLS_MID, classVisible, indexArrays, lodRanges, weld } from '../src/engine/builders/staticlod';
 
 /** LOOK 3.1: Nahfassungen der Gebäude – Öffnungen, geschlossene Dächer, Wechsel zwischen Fern- und Nahform */
 
@@ -60,6 +60,30 @@ describe('LOOK 3.1 – Stufen', () => {
     }
     expect([0, 1, 2, 3].map((l) => classVisible(CLS_MID, l, 3, false))).toEqual([false, true, false, false]);
     for (const level of [0, 1, 2, 3]) expect(classVisible(CLS_MID, level, 3, true)).toBe(false);
+  });
+});
+
+describe('LOOK 3.1 – Eckpunkte zusammenlegen', () => {
+  it('stückweise mit Versatz ergibt dieselben Dreiecke wie am Stück', () => {
+    const n = 600;
+    const p = new Float32Array(n * 3), u = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { const k = (i * 7) % 90; p.set([k, k * 0.5, -k], i * 3); u.set([k % 5, 1], i * 2); }
+    const whole = indexArrays([p, u], [3, 2], n);
+    expect(whole.vertexCount).toBe(90);
+    const idx = new Uint32Array(n);
+    const a = weld([p.subarray(0, 900), u.subarray(0, 600)], [3, 2], 300, idx, 0, 0);
+    const b = weld([p.subarray(900), u.subarray(600)], [3, 2], 300, idx, 300, a.length);
+    for (let i = 0; i < n; i++) {
+      const src = i < 300 ? a[idx[i]] : 300 + b[idx[i] - a.length];
+      for (let k = 0; k < 3; k++) expect(p[src * 3 + k]).toBe(p[i * 3 + k]);
+      for (let k = 0; k < 3; k++) expect(whole.attrs[0][whole.index[i] * 3 + k]).toBe(p[i * 3 + k]);
+    }
+  });
+  it('Nahform der Gebäude beginnt auf Mittel und Niedrig später als auf Hoch, aber vor der einfachen Form', () => {
+    const h = lodRanges('high'), m = lodRanges('medium'), l = lodRanges('low');
+    expect(h.detail).toBeGreaterThan(m.detail);
+    expect(m.detail).toBeGreaterThan(l.detail);
+    for (const r of [h, m, l]) { expect(r.near).toBeGreaterThan(r.detail); expect(r.detail).toBeGreaterThan(r.fine); }
   });
 });
 

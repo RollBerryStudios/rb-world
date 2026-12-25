@@ -87,8 +87,30 @@ export function windowAt(f: FC, cx: number, y0: number, w: number, h: number, o:
     // aus der Ferne Scheibe auf der Wandfläche, nah in der Laibung (leuchtet nachts in beiden Fassungen)
     glassPane(f, cx - w / 2, y0, w, h, 0.015, 'far');
     glassPane(f, cx - w / 2, y0, w, h, -o.recess + 0.012, 'detail');
+    windowMid(f, cx, y0, w, h, o);
   } else glassPane(f, cx - w / 2, y0, w, h);
   f.acc.lvl('detail', () => windowFrame(f, cx, y0, w, h, o), false);
+}
+
+/** Fenster in mittlerer Entfernung: Rahmen, Kreuz und Läden als flache Streifen vor der Scheibe (höchstens 20 Dreiecke) */
+function windowMid(f: FC, cx: number, y0: number, w: number, h: number, o: WinOpts): void {
+  const quad = (x0: number, x1: number, ya: number, yb: number, z: number, color: string) =>
+    f.acc.poly(f.lm.plain, [[x0, ya, z], [x1, ya, z], [x1, yb, z], [x0, yb, z]], { color, detail: 'mid' }, undefined, [0, 0, 1]);
+  const l = cx - w / 2, r = cx + w / 2, y1 = y0 + h;
+  // ohne Textur wirken die Farben heller als an der Nahform – hier ausgeglichen
+  const wood = shade(f.frame, 0.72);
+  const frame = o.stone ? shade(o.stoneColor ?? '#d8d0c0', 0.55) : wood;
+  const b = o.stone ? 0.18 : 0.1, z = 0.035;
+  quad(l - b, l + 0.03, y0 - b, y1 + b, z, frame);
+  quad(r - 0.03, r + b, y0 - b, y1 + b, z, frame);
+  if (!o.arched) quad(l, r, y1 - 0.03, y1 + b, z, frame);
+  quad(l - 0.06, r + 0.06, y0 - b, y0 + 0.03, z + 0.004, frame);
+  quad(cx - 0.035, cx + 0.035, y0, y1, 0.028, wood);
+  if (h > 0.7) quad(l, r, y0 + h * 0.66 - 0.03, y0 + h * 0.66 + 0.03, 0.03, wood);
+  if (o.shutters) for (const s of [-1, 1]) {
+    const xi = cx + s * (w / 2 + b), xo = xi + s * (w / 2);
+    quad(Math.min(xi, xo), Math.max(xi, xo), y0 - 0.03, y1 + 0.03, 0.08, shade(f.shutter, 0.62));
+  }
 }
 
 /** Flügelrahmen, Pfosten und Kämpfer in der Laibung (Vorderkante z) */

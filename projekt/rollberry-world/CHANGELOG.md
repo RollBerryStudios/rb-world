@@ -3,6 +3,48 @@
 Alle nennenswerten Änderungen, neueste zuerst. Zahlen und Messwerte stehen ausführlich in
 [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md).
 
+## 3.1.0 – 25. Dezember 2026: Monster und Gebäude
+
+3.0 hat Figuren, Tiere und Landschaft neu gebaut; Monster und Gebäude stammten noch aus der Fassung 2.x und fielen
+daneben ab. Diese Version bringt beide auf denselben Stand. Inhalt, Aufträge, Bedienung und Spielstände sind
+unverändert, ebenso Lage, Türen, Hindernisse und Lichter der Gebäude.
+
+**Monster**
+
+- **Wolf, Schreckenswolf, Worg und Ratte** haben einen durchgehenden Körper mit Fell statt aneinandergesetzter Teile
+  und neue Köpfe mit Schnauze, Lefzen und Ohrmuscheln.
+- **Goblins** haben modellierte Köpfe mit Lidern, Zähnen und großen Ohren, Krallenhände und -füße; Gugel, Fell und
+  Schulterstück sitzen am Körper, der Anführer trägt eine geschmiedete Krone.
+- **Skelette** haben einen geformten Schädel mit Kiefer, eine echte Wirbelsäule, Becken, Röhrenknochen und geneigte
+  Rippen mit Knorpel. Dazu Spangenhelm und Kettenfetzen; Hauptmann Varn trägt Wappenrock, Schienen und Rosshaarkamm.
+- **Spinnen** haben ein Kopfbruststück mit Hüftgliedern, einen gezeichneten, behaarten Hinterleib, gegliederte Beine
+  und Kieferklauen.
+- **Halblinge** laufen auf geformten Füßen mit Haar auf dem Spann.
+
+**Gebäude**
+
+- **Nah- und Fernform:** Aus der Nähe ersetzt ein ausgearbeitetes Modell den einfachen Baukörper; in der Ferne bleibt
+  dieser stehen und wirft auch weiterhin den Schatten.
+- **Wände haben Tiefe.** Fenster und Türen sitzen in Laibungen, Bruchstein und Quader sind einzeln gemauert (neue
+  Steintextur), Balken sind behauen und leicht krumm, Balkenköpfe tragen das vorkragende Obergeschoss.
+- **Dächer sind gedeckt.** Ziegel und Schiefer liegen in Reihen mit eigener Kante, der First ist leicht durchgehangen;
+  Reetdächer haben Dicke, einen gerundeten Rand, Unterseite und First mit Haltehölzern.
+- **Tempel** mit gestuftem Portal, Maßwerkfenstern, Strebepfeilern, Kragsteinen und Glockenstube; **Wachturm** mit
+  geböschtem Mauerwerk, Schießscharten und Fachwerkkrone; Speicher, Stall, Schmiede-Esse, Dachreiter und Balkon neu.
+- **Blumenkästen** tragen einzelne Blüten und hängendes Laub, an sieben Häusern wächst **Efeu**, Schornsteine haben
+  Tonköpfe und Ruß.
+
+**Ebenfalls behoben**
+
+- Bei nackten Füßen (Goblins, Halblinge) saß die große Zehe auf der Außenseite.
+- Die Tür des Wachturms steckte in der Böschung der Mauer; jetzt sitzt sie davor.
+- Der Wappenrock des Hauptmanns hing frei in der Luft.
+- Durch die Fugen der Fensterläden blitzte die helle Wand.
+
+**Kosten** (Software-Rendering, dieselben Szenen, 3.0.0 gegen 3.1.0; Einzelheiten im Prüfbericht)
+
+@@KOSTEN@@
+
 ## 3.0.0 – 25. Dezember 2026: Neue Gestalt
 
 Die Aufwertungen bis 2.24 haben Inhalt, Gespräche und Bedienung vorangebracht; die Modelle selbst waren dahinter

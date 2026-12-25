@@ -94,8 +94,15 @@ export class Graphics {
   lastCpuMs = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
+    // Undurchsichtige Zeichenfläche selbst anfordern: three.js legt sie sonst immer mit Alphakanal an. Gelände und Laub
+    // legen im Alphawert den Anteil der Umgebungsverdeckung ab; auf „Niedrig“ (ohne Nachbearbeitung) schien dadurch die
+    // Seite samt Startanzeige durch das Bild. Ohne Kontext (`null`) meldet three.js den Fehler wie bisher selbst.
+    const context = canvas.getContext('webgl2', {
+      alpha: false, depth: true, stencil: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance',
+    });
     this.renderer = new THREE.WebGLRenderer({
       canvas,
+      context: context ?? undefined,
       antialias: false,
       stencil: false,
       depth: true,

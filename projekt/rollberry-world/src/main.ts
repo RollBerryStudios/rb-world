@@ -45,6 +45,7 @@ if (!gpu) {
   const ui = createUI();
   const game = new Game(canvas, root, ui);
   game.onMenuReady = () => {
+    document.getElementById('boot')?.remove(); // Startanzeige hinter der Zeichenfläche
     runningAt = Date.now();
     if (document.visibilityState !== 'hidden') markRunning(store, runningAt);
   };

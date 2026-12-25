@@ -233,14 +233,14 @@ function balconyPorch(s: BState, spec: HouseSpec, res: HouseResult, balcony: boo
       s.ctx.colliders.push({ kind: 'circle', x: c.x, z: c.z, r: 0.2, y0: s.G, y1: yb1, id: `${def.id}.porch${sx > 0 ? 1 : 0}`, tag: 'building' });
     }
     // Geländer
-    const rail = (a: V3, b: V3) => {
+    const rail = (a: V3, b: V3, step = 0.16, w = 0.05) => {
       acc.beam(lm.wood, [a[0], yb1 + 1.0, a[2]], [b[0], yb1 + 1.0, b[2]], 0.12, 0.08, tc);
       acc.beam(lm.wood, [a[0], yb1 + 0.12, a[2]], [b[0], yb1 + 0.12, b[2]], 0.1, 0.08, tc);
       const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
-      const n = Math.max(2, Math.round(len / 0.16));
+      const n = Math.max(2, Math.round(len / step));
       for (let k = 1; k < n; k++) {
         const t = k / n;
-        acc.boxY(lm.wood, a[0] + (b[0] - a[0]) * t, yb1 + 0.12, yb1 + 1.0, a[2] + (b[2] - a[2]) * t, 0.05, 0.05, { color: shade(fc.timber, 1.25) });
+        acc.boxY(lm.wood, a[0] + (b[0] - a[0]) * t, yb1 + 0.12, yb1 + 1.0, a[2] + (b[2] - a[2]) * t, w, w, { color: shade(fc.timber, 1.25) });
       }
     };
     acc.lvl('detail', () => {
@@ -248,6 +248,8 @@ function balconyPorch(s: BState, spec: HouseSpec, res: HouseResult, balcony: boo
       rail([x0 + 0.06, 0, z0 + jz], [x0 + 0.06, 0, z1 - 0.06]);
       rail([x1 - 0.06, 0, z0 + jz], [x1 - 0.06, 0, z1 - 0.06]);
     });
+    // mittlere Entfernung: Vorderseite mit wenigen, dickeren Stäben
+    acc.lvl('mid', () => rail([x0 + 0.06, 0, z1 - 0.06], [x1 - 0.06, 0, z1 - 0.06], 0.48, 0.08));
     for (const sx of [-1, 1]) postNF(acc, lm.wood, dx + sx * (bw / 2 - 0.06), yb1, yb1 + 1.08, z1 - 0.06, 0.13, fc.timber);
     // Blumenkästen am Geländer
     acc.in(P(0, 0, z1 - 0.02), () => {

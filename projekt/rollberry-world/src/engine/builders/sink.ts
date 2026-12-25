@@ -6,7 +6,7 @@ import type { AreaUpdateContext, BuiltArea, Collider, DoorVisual, LightAnchor, S
 import type { MaterialLibrary } from './materials';
 import { activeBuildAtlas, type AtlasSurface } from './atlas';
 import {
-  CLS_CORE, CLS_DETAIL_CAST, CLS_FAR, CLS_NEAR_CAST, StaticBatch, StaticLod, autoDetail, detailClass, indexArrays, indexGeometry, morton2, type BatchEntries, type SinkDetail,
+  CLS_CORE, CLS_DETAIL_CAST, CLS_FAR, CLS_NEAR_CAST, StaticBatch, StaticLod, autoDetail, detailClass, indexGeometry, weld, morton2, type BatchEntries, type SinkDetail,
 } from './staticlod';
 
 export type { SinkDetail } from './staticlod';
@@ -217,46 +217,43 @@ export class GeometrySink {
     // gemeinsame Atlas-Material (Farbe in die Vertex-Farben, Ebene/Rauheit/Relief/Metall je Vertex, siehe atlas.ts)
     const atlas = activeBuildAtlas();
     const byMat = new Map<string, { mat: THREE.Material; recv: boolean; items: SinkItem[]; atlas: boolean }>();
+    const surfOf = new Map<SinkItem, AtlasSurface>();
     for (const b of this.buckets.values()) {
       const surf = atlas?.eligible(b.mat) ?? null;
       const key = surf ? `atlas|${b.mat.side}|${surf.shiny}|${b.recv}` : `${b.mat.uuid}|${b.recv}`;
       let m = byMat.get(key);
       if (!m) byMat.set(key, (m = { mat: surf ? atlas!.material(b.mat.side, surf.shiny) : b.mat, recv: b.recv, items: [], atlas: !!surf }));
       for (const it of b.items) {
-        if (surf) bakeAtlasSurface(it.g, surf);
+        if (surf) surfOf.set(it, surf);
         m.items.push(it);
       }
     }
     for (const { mat, recv, items, atlas: inAtlas } of byMat.values()) {
       if (!items.length) continue;
       items.sort((a, b) => order[itemCell.get(a)!] - order[itemCell.get(b)!] || a.cls - b.cls);
-      const hasColor = !!items[0].g.getAttribute('color');
-      const layerArr = inAtlas ? new Float32Array(items.reduce((n, it) => n + it.g.getAttribute('position').count, 0)) : null;
-      const surfArr = layerArr ? new Float32Array(layerArr.length * 3) : null;
+      const hasColor = inAtlas || !!items[0].g.getAttribute('color');
       let verts = 0;
       for (const it of items) verts += it.g.getAttribute('position').count;
-      const pos = new Float32Array(verts * 3);
-      const nor = new Float32Array(verts * 3);
-      const uv = new Float32Array(verts * 2);
-      const col = hasColor ? new Float32Array(verts * 3) : null;
+      // 1. Eckpunkte je Teil zusammenlegen (gemeinsame Ecken gibt es praktisch nur innerhalb eines Teils)
+      const index32 = new Uint32Array(verts);
+      const firsts: Uint32Array[] = [];
       const eCell: number[] = [], eCls: number[] = [], eStart: number[] = [], eCount: number[] = [];
-      let v = 0;
+      let v = 0, total = 0, area = 0;
       let cast = false;
       for (const it of items) {
         const g = it.g;
         const n = g.getAttribute('position').count;
-        pos.set(g.getAttribute('position').array as Float32Array, v * 3);
-        nor.set(g.getAttribute('normal').array as Float32Array, v * 3);
-        uv.set(g.getAttribute('uv').array as Float32Array, v * 2);
-        if (col) {
-          const c = g.getAttribute('color');
-          if (c) col.set(c.array as Float32Array, v * 3);
-          else col.fill(1, v * 3, (v + n) * 3);
+        const src = [floats(g, 'position'), floats(g, 'normal'), floats(g, 'uv')];
+        const sizes = [3, 3, 2];
+        const c = g.getAttribute('color');
+        if (c && c.itemSize === 3) {
+          src.push(floats(g, 'color'));
+          sizes.push(3);
         }
-        if (layerArr && surfArr) {
-          layerArr.set(g.getAttribute('atlasLayer').array as Float32Array, v);
-          surfArr.set(g.getAttribute('atlasSurf').array as Float32Array, v * 3);
-        }
+        const first = weld(src, sizes, n, index32, v, total);
+        firsts.push(first);
+        total += first.length;
+        area += triangleArea(src[0], n);
         const ci = itemCell.get(it)!;
         const last = eCls.length - 1;
         if (last >= 0 && eCell[last] === ci && eCls[last] === it.cls) eCount[last] += n;
@@ -268,25 +265,49 @@ export class GeometrySink {
         }
         if (it.cls === CLS_CORE || it.cls === CLS_NEAR_CAST || it.cls === CLS_DETAIL_CAST || it.cls === CLS_FAR) cast = true;
         v += n;
+      }
+      // 2. Eindeutige Eckpunkte aller Teile hintereinander; Farbe und Oberfläche des Atlas gleich hier eintragen
+      const pos = new Float32Array(total * 3);
+      const nor = new Float32Array(total * 3);
+      const uv = new Float32Array(total * 2);
+      const col = hasColor ? new Float32Array(total * 3) : null;
+      const layerArr = inAtlas ? new Float32Array(total) : null;
+      const surfArr = inAtlas ? new Float32Array(total * 3) : null;
+      let o = 0;
+      items.forEach((it, k) => {
+        const g = it.g, first = firsts[k];
+        const gp = floats(g, 'position'), gn = floats(g, 'normal'), gu = floats(g, 'uv');
+        const ca = g.getAttribute('color');
+        const gc = ca && ca.itemSize === 3 ? floats(g, 'color') : null;
+        const s = surfOf.get(it);
+        const cr = s ? s.color.r : 1, cg = s ? s.color.g : 1, cb = s ? s.color.b : 1;
+        for (let i = 0; i < first.length; i++, o++) {
+          const a = first[i] * 3, b = o * 3;
+          pos[b] = gp[a]; pos[b + 1] = gp[a + 1]; pos[b + 2] = gp[a + 2];
+          nor[b] = gn[a]; nor[b + 1] = gn[a + 1]; nor[b + 2] = gn[a + 2];
+          uv[o * 2] = gu[first[i] * 2]; uv[o * 2 + 1] = gu[first[i] * 2 + 1];
+          if (col) {
+            col[b] = gc ? gc[a] * cr : cr;
+            col[b + 1] = gc ? gc[a + 1] * cg : cg;
+            col[b + 2] = gc ? gc[a + 2] * cb : cb;
+          }
+          if (s && layerArr && surfArr) {
+            layerArr[o] = s.layer;
+            surfArr[b] = s.roughness; surfArr[b + 1] = s.bumpScale; surfArr[b + 2] = s.metalness;
+          }
+        }
         g.dispose();
-      }
-      const src = col ? [pos, nor, uv, col] : [pos, nor, uv];
-      const sizes = col ? [3, 3, 2, 3] : [3, 3, 2];
-      if (layerArr && surfArr) {
-        src.push(layerArr, surfArr);
-        sizes.push(1, 3);
-      }
-      const r = indexArrays(src, sizes, verts);
+      });
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(r.attrs[0], 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(r.attrs[1], 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(r.attrs[2], 2));
-      if (col) geo.setAttribute('color', new THREE.BufferAttribute(r.attrs[3], 3));
-      if (layerArr) {
-        geo.setAttribute('atlasLayer', new THREE.BufferAttribute(r.attrs[col ? 4 : 3], 1));
-        geo.setAttribute('atlasSurf', new THREE.BufferAttribute(r.attrs[col ? 5 : 4], 3));
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      if (col) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      if (layerArr && surfArr) {
+        geo.setAttribute('atlasLayer', new THREE.BufferAttribute(layerArr, 1));
+        geo.setAttribute('atlasSurf', new THREE.BufferAttribute(surfArr, 3));
       }
-      geo.setIndex(new THREE.BufferAttribute(r.index, 1));
+      geo.setIndex(new THREE.BufferAttribute(total <= 65535 ? Uint16Array.from(index32) : index32, 1));
       const entries: BatchEntries = {
         cell: cellCoords.length <= 65535 ? Uint16Array.from(eCell) : Uint32Array.from(eCell),
         cls: Uint8Array.from(eCls),
@@ -297,7 +318,7 @@ export class GeometrySink {
       batch.name = 'static-merged.batch';
       // Großflächige Chargen (Wände, Dächer) zuerst zeichnen: sie verdecken viel → frühe Tiefenprüfung spart Pixelarbeit
       // dahinter (Details, Gelände). Undurchsichtig, daher ohne Einfluss auf das Bild.
-      if (!(mat as THREE.Material).transparent && meanTriangleArea(pos, verts) > OCCLUDER_AREA) batch.renderOrder = -1;
+      if (!(mat as THREE.Material).transparent && area > OCCLUDER_AREA * Math.floor(verts / 3)) batch.renderOrder = -1;
       group.add(batch);
     }
     this.buckets.clear();
@@ -309,16 +330,23 @@ export class GeometrySink {
 /** mittlere Dreiecksfläche (m²), ab der eine Charge als Verdecker gilt */
 const OCCLUDER_AREA = 0.35;
 
-function meanTriangleArea(pos: Float32Array, verts: number): number {
+/** Summe der Dreiecksflächen (nicht indiziert, `verts` Ecken) */
+function triangleArea(pos: Float32Array, verts: number): number {
   let sum = 0;
   const n = Math.floor(verts / 3);
   for (let t = 0; t < n; t++) {
     const o = t * 9;
     const ux = pos[o + 3] - pos[o], uy = pos[o + 4] - pos[o + 1], uz = pos[o + 5] - pos[o + 2];
     const vx = pos[o + 6] - pos[o], vy = pos[o + 7] - pos[o + 1], vz = pos[o + 8] - pos[o + 2];
-    sum += 0.5 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    sum += 0.5 * Math.sqrt(x * x + y * y + z * z);
   }
-  return n ? sum / n : 0;
+  return sum;
+}
+
+function floats(g: THREE.BufferGeometry, name: string): Float32Array {
+  const a = g.getAttribute(name).array;
+  return a instanceof Float32Array ? a : new Float32Array(a as ArrayLike<number>);
 }
 
 function splitByTile(geos: THREE.BufferGeometry[], tile: number): THREE.BufferGeometry[][] {

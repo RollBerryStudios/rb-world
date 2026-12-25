@@ -38,21 +38,31 @@ export class Patch {
     else this.c.push(f[0], f[1], f[2]);
   }
 
-  /** Dreieck; Umlaufsinn nach `out` (Außenrichtung), sonst nach der ersten Normalen – weicht die Lichtnormale stark von der Fläche ab, muss `out` angegeben werden */
+  /**
+   * Dreieck; Umlaufsinn nach `out` (Außenrichtung), sonst nach der ersten Normalen – weicht die Lichtnormale stark von
+   * der Fläche ab, muss `out` angegeben werden
+   */
   tri(p: [V3, V3, V3], n: [V3, V3, V3], uv: [number, number][], f: (number | V3)[], out: V3 = n[0]): void {
-    const [a, b, c] = p;
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-    const d = (uy * vz - uz * vy) * out[0] + (uz * vx - ux * vz) * out[1] + (ux * vy - uy * vx) * out[2];
-    const o = d >= 0 ? [0, 1, 2] : [0, 2, 1];
-    for (const i of o) this.v(p[i], n[i], uv[i][0], uv[i][1], f[i]);
+    this.face(p, n, uv, f, 1, 2, out);
   }
 
   /** Viereck a-b-c-d (umlaufend) */
   quad(p: [V3, V3, V3, V3], n: V3 | [V3, V3, V3, V3], uv: [number, number][], f: number | (number | V3)[], out?: V3): void {
     const nn = (typeof n[0] === 'number' ? [n, n, n, n] : n) as [V3, V3, V3, V3];
     const ff = typeof f === 'number' ? [f, f, f, f] : f;
-    this.tri([p[0], p[1], p[2]], [nn[0], nn[1], nn[2]], [uv[0], uv[1], uv[2]], [ff[0], ff[1], ff[2]], out);
-    this.tri([p[0], p[2], p[3]], [nn[0], nn[2], nn[3]], [uv[0], uv[2], uv[3]], [ff[0], ff[2], ff[3]], out);
+    this.face(p, nn, uv, ff, 1, 2, out ?? nn[0]);
+    this.face(p, nn, uv, ff, 2, 3, out ?? nn[0]);
+  }
+
+  /** Dreieck aus den Ecken 0, i, j (ohne Zwischenfelder – läuft beim Laden hunderttausendfach) */
+  private face(p: V3[], n: V3[], uv: [number, number][], f: (number | V3)[], i: number, j: number, out: V3): void {
+    const a = p[0], b = p[i], c = p[j];
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const d = (uy * vz - uz * vy) * out[0] + (uz * vx - ux * vz) * out[1] + (ux * vy - uy * vx) * out[2];
+    if (d < 0) { const t = i; i = j; j = t; }
+    this.v(a, n[0], uv[0][0], uv[0][1], f[0]);
+    this.v(p[i], n[i], uv[i][0], uv[i][1], f[i]);
+    this.v(p[j], n[j], uv[j][0], uv[j][1], f[j]);
   }
 
   get tris(): number {

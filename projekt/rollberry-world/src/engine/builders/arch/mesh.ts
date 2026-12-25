@@ -61,11 +61,30 @@ interface Bucket {
   cast: boolean;
   recv: boolean;
   detail: SinkDetail;
-  pos: number[];
-  nor: number[];
-  uv: number[];
+  pos: FloatList;
+  nor: FloatList;
+  uv: FloatList;
   /** je Vertex (nur Vertex-Farb-Materialien) */
-  col: number[] | null;
+  col: FloatList | null;
+}
+
+/** Wachsendes Float32-Feld: beim Laden kommen über eine Million Ecken zusammen, gewöhnliche Felder kosten dort Zeit */
+class FloatList {
+  a = new Float32Array(288);
+  length = 0;
+
+  /** Platz für `n` weitere Werte */
+  reserve(n: number): void {
+    const need = this.length + n;
+    if (need <= this.a.length) return;
+    const b = new Float32Array(Math.max(need, this.a.length * 2));
+    b.set(this.a.subarray(0, this.length));
+    this.a = b;
+  }
+
+  view(): Float32Array {
+    return this.a.subarray(0, this.length);
+  }
 }
 
 export type V3 = [number, number, number];
@@ -316,6 +335,12 @@ export class Acc {
     this.ctx.walk.push(wb);
   }
 
+  /** leere Felder früherer Gebäude weiterverwenden (`flush` übergibt Kopien) */
+  private readonly spare: FloatList[] = [];
+  private list(): FloatList {
+    return this.spare.pop() ?? new FloatList();
+  }
+
   private bucket(mat0: THREE.Material, o: PO, size: number): Bucket {
     let mat = mat0;
     const al = aliases.get(mat0);
@@ -332,7 +357,7 @@ export class Acc {
     const key = `${mat.uuid}|${col ? col.getHexString() : ''}|${cast ? 1 : 0}${recv ? 1 : 0}|${detail}`;
     let b = this.buckets.get(key);
     if (!b) {
-      b = { mat, color: col, cast, recv, detail, pos: [], nor: [], uv: [], col: col ? [] : null };
+      b = { mat, color: col, cast, recv, detail, pos: this.list(), nor: this.list(), uv: this.list(), col: col ? this.list() : null };
       this.buckets.set(key, b);
     }
     return b;
@@ -373,7 +398,14 @@ export class Acc {
       const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
       long = dx >= dy && dx >= dz ? 0 : dy >= dz ? 1 : 2;
     }
-    const pos = b.pos, nor = b.nor, uvs = b.uv, cols = b.col;
+    const cap = Math.floor(n / 3) * 9;
+    b.pos.reserve(cap);
+    b.nor.reserve(cap);
+    b.uv.reserve((cap / 3) * 2);
+    b.col?.reserve(cap);
+    const pos = b.pos.a, nor = b.nor.a, uvs = b.uv.a, cols = b.col ? b.col.a : null;
+    let ip = b.pos.length, iu = b.uv.length;
+    const be = this.base.elements, bn = this.baseN.elements;
     const bc = b.color;
     const gr = o.grime;
     const vcol = o.vcol;
@@ -397,10 +429,10 @@ export class Acc {
       let wnx = nm[0] * lnx + nm[3] * lny + nm[6] * lnz;
       let wny = nm[1] * lnx + nm[4] * lny + nm[7] * lnz;
       let wnz = nm[2] * lnx + nm[5] * lny + nm[8] * lnz;
-      const wl = Math.hypot(wnx, wny, wnz);
+      const wl = Math.sqrt(wnx * wnx + wny * wny + wnz * wnz);
       if (wl < 1e-12) continue; // entartet
       wnx /= wl; wny /= wl; wnz /= wl;
-      const ll = Math.hypot(lnx, lny, lnz) || 1;
+      const ll = Math.sqrt(lnx * lnx + lny * lny + lnz * lnz) || 1;
       lnx /= ll; lny /= ll; lnz /= ll;
       for (let k = 0; k < 3; k++) {
         let qx = wnx, qy = wny, qz = wnz;
@@ -410,34 +442,39 @@ export class Acc {
           qx = nm[0] * ax + nm[3] * ay + nm[6] * az;
           qy = nm[1] * ax + nm[4] * ay + nm[7] * az;
           qz = nm[2] * ax + nm[5] * ay + nm[8] * az;
-          const ql = Math.hypot(qx, qy, qz) || 1;
+          const ql = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1;
           qx /= ql; qy /= ql; qz /= ql;
         }
         if (this.baseId) {
-          pos.push(wp[k * 3], wp[k * 3 + 1], wp[k * 3 + 2]);
-          nor.push(qx, qy, qz);
+          pos[ip] = wp[k * 3]; pos[ip + 1] = wp[k * 3 + 1]; pos[ip + 2] = wp[k * 3 + 2];
+          nor[ip] = qx; nor[ip + 1] = qy; nor[ip + 2] = qz;
         } else {
-          const be = this.base.elements, bn = this.baseN.elements;
           const x = wp[k * 3], y = wp[k * 3 + 1], z = wp[k * 3 + 2];
-          pos.push(be[0] * x + be[4] * y + be[8] * z + be[12], be[1] * x + be[5] * y + be[9] * z + be[13], be[2] * x + be[6] * y + be[10] * z + be[14]);
-          nor.push(bn[0] * qx + bn[3] * qy + bn[6] * qz, bn[1] * qx + bn[4] * qy + bn[7] * qz, bn[2] * qx + bn[5] * qy + bn[8] * qz);
+          pos[ip] = be[0] * x + be[4] * y + be[8] * z + be[12];
+          pos[ip + 1] = be[1] * x + be[5] * y + be[9] * z + be[13];
+          pos[ip + 2] = be[2] * x + be[6] * y + be[10] * z + be[14];
+          nor[ip] = bn[0] * qx + bn[3] * qy + bn[6] * qz;
+          nor[ip + 1] = bn[1] * qx + bn[4] * qy + bn[7] * qz;
+          nor[ip + 2] = bn[2] * qx + bn[5] * qy + bn[8] * qz;
         }
         let u = 0, v = 0;
         if (mode === 'keep' && UVa) {
           u = UVa[(i + k) * 2];
           v = UVa[(i + k) * 2 + 1];
         } else if (mode === 'world' || (mode === 'keep' && !UVa)) {
-          [u, v] = boxProj(wp[k * 3], wp[k * 3 + 1], wp[k * 3 + 2], wnx, wny, wnz);
-          u /= s; v /= s;
+          boxProj(wp[k * 3], wp[k * 3 + 1], wp[k * 3 + 2], wnx, wny, wnz);
+          u = bpU / s; v = bpV / s;
         } else if (mode === 'face') {
-          [u, v] = boxProj(lp[k * 3], lp[k * 3 + 1], lp[k * 3 + 2], lnx, lny, lnz);
-          u /= s; v /= s;
+          boxProj(lp[k * 3], lp[k * 3 + 1], lp[k * 3 + 2], lnx, lny, lnz);
+          u = bpU / s; v = bpV / s;
         } else {
           // beam
           const ax = Math.abs(lnx), ay = Math.abs(lny), az = Math.abs(lnz);
           const dom = ay >= ax && ay >= az ? 1 : ax >= az ? 0 : 2;
           if (dom === long) {
-            [u, v] = boxProj(lp[k * 3], lp[k * 3 + 1], lp[k * 3 + 2], lnx, lny, lnz);
+            boxProj(lp[k * 3], lp[k * 3 + 1], lp[k * 3 + 2], lnx, lny, lnz);
+            u = bpU;
+            v = bpV;
           } else {
             const other = 3 - dom - long;
             u = lp[k * 3 + other];
@@ -445,7 +482,8 @@ export class Acc {
           }
           u /= s; v /= s;
         }
-        uvs.push(u, v);
+        uvs[iu++] = u;
+        uvs[iu++] = v;
         if (cols && bc) {
           if (vcol || tone) {
             const j = (i + k) * 3;
@@ -453,17 +491,23 @@ export class Acc {
             // Verschattetes wird eine Spur wärmer (Streulicht vom Boden) statt nur grau
             const w = 1 - f;
             const r = vcol ? vcol[j] : 1, g = vcol ? vcol[j + 1] : 1, bl = vcol ? vcol[j + 2] : 1;
-            cols.push(bc.r * r * (f + w * 0.03), bc.g * g * f, bc.b * bl * (f - w * 0.03));
+            cols[ip] = bc.r * r * (f + w * 0.03); cols[ip + 1] = bc.g * g * f; cols[ip + 2] = bc.b * bl * (f - w * 0.03);
           } else if (gr) {
             // Verfärbung nach Rahmenhöhe: dunkler, etwas wärmer/erdiger
             const t = Math.min(1, Math.max(0, (wp[k * 3 + 1] - gr.y0) / Math.max(1e-4, gr.y1 - gr.y0)));
             const f = gr.f + (1 - gr.f) * t;
-            cols.push(bc.r * f, bc.g * (f * 0.97 + 0.03 * t), bc.b * (f * 0.9 + 0.1 * t));
-          } else cols.push(bc.r, bc.g, bc.b);
+            cols[ip] = bc.r * f; cols[ip + 1] = bc.g * (f * 0.97 + 0.03 * t); cols[ip + 2] = bc.b * (f * 0.9 + 0.1 * t);
+          } else {
+            cols[ip] = bc.r; cols[ip + 1] = bc.g; cols[ip + 2] = bc.b;
+          }
         }
+        ip += 3;
       }
       this.triCount++;
     }
+    b.pos.length = b.nor.length = ip;
+    b.uv.length = iu;
+    if (b.col) b.col.length = ip;
   }
 
   box(mat: THREE.Material, w: number, h: number, d: number, m: THREE.Matrix4 | null, o: PO = {}): void {
@@ -586,8 +630,8 @@ export class Acc {
     if (!anchor) {
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       for (const b of this.buckets.values()) {
-        const p = b.pos;
-        for (let i = 0; i < p.length; i += 3) {
+        const p = b.pos.a;
+        for (let i = 0; i < b.pos.length; i += 3) {
           if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i];
           if (p[i + 2] < z0) z0 = p[i + 2]; if (p[i + 2] > z1) z1 = p[i + 2];
         }
@@ -597,10 +641,10 @@ export class Acc {
     for (const b of this.buckets.values()) {
       if (!b.pos.length) continue;
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-      if (b.col) g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+      g.setAttribute('position', new THREE.BufferAttribute(b.pos.view(), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(b.nor.view(), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(b.uv.view(), 2));
+      if (b.col) g.setAttribute('color', new THREE.BufferAttribute(b.col.view(), 3));
       this.ctx.sink.add(g, b.mat, undefined, {
         uv: 'keep',
         keepColors: !!b.col,
@@ -612,6 +656,10 @@ export class Acc {
         anchor,
       });
       g.dispose();
+    }
+    for (const b of this.buckets.values()) for (const l of [b.pos, b.nor, b.uv, b.col]) if (l) {
+      l.length = 0;
+      this.spare.push(l);
     }
     this.buckets.clear();
   }
@@ -637,10 +685,10 @@ export class Acc {
       let o = 0;
       let cast = false, recv = false;
       for (const b of list) {
-        pos.set(b.pos, o);
-        nor.set(b.nor, o);
-        uv.set(b.uv, (o / 3) * 2);
-        if (col && b.col) col.set(b.col, o);
+        pos.set(b.pos.view(), o);
+        nor.set(b.nor.view(), o);
+        uv.set(b.uv.view(), (o / 3) * 2);
+        if (col && b.col) col.set(b.col.view(), o);
         else if (col && b.color) for (let i = 0; i < b.pos.length; i += 3) {
           col[o + i] = b.color.r; col[o + i + 1] = b.color.g; col[o + i + 2] = b.color.b;
         }
@@ -665,12 +713,20 @@ export class Acc {
   }
 }
 
-/** Box-Projektion (dominante Normalenachse), seitenrichtig von außen */
-function boxProj(x: number, y: number, z: number, nx: number, ny: number, nz: number): [number, number] {
+let bpU = 0, bpV = 0;
+/** Box-Projektion (dominante Normalenachse), seitenrichtig von außen; Ergebnis in `bpU`/`bpV` (kein Feld je Ecke) */
+function boxProj(x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
   const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
-  if (ay >= ax && ay >= az) return ny >= 0 ? [x, -z] : [x, z];
-  if (ax >= az) return nx >= 0 ? [-z, y] : [z, y];
-  return nz >= 0 ? [x, y] : [-x, y];
+  if (ay >= ax && ay >= az) {
+    bpU = x;
+    bpV = ny >= 0 ? -z : z;
+  } else if (ax >= az) {
+    bpU = nx >= 0 ? -z : z;
+    bpV = y;
+  } else {
+    bpU = nz >= 0 ? x : -x;
+    bpV = y;
+  }
 }
 
 // ───────────────────────── Farbe ─────────────────────────

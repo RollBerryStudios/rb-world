@@ -1,7 +1,7 @@
 # Prüfbericht – RollBerry World
 
 Dieser Bericht listet ausschließlich Prüfungen, die tatsächlich durchgeführt wurden (Stand: 25. Dezember 2026,
-Version 3.0.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
+Version 3.1.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
 Prüfungen mit Ergebnis und ausdrücklich das, was **nicht** geprüft oder gemessen wurde. Die Abschnitte ab „Statische Prüfung“ am
 Ende beschreiben den Übergabestand 2.1.0 (10. November 2026) mit seinen Messungen auf echter Hardware. Alle
 automatischen Browser-Prüfungen liefen in Chromium mit Software-Rendering; Firefox und Safari sind ungetestet.
@@ -12,6 +12,65 @@ Das Übergabepaket `rollberry-world.zip` wurde in einem leeren Ordner entpackt u
 Abhängigkeiten geprüft: `npm ci` (48 Pakete, exakt nach `package-lock.json`), `npm run typecheck` ohne Fehler,
 `npm test` 852 von 852 bestanden, `npm run build` erzeugt `dist/` und die Einzeldatei; `dist/index.html` ist
 identisch mit dem mitgelieferten Build.
+
+## Monster und Gebäude (Version 3.1.0, 25. Dezember 2026)
+
+Anlass: Nach 3.0 waren Monster und Gebäude die schwächsten Modelle im Spiel. Neu geformt sind alle zwölf Kreaturen und die
+Außenseiten aller Gebäude; Inhalt, Spielregeln, Lage, Türen, Hindernisse und Lichter sind unverändert. Bilder:
+`docs/bilder/monster_310.jpg` und `docs/bilder/gebaeude_310.jpg` (jeweils oben 3.0.0, unten 3.1.0).
+
+**Befunde an der alten Fassung und unterwegs**
+
+| Befund | Ursache | Behoben durch |
+|---|---|---|
+| Große Zehe bei nackten Füßen (Goblins, Halblinge) außen statt innen | Zehenfolge nicht gespiegelt | geformter Fuß mit richtiger Folge (`foot_bare.ts`) |
+| Tür des Wachturms steckt in der Mauer | die Mauer läuft unten breiter zu, die Tür saß auf dem oberen Halbmesser | Rahmen vor der Böschung, Blatt in einer Nische |
+| Wappenrock des Hauptmanns schwebt | hing an der Hüfte statt am Kettenschoß | sitzt am Kettenschoß |
+| Loch im Giebel der Reetdächer (unterwegs) | Rand und Unterseite endeten auf verschiedenen Punkten | gemeinsame Punkte, Unterseite über die ganze Fläche; Test |
+| Himmel scheint durch die Ziegelreihen (unterwegs) | Vorderkanten zeigten nach der Lichtrichtung statt nach außen und wurden nicht gezeichnet | Außenrichtung wird eigens angegeben; Test, der mit dem alten Fehler nachweislich fehlschlägt |
+| Bogenförmige Störmuster auf fernen Ziegeldächern (unterwegs) | dunkle Reihenkanten, schmaler als ein Bildpunkt | Kanten aufgehellt, dunkle Fuge nur aus der Nähe |
+| Weiße Striche in den Fensterläden | helle Wand hinter den Brettfugen | dunkle Lage hinter den Brettern |
+
+**Prüfungen**
+
+| Prüfung | Ergebnis |
+|---|---|
+| TypeScript strict | ohne Fehler |
+| Unit-Tests | 1188 von 1188 in 65 Suites, davon 10 neu (`tests/look_b1.test.ts`: Wandöffnungen, Dächer ohne Löcher, Balken und Steine, Wechsel von Nah- und Fernform) |
+| Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | @@E2EL@@ |
+| Browser-Test mit Start auf „Hoch“, Mensch | @@E2EH@@ |
+| Einzeldatei per `file://` auf allen drei Stufen | startet als 3.1.0, keine Konsolenfehler, keine Netzwerkanfrage |
+| Sichtprüfung auf „Hoch“ | alle Kreaturen in mehreren Haltungen; 16 Gebäude auf der Prüfseite; im Spiel Markt, Taverne, Gasse, Tempel, Turm, Ruine, Zollhaus, Fernsicht, Regenabend sowie Taverne, Tempel, Schmiede, Gruft und Stollen von innen |
+
+Die Unit-Tests liefen in vier Teilen gleichzeitig. Bei einem früheren Lauf dieser Art überschritten drei rechenintensive
+Tests ihre Zeitgrenze von fünf Sekunden, weil zu viele zugleich liefen; mit begrenzter Zahl bestehen sie. Kein Test wurde
+übersprungen oder abgeschwächt.
+
+**Geänderte Grenzwerte** – die Obergrenzen für Dreiecke je Kreatur (fern / mittel / fein) sind angehoben, die Tests dazu
+laufen weiter. Die Fernform bleibt bei 2 000.
+
+| Kreatur | mittel, 3.0 → 3.1 | fein, 3.0 → 3.1 |
+|---|---|---|
+| Wolf, Schreckenswolf, Worg | 4 600–4 800 → 9 000 | 12 000 → 28 000 |
+| Ratte | 3 600 → 9 000 | 12 000 → 28 000 |
+| Spinnen | 4 000 → 9 500 | 12 000 → 37 000 |
+| Goblins / Anführer | 8 200 / 9 200 → 12 000 / 14 900 | 16 000 / 18 000 → 48 000 / 54 000 |
+| Skelette / Hauptmann | 8 000 / 9 400 → 15 500 | 16 000 / 18 000 → 53 000 / 55 000 |
+
+**Messung** (beide Einzeldateien abwechselnd auf demselben Rechner, 960×540, Software-Rendering, Median aus 16 Bildern,
+nach jedem Bild auf das Ende der Grafikarbeit gewartet)
+
+@@MESS@@
+
+Die Zahlen taugen nur zum Vergleich der beiden Fassungen, nicht als Bildrate auf echter Hardware.
+
+**Nicht geprüft**
+
+- **Bildrate auf einer echten Grafikkarte.** Das bleibt der wichtigste offene Punkt; 3.1 zeichnet im Dorf mehr Dreiecke als 3.0.
+- Firefox und Safari, ein echter Controller, Klang nach Gehör.
+- Eine Szene mit mehreren Monstern der feinsten Stufe ist nicht eigens gemessen.
+- Die Heldenerschaffung im Browser-Test lief mit zwei von zehn Völkern.
+- Aufträge und Gespräche sind nicht erneut durchgespielt; ihr Inhalt ist unverändert, die Tests dazu bestehen.
 
 ## Neue Gestalt (Version 3.0.0, 25. Dezember 2026)
 

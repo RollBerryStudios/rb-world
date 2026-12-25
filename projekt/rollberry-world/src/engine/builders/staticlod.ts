@@ -88,12 +88,18 @@ export interface LodRanges {
  */
 const FINE_FACTOR: Partial<Record<GraphicsQuality, number>> = { high: 0.45, medium: 0.36, low: 0.34 };
 const DETAIL_SHADOW_FACTOR = 0.5;
+/**
+ * Detail-Reichweite der Gebäude als Anteil von `detailDistance`. Seit 3.1.0 hängt daran die ausgearbeitete Nahform
+ * (behauene Balken, gedeckte Dächer). Auf „Mittel“ und „Niedrig“ beginnt sie später – dort zählt jedes Dreieck, und in
+ * der Entfernung unterscheidet sie sich wenig von der einfachen Form. Gilt auch für Kleinkram-Requisiten, nicht für Gras.
+ */
+const DETAIL_FACTOR: Partial<Record<GraphicsQuality, number>> = { medium: 0.8, low: 0.7 };
 
 export function lodRanges(q: GraphicsQuality): LodRanges {
   const p = qualityProfile(q);
   return {
     near: p.buildingLodDistance,
-    detail: p.detailDistance,
+    detail: Math.round(p.detailDistance * (DETAIL_FACTOR[q] ?? 1)),
     fine: Math.round(p.detailDistance * (FINE_FACTOR[q] ?? 0.45)),
     shadow: p.shadowDistance,
     detailShadow: Math.round(p.shadowDistance * DETAIL_SHADOW_FACTOR),
@@ -169,18 +175,26 @@ export interface IndexedArrays {
   vertexCount: number;
 }
 
+let weldTable = new Int32Array(0);
+
 /**
- * Macht aus nicht-indizierten Attributen (je Vertex `sizes[k]` Floats) eine indizierte Form: bitgleiche Vertices
- * (alle Attribute identisch) werden zusammengelegt, die Reihenfolge der Dreiecke bleibt erhalten.
- * Offene Adressierung über die Bitmuster – O(n), keine Zeichenketten.
+ * Kern des Indizierens: schreibt je Vertex die Nummer seines eindeutigen Vertex (+ `base`) nach `out` ab `at` und
+ * liefert zu jedem eindeutigen Vertex den ersten Fundort. Kleine Stücke nacheinander sind deutlich schneller als ein
+ * großes: Die Tabelle bleibt im Prozessor-Zwischenspeicher.
  */
-export function indexArrays(src: Float32Array[], sizes: number[], count: number): IndexedArrays {
+export function weld(src: Float32Array[], sizes: number[], count: number, out: Uint32Array, at = 0, base = 0): Uint32Array {
   const bits = src.map((a) => new Uint32Array(a.buffer, a.byteOffset, a.length));
-  let cap = 1;
+  let cap = 16;
   while (cap < count * 2) cap <<= 1;
-  const table = new Int32Array(cap).fill(-1);
+  // Tabelle zwischen den Aufrufen behalten (nur bis 1 MB, damit nach dem Laden nichts Großes liegen bleibt)
+  let table: Int32Array;
+  if (cap > 1 << 18) table = new Int32Array(cap);
+  else {
+    if (weldTable.length < cap) weldTable = new Int32Array(cap);
+    table = weldTable;
+  }
+  table.fill(-1, 0, cap);
   const mask = cap - 1;
-  const remap = new Uint32Array(count);
   const firstOf = new Uint32Array(count);
   let n = 0;
   // Hash nur über die ersten drei Attribute (Position, Normale, UV) – sie unterscheiden Vertices fast immer; der
@@ -200,7 +214,7 @@ export function indexArrays(src: Float32Array[], sizes: number[], count: number)
       const e = table[slot];
       if (e < 0) {
         table[slot] = n;
-        remap[v] = n;
+        out[at + v] = base + n;
         firstOf[n++] = v;
         break;
       }
@@ -217,12 +231,24 @@ export function indexArrays(src: Float32Array[], sizes: number[], count: number)
         }
       }
       if (same) {
-        remap[v] = e;
+        out[at + v] = base + e;
         break;
       }
       slot = (slot + 1) & mask;
     }
   }
+  return firstOf.slice(0, n);
+}
+
+/**
+ * Macht aus nicht-indizierten Attributen (je Vertex `sizes[k]` Floats) eine indizierte Form: bitgleiche Vertices
+ * (alle Attribute identisch) werden zusammengelegt, die Reihenfolge der Dreiecke bleibt erhalten.
+ * Offene Adressierung über die Bitmuster – O(n), keine Zeichenketten.
+ */
+export function indexArrays(src: Float32Array[], sizes: number[], count: number): IndexedArrays {
+  const remap = new Uint32Array(count);
+  const firstOf = weld(src, sizes, count, remap);
+  const n = firstOf.length;
   const attrs = src.map((a, k) => {
     const s = sizes[k];
     const out = new Float32Array(n * s);
