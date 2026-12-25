@@ -127,6 +127,21 @@ describe('LOOK 3.1 – Dächer ohne Löcher', () => {
           expect(hitFront(t, [xv, y - 1.2, z + 6], [0, 0.2, -1]), `vorn ${x.toFixed(2)}/${z.toFixed(2)}`).toBeLessThan(Infinity);
         }
       }
+      // flach hangaufwärts über die Fläche: der Blick endet an der nächsten Stufe, statt unter ihr hindurchzugehen
+      const cp = Math.cos(spec.pitch), sp = Math.sin(spec.pitch), a = 0.09;
+      const dir: V3 = [0, sp * Math.cos(a) - cp * Math.sin(a), -(cp * Math.cos(a) + sp * Math.sin(a))];
+      for (let x = -1; x <= 1; x += 0.037) for (const z of [Z - 0.2, Z - 0.6]) {
+        const y = info!.top(x, z);
+        const s = hitFront(t, [x, y + 0.1 * cp, z + 0.1 * sp], dir);
+        expect(s, `Stufe ${x.toFixed(2)}/${z}`).toBeLessThan(kind === 'thatch' ? 2.6 : 1.9);
+      }
+      // Reetrand: von der Seite trifft man die Schnittkante, nicht die Innenseite gegenüber (am Krüppelwalm endet der
+      // gerundete Rand rund 15 cm über der Unterkante der einfachen Dachplatte)
+      if (kind === 'thatch') for (let z = -Z; z <= Z; z += 0.083) for (const sx of [-1, 1]) for (const dy of [0.3, 0.6, spec.kind === 'halfhip' ? 0.65 : 0.85]) {
+        const xe = X + spec.ovG, y = info!.top(xe - 0.02, z) - dy * (spec.t / cp);
+        const s = hitFront(t, [sx * (xe + 2), y - 0.6, z], [-sx, 0.3, 0]);
+        expect(s, `Rand ${z.toFixed(2)}/${dy}`).toBeLessThan(2.5);
+      }
       // Überstand von unten: rund ums Haus kein Himmel zwischen Wand und Dachkante
       for (let x = -X - spec.ovG + 0.2; x <= X + spec.ovG - 0.2; x += 0.23) for (const z of [Z + 0.12, Z + 0.3]) for (const s of [-1, 1]) {
         expect(hitFront(t, [x, 0, s * z], [0, 1, 0]), `unten ${x.toFixed(2)}/${(s * z).toFixed(2)}`).toBeLessThan(Infinity);
