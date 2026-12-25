@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildCloak, buildSkirt, buildTorso, makeCtx, sectionAt, sectionPoint, torsoSkin, torsoStations } from '../character/body';
+import { buildCloak, buildSkirt, buildTorso, makeCtx, sectionAt, sectionPoint, skirtSkin, torsoSkin, torsoStations } from '../character/body';
 import { clothPoint } from '../character/body_detail';
 import { G_MATTE, G_METAL, G_SCALES, MeshBuilder, SURF, hash3, lerp, mix, rgb, scaleRGB, skin1, skin2, smoothstep, v3, type RGB, type SkinW } from '../character/meshBuilder';
 import type { VisualPart } from '../character/outfit';
@@ -376,7 +376,8 @@ export function buildCaptainGear(mb: MeshBuilder, bs: BodySpec, tier: DetailTier
       const tear = i === tr - 1 ? (hash3(j, front, 9) - 0.3) * 0.1 * s : 0;
       return o.set(p.x * (1 + 0.3 * below), y + tear, p.z + front * (fold - cinch));
     };
-    const skin = (_i: number, _j: number, x: number, y: number): SkinW => (y > bs.hipY ? torsoSkin(bs, y) : { b0: B.HIPS, b1: B.L_THIGH, w1: 0.58 * smoothstep(-0.07 * s, 0.07 * s, x), b2: B.R_THIGH, w2: 0.58 * smoothstep(0.07 * s, -0.07 * s, x), b3: 0, w3: 0 });
+    // unter dem Gürtel wie der Kettenschoß gebunden, sonst stößt er im Ausfallschritt durch
+    const skin = (_i: number, _j: number, x: number, y: number): SkinW => (ctx.g.skirt && y < ctx.g.skirt.top ? skirtSkin(ctx, x, y, ctx.g.skirt.hem) : torsoSkin(bs, y));
     mb.grid(tr, tc, false, (i, j, o) => pt(i, j, 0, o), {
       group: G_SCALES, uvTile: 0.03, facing: v3(0, 0, front), skin,
       color: (i, j, x, y, _z, o) => {
