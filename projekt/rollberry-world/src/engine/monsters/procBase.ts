@@ -3,6 +3,7 @@ import type { MonsterModelKind } from '../../data/types';
 import { FreezeState, gateSkeleton, installFreeze } from '../character/freeze';
 import { attachShadowProxy } from '../character/shadowProxy';
 import { acquireGeometry, hasGeometry, makeSkinnedMesh, releaseGeometry, type CreatureRig } from './rig';
+import { SCULPT_MS } from './sculpt';
 import { createCreatureMaterials, type CreatureMaterials, type MaterialSet } from './materials';
 import type { CreatureAction, CreatureModel, CreatureStats, CreatureStatus, CreatureUpdateInput } from './types';
 import type { DetailTier } from './detail';
@@ -43,8 +44,6 @@ export function bell(u: number, a: number, peak: number, b: number): number {
   return u < peak ? smooth01((u - a) / (peak - a)) : 1 - smooth01((u - peak) / (b - peak));
 }
 
-/** Rechenzeit je Bild fürs Vorformen einer Detailstufe (ms) */
-const SCULPT_MS = 5;
 
 export abstract class ProcCreature implements CreatureModel {
   readonly root = new THREE.Group();

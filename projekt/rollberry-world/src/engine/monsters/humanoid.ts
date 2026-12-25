@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { MonsterModelKind } from '../../data/types';
-import { Animator } from '../character/animator';
+import { Animator, type FaceConfig } from '../character/animator';
 import type { AnimAction } from '../character/combatAnim';
 import { B, BONE_COUNT, BONE_NAMES, PARENT } from '../character/rig';
 import type { BodySpec } from '../character/proportions';
-import { acquireGeometry, releaseGeometry } from './rig';
+import { SCULPT_MS } from './sculpt';
+import { acquireGeometry, hasGeometry, releaseGeometry } from './rig';
 import { FreezeState, gateSkeleton, installFreeze } from '../character/freeze';
 import { attachShadowProxy } from '../character/shadowProxy';
 import type { CreatureAction, CreatureModel, CreatureStats, CreatureStatus, CreatureUpdateInput } from './types';
@@ -43,10 +44,14 @@ export interface HumanoidSetup {
   arrowInGeometry: boolean;
   armAbd: number;
   hunch: number;
+  /** Gesicht mit beweglichen Augen, Brauen und Mundwinkeln (wie bei den Figuren) */
+  face?: FaceConfig;
   /** Geometrieschlüssel (gleiche Art + Variante = geteilte Geometrie; je Detailstufe `<key>:<stufe>`) */
   key: string;
   /** Aufbau je Detailstufe (0 Fern, 1 Mittel, 2 Fein); Mund/Kopfmitte/Sehne/Mündung sind in allen Stufen gleich */
   build: (tier: DetailTier) => HumanoidBuild;
+  /** aufwendige Teile einer Stufe in Scheiben von `ms` vorbereiten; true = Aufbau kann folgen */
+  prep?: (tier: DetailTier, ms: number) => boolean;
   materials: () => { list: THREE.Material[]; rim: { value: THREE.Color }[] };
   /** Zuordnung der Kreaturaktionen auf Figurenaktionen */
   actions: Partial<Record<CreatureAction, AnimAction>>;
@@ -132,6 +137,7 @@ export class HumanoidCreature implements CreatureModel {
         mouth: this.info.mouth,
         bowString: this.info.bowString,
         hunch: setup.hunch,
+        face: setup.face,
       },
       bones,
     );
@@ -151,10 +157,14 @@ export class HumanoidCreature implements CreatureModel {
     return this.tier;
   }
 
-  /** Detailstufe wechseln: geteilte Geometrie der Stufe holen (einmal je Art gebaut), alte freigeben */
-  setDetailTier(tier: DetailTier): void {
+  /**
+   * Detailstufe wechseln: geteilte Geometrie der Stufe holen (einmal je Art gebaut), alte freigeben. Fehlt sie noch,
+   * entsteht sie über mehrere Aufrufe verteilt; so lange bleibt die bisherige Stufe stehen (`now` = sofort bauen).
+   */
+  setDetailTier(tier: DetailTier, now = false): void {
     if (tier === this.tier) return;
     const key = `${this.setup.key}:${tier}`;
+    if (!now && this.setup.prep && !hasGeometry(key) && !this.setup.prep(tier, SCULPT_MS)) return;
     const t0 = performance.now();
     const { geo } = acquireGeometry(key, () => this.buildGeo(tier));
     this.mesh.geometry = geo;

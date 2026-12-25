@@ -18,6 +18,9 @@ export interface SculptPart {
   soft: number;
 }
 
+/** Rechenzeit je Bild (ms) für das Formen einer noch fehlenden Stufe */
+export const SCULPT_MS = 5;
+
 interface Job {
   parts: SculptPart[];
   done: Map<string, SkinData>;
@@ -62,12 +65,13 @@ export type P4 = [number, number, number, number];
 export class LimbSet {
   readonly limbs: Limb[] = [];
   readonly cuts: NonNullable<Shape['cuts']> = [];
-  constructor(readonly scale = 1, readonly warp?: (p: P4) => P4) {}
+  /** `minR` (Körpereinheiten): Mindestradius, damit dünne Teile auf groben Gittern nicht abreißen */
+  constructor(readonly scale = 1, readonly warp?: (p: P4) => P4, readonly minR = 0) {}
 
   private p(q: P4): { c: P3; r: number } {
     const w = this.warp ? this.warp(q) : q;
     const s = this.scale;
-    return { c: [w[0] * s, w[1] * s, w[2] * s], r: w[3] * s };
+    return { c: [w[0] * s, w[1] * s, w[2] * s], r: Math.max(w[3], this.minR) * s };
   }
 
   /** Kette; je Abschnitt ein Knochen (der letzte gilt weiter). `k` = Weichheit in Körpereinheiten */
@@ -115,6 +119,8 @@ export interface SkinPoint {
   ny: number;
   nz: number;
   mats: Map<string, number>;
+  /** Offenheit 0 … 1 (1, wenn nicht berechnet) */
+  ao: number;
 }
 
 export interface SkinStyle {
@@ -126,9 +132,11 @@ export interface SkinStyle {
   uv?: (p: SkinPoint) => [number, number];
   /** eigene Knochengewichte (lange, gleichmäßig gebogene Teile wie der Schwanz); null = aus der Form */
   skin?: (p: SkinPoint) => SkinW | null;
+  /** Teil in eigenen Maßen geformt: Lage im Körper, `mirror` = an x gespiegelt (zweite Hand, zweiter Fuß) */
+  place?: { o: { x: number; y: number; z: number }; mirror?: boolean; bone?: (b: number) => number };
 }
 
-const _pt: SkinPoint = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, mats: new Map() };
+const _pt: SkinPoint = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, mats: new Map(), ao: 1 };
 
 export function mainMat(m: Map<string, number>): string {
   let best = '', w = -1;
@@ -144,6 +152,7 @@ function pointOf(d: SkinData, i: number): SkinPoint {
   _pt.ny = d.nor[i * 3 + 1];
   _pt.nz = d.nor[i * 3 + 2];
   _pt.mats = d.mats[i];
+  _pt.ao = d.ao ? d.ao[i] : 1;
   return _pt;
 }
 
@@ -162,11 +171,20 @@ export function addSkin(mb: MeshBuilder, d: SkinData, st: SkinStyle): void {
     st.color(p, c);
     mb.surface = st.surface ? st.surface(mainMat(p.mats)) : SURF.fur;
     const uv = st.uv ? st.uv(p) : ([0, 0] as [number, number]);
-    mb.vertex(p.x, p.y, p.z, p.nx, p.ny, p.nz, c, uv[0], uv[1], st.skin?.(p) ?? skinOf(d, i));
+    let sk = st.skin?.(p) ?? skinOf(d, i);
+    const pl = st.place;
+    if (!pl) {
+      mb.vertex(p.x, p.y, p.z, p.nx, p.ny, p.nz, c, uv[0], uv[1], sk);
+      continue;
+    }
+    if (pl.bone) sk = { ...sk, b0: pl.bone(sk.b0), b1: pl.bone(sk.b1), b2: pl.bone(sk.b2), b3: pl.bone(sk.b3) };
+    const m = pl.mirror ? -1 : 1;
+    mb.vertex(pl.o.x + m * p.x, pl.o.y + p.y, pl.o.z + p.z, m * p.nx, p.ny, p.nz, c, uv[0], uv[1], sk);
   }
   mb.surface = keep;
   const I = mb.idx[st.group];
-  for (const q of d.idx) I.push(base + q);
+  if (st.place?.mirror) for (let q = 0; q < d.idx.length; q += 3) I.push(base + d.idx[q], base + d.idx[q + 2], base + d.idx[q + 1]);
+  else for (const q of d.idx) I.push(base + q);
 }
 
 // ───────────────────────────── Fell ─────────────────────────────

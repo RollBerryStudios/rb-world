@@ -33,6 +33,8 @@ export interface Shape {
   relief?: (x: number, y: number, z: number, mat: string) => number;
   /** nichts unter dieser Höhe (flache Hufe) */
   floor?: number;
+  /** Reichweite (m) der Umgebungsverdeckung je Ecke; ohne Angabe wird sie nicht berechnet */
+  ao?: number;
 }
 
 export interface SkinData {
@@ -44,6 +46,8 @@ export interface SkinData {
   sw: number[];
   /** je Ecke Stoffanteile */
   mats: Map<string, number>[];
+  /** je Ecke Offenheit 0 (tief in einer Höhle) … 1 (frei), nur mit `Shape.ao` */
+  ao?: number[];
 }
 
 /** Glied mit vorgerechneten Größen (das Feld wird je Tier rund eine Million Mal abgefragt) */
@@ -238,7 +242,7 @@ export function* skinShapeSteps(shape: Shape, cell: number, soft: number): Gener
       }
     yield;
   }
-  const out: SkinData = { pos: [], nor: [], idx: [], si: [], sw: [], mats: [] };
+  const out: SkinData = { pos: [], nor: [], idx: [], si: [], sw: [], mats: [], ao: shape.ao ? [] : undefined };
   const vid = new Int32Array(nx * ny * nz).fill(-1);
   const nn: P3 = [0, 1, 0];
   const E = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -281,6 +285,13 @@ export function* skinShapeSteps(shape: Shape, cell: number, soft: number): Gener
         out.si.push(...w.si);
         out.sw.push(...w.sw);
         out.mats.push(w.mats);
+        if (out.ao) {
+          // Abstand zur nächsten Fläche entlang der Normale, in zwei Reichweiten
+          const a = shape.ao!, h = a * 0.4;
+          f.active = f.all;
+          const near = f.at(x + nn[0] * h, y + nn[1] * h, z + nn[2] * h) / h, far = f.at(x + nn[0] * a, y + nn[1] * a, z + nn[2] * a) / a;
+          out.ao.push(Math.max(0, Math.min(1, 0.45 * near + 0.55 * far)));
+        }
       }
     yield;
   }

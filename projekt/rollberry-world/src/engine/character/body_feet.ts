@@ -3,6 +3,7 @@ import { G_METAL, MeshBuilder, SURF, lerp, mix, rgb, scaleRGB, skin1, skin2, smo
 import type { BodyBuildCtx } from './body';
 import type { BodySpec } from './proportions';
 import { accentGroup, buckle, skinSurf, stud, tierOf, withSurf } from './body_detail';
+import { FOOT_HALFLING, FOOT_HUMAN, buildBareFeet, type FootStyle } from './foot_bare';
 import { B } from './rig';
 
 const PI = Math.PI;
@@ -28,7 +29,7 @@ export function bootShaftR(bs: BodySpec, legsOff: number, y: number): number {
  *  Fein  – abgesetzte Sohle mit Absatz und Rahmennaht, Schnürung über Kreuz, Riemen mit Schnallen, Rückennaht,
  *          Zehen mit Nägeln, Eisenschuhe mit Zehenschienen und Nieten
  */
-export function buildFeet(mb: MeshBuilder, c: BodyBuildCtx): void {
+export function buildFeet(mb: MeshBuilder, c: BodyBuildCtx, style?: FootStyle): void {
   const { bs, o } = c;
   const s = bs.s;
   const d = mb.detail;
@@ -92,7 +93,10 @@ export function buildFeet(mb: MeshBuilder, c: BodyBuildCtx): void {
     };
     const soleCol = feet ? feet.c2 : bs.skin;
     if (kind === 'bare' || kind === 'sandals') {
-      withSurf(mb, skinSurf(c), () => {
+      // geformter Fuß (Mittel und Fein); Fernstufe und Drachenblütige behalten den einfachen Schlauch
+      const sculpted = d > 0 && !bs.scaled;
+      if (sculpted && side === 1) buildBareFeet(mb, bs, style ?? (bs.bigFeet ? FOOT_HALFLING : FOOT_HUMAN), { group: c.skinGroup, tile: c.skinTile, surface: skinSurf(c) });
+      if (!sculpted) withSurf(mb, skinSurf(c), () => {
         mb.tube(rings, seg, {
           group: c.skinGroup,
           uvTile: c.skinTile,
@@ -126,19 +130,6 @@ export function buildFeet(mb: MeshBuilder, c: BodyBuildCtx): void {
           }
         }
       });
-      if (bs.bigFeet && d > 0) {
-        // Haarbüschel auf dem Fuß (Fein: mehr, feinere Büschel)
-        withSurf(mb, SURF.hair, () => {
-          const n = d === 2 ? 7 : 4;
-          for (let q = 0; q < n; q++) {
-            const t = q / (n - 1);
-            const zz = z0 + (0.02 + t * 0.26) * fl;
-            const xx = x + (((q * 7) % 3) - 1) * fw * 0.16;
-            const yy = topAt(zz - z0) * (0.92 - t * 0.12);
-            mb.ellipsoid(v3(xx, yy, zz), fw * (d === 2 ? 0.13 : 0.18), 0.009 * s, fw * (d === 2 ? 0.12 : 0.16), 2, d === 2 ? 6 : 5, { color: bs.hair, skin: sk, jitter: 0.1 });
-          }
-        });
-      }
       if (bs.scaled && d > 0) {
         withSurf(mb, SURF.horn, () => {
           for (let q = 0; q < 3; q++) {

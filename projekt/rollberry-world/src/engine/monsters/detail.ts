@@ -35,7 +35,7 @@ export function creatureDetailTier(dist: number, current: DetailTier, nearDistan
  * Dreiecksbudget je Art und Stufe [Fern, Mittel, Fein].
  * Seit 3.1.0 sind Körper und Köpfe geformte, durchgehende Oberflächen (sculpt.ts) mit aufgesetztem Fell; dafür sind
  * Mittel und Fein angehoben (bis 3.0.0: Tiere 4,6 k/12 k, einfache Goblins/Skelette 8 k/16 k, Anführer 9 k/18 k).
- * Die Fernstufe ist unverändert. Zum Vergleich: Figuren der Feinstufe liegen bei 25 k bis 40 k.
+ * Die Fernstufe ist unverändert. Zum Vergleich: Figuren der Feinstufe liegen bei 40 k bis 47 k.
  */
 export const CREATURE_TRI_BUDGET: Record<MonsterModelKind, [number, number, number]> = {
   wolf: [2000, 9000, 28000],
@@ -44,12 +44,12 @@ export const CREATURE_TRI_BUDGET: Record<MonsterModelKind, [number, number, numb
   rat: [2000, 9000, 28000],
   spider_small: [2000, 4000, 12000],
   spider: [2000, 4000, 12000],
-  goblin: [2000, 8200, 16000],
-  goblin_archer: [2000, 8200, 16000],
-  goblin_boss: [2000, 9200, 18000],
-  skeleton: [2000, 8000, 16000],
-  skeleton_archer: [2000, 8000, 16000],
-  skeleton_captain: [2000, 9400, 18000],
+  goblin: [2000, 12000, 48000],
+  goblin_archer: [2000, 12000, 48000],
+  goblin_boss: [2000, 14900, 54000],
+  skeleton: [2000, 15500, 53000],
+  skeleton_archer: [2000, 15500, 53000],
+  skeleton_captain: [2000, 15500, 55000],
 };
 
 /** Drawcalls (Materialgruppen) je Art vor der Überarbeitung – Obergrenze für alle Stufen */
