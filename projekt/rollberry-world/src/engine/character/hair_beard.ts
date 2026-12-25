@@ -240,7 +240,8 @@ class BeardBuilder {
       mb.grid(rr + 1, cols, false, fill(-0.012 * k), { skin: (_i, _j, x, y, z) => skin(v3(x, y, z)), color: scaleRGB(this.tones.dark, 0.7), facing: v3(0, 0, -1) });
     }
     if (det > 0) {
-      const layers = fine ? [{ n: 13, l: 0.6 }, { n: 12, l: 1.0 }] : [{ n: 9, l: 0.9 }];
+      // unter den Zöpfen genügen weniger Strähnen der inneren Lage
+      const layers = fine ? [{ n: style === 'braided' ? 6 : 13, l: 0.6 }, { n: style === 'braided' ? 10 : 12, l: 1.0 }] : [{ n: 9, l: 0.9 }];
       let key = 40;
       for (const L of layers) {
         for (let q = 0; q < L.n; q++) {
@@ -284,7 +285,7 @@ class BeardBuilder {
   private beardBraids(len: number, jawW: number, bottom: number): void {
     const { mb, k, fine } = this;
     const det = mb.detail;
-    const n = lod(mb, 3, 7, 16);
+    const n = lod(mb, 3, 7, 13);
     const { hair, dark, light } = this.tones;
     for (const side of det === 0 ? [0] : [1, -1, 0]) {
       const a = v3(side * jawW * 0.42, bottom - len * (side ? 0.32 : 0.45), this.chin.z + (side ? 0.024 : 0.034) * k);
@@ -293,7 +294,7 @@ class BeardBuilder {
       for (const p of axis) this.body.push(p, true, 0.018 * k);
       const rad = (t: number) => (side === 0 ? 0.0145 : 0.0118) * k * (1 - t * 0.38);
       const sk = (t: number) => this.hang(0.55 + t * 0.45);
-      if (det > 0) plait(mb, axis, rad, hair, dark, light, sk, v3(1, 0, 0), k, fine ? 3 : 2.2, fine ? 6 : 3);
+      if (det > 0) plait(mb, axis, rad, hair, dark, light, sk, v3(1, 0, 0), k, fine ? 3 : 2.2, fine ? 5 : 3);
       else mb.sweep(axis, axis.map((_, q) => [rad(q / n), rad(q / n)] as [number, number]), 4, { color: hair, skins: axis.map((_, q) => sk(q / n)), capEnd: true });
       const end = axis[n];
       const dir = end.clone().sub(axis[n - 1]).normalize();

@@ -234,7 +234,7 @@ class HairBuilder {
     this.body = new HairBody(bs, hs);
     this.v = variantOf(bs);
     this.short = style === 'short' || style === 'cropped';
-    this.dens = ['full', 'long', 'braided', 'forked'].includes(bs.app.beardStyle) ? 0.85 : 1;
+    this.dens = bs.app.beardStyle === 'braided' ? 0.71 : ['full', 'long', 'forked'].includes(bs.app.beardStyle) ? 0.85 : 1;
   }
 
   build(): void {

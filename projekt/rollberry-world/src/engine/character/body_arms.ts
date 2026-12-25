@@ -159,8 +159,10 @@ export function buildArms(mb: MeshBuilder, c: BodyBuildCtx): void {
     for (let i = 1; i <= ds.length; i++) {
       const reg = regionOf(ds[i0]);
       if (i < ds.length && regionOf(ds[i]) === reg) continue;
-      const run = ds.slice(i0, i);
+      let run = ds.slice(i0, i);
       i0 = i;
+      // nackter Unterarm endet offen am Handgelenk: die Hand setzt mit demselben Ring an (keine Kappe, glatte Normalen)
+      if (dt > 0 && reg === 'skin') run = run.filter((d) => d <= len + 1e-9);
       if (g.wideSleeve && reg === 'sleeve') {
         wideSleeve(mb, c, G, seg, kp);
         // Unterärmel, sichtbar in der Öffnung
