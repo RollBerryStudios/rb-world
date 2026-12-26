@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G_MATTE, G_METAL, MeshBuilder, SURF, mix, scaleRGB, type RGB, type SkinW } from './meshBuilder';
 import type { BodyBuildCtx } from './body';
-import { sectionAt, sectionPoint, skirtSection, type Section } from './body_section';
+import { sectionAt, sectionPoint, skirtSection, torsoSkin, type Section } from './body_section';
 import type { VisualPart } from './outfit';
 import { topOff } from './cloth';
 
@@ -93,6 +93,35 @@ export function torsoLine(
     capStart: o.capStart,
     capEnd: o.capEnd,
   });
+}
+
+/**
+ * Tragriemen als flaches Band rund um den Rumpf: über die linke Schulter, quer über die Brust zur rechten Hüfte und
+ * über den Rücken zurück. Folgt der Kleidung (topOff), steckt also in keinem Hemd und keiner Rüstung.
+ */
+export function shoulderStrap(mb: MeshBuilder, c: BodyBuildCtx, col: RGB): void {
+  const { bs, st } = c, s = bs.s, T = bs.shoulderY - bs.hipY, yS = bs.shoulderY + 0.022 * s, PI = Math.PI;
+  // [Höhe, Winkel]; 0 = vorn, π/2 = links, −π/2 = rechts, danach hinten herum
+  const key: [number, number][] = [
+    [bs.waistY - 0.02 * T, -PI / 2], [bs.hipY + 0.5 * T, -0.72], [bs.chestY - 0.02 * T, -0.12], [bs.hipY + 0.9 * T, 0.62], [bs.shoulderY - 0.004 * s, 0.98],
+    [yS, PI / 2], [bs.shoulderY - 0.004 * s, PI - 0.98], [bs.hipY + 0.86 * T, PI - 0.55], [bs.chestY - 0.06 * T, PI + 0.1], [bs.hipY + 0.45 * T, PI + 0.75], [bs.waistY - 0.02 * T, PI * 1.5],
+  ];
+  const curve = new THREE.CatmullRomCurve3(key.map(([y, a]) => new THREE.Vector3(a, y, 0))), n = mb.detail === 2 ? 44 : mb.detail === 1 ? 20 : 12;
+  const at = (a: number, y: number, h: number, o: THREE.Vector3): THREE.Vector3 => { sectionPoint(sectionAt(st, y, _sec), a, topOff(c, y) + h, o); o.z -= 0.004 * s; return o; };
+  const w = 0.017 * s, lift = 0.0055 * s, th = 0.0028 * s, e = 0.004 * s;
+  const rows = Array.from({ length: n + 1 }, (_, i) => {
+    const q = curve.getPoint(i / n), q1 = curve.getPoint(Math.min(1, i / n + 0.004)), q0 = curve.getPoint(Math.max(0, i / n - 0.004));
+    const P = at(q.x, q.y, lift, new THREE.Vector3()), t = at(q1.x, q1.y, lift, new THREE.Vector3()).sub(at(q0.x, q0.y, lift, new THREE.Vector3())).normalize();
+    const du = at(q.x + 0.05, q.y, lift, new THREE.Vector3()).sub(at(q.x - 0.05, q.y, lift, new THREE.Vector3())), dy = at(q.x, q.y + e, lift, new THREE.Vector3()).sub(at(q.x, q.y - e, lift, new THREE.Vector3()));
+    const N = du.cross(dy).normalize();
+    if (N.dot(new THREE.Vector3(Math.sin(q.x), 0.2, Math.cos(q.x))) < 0) N.negate();
+    return { P, N, S: N.clone().cross(t).normalize(), skin: torsoSkin(bs, q.y) };
+  });
+  const edge = scaleRGB(col, 0.62), prev = mb.surface;
+  mb.surface = SURF.leather;
+  const cs: [number, number][] = mb.detail === 0 ? [[-1, -0.6], [0, 1], [1, -0.6]] : [[-1, -1], [-1, 0.6], [-0.86, 1], [0.86, 1], [1, 0.6], [1, -1]];
+  mb.grid(n + 1, cs.length, true, (i, j, o) => { const r = rows[i]; o.copy(r.P).addScaledVector(r.S, cs[j][0] * w).addScaledVector(r.N, cs[j][1] * th); }, { color: (_i, j, _x, _y, _z, o) => { const k = Math.abs(cs[j % cs.length][0]) > 0.9 ? edge : col; o[0] = k[0]; o[1] = k[1]; o[2] = k[2]; }, skin: (i) => rows[i].skin });
+  mb.surface = prev;
 }
 
 /**

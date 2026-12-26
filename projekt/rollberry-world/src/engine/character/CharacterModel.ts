@@ -10,6 +10,7 @@ import {
   legEnvelope, makeCtx, sectionAt, tailPath,
 } from './body';
 import { buildMainItem, buildOffItem, buildTempProp, type TempPropKind } from './props';
+import { shoulderStrap } from './body_detail';
 import type { Outfit } from './outfit';
 import { createOwnCharacterMaterials, sharedCharacterMaterials, type OwnCharacterMaterials } from './materials';
 
@@ -508,6 +509,7 @@ export class CharacterModel {
     if (outfit.off) {
       const info = buildOffItem(mb, outfit.off, bs, bs.bones[B.PROP_L].clone(), skin1(B.PROP_L), skin1(B.LANTERN));
       if (info.flame) flame = info.flame;
+      if (outfit.off.kind === 'lute') shoulderStrap(mb, ctx, rgb('#6a4026'));
     }
     mark('items');
     pause();

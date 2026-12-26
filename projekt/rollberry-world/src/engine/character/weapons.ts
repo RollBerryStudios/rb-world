@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G_GLOW, G_MATTE, G_METAL, MeshBuilder, SURF, hash3, lum, mix, rgb, scaleRGB, skin1, skin2, v3, type ColorFn, type RGB, type SkinW } from './meshBuilder';
 import { GRIP_Y, type BodySpec } from './proportions';
 import { axeBlade, axeEye, boundGrip, crossGuard, ferrule, flange, forgedBar, forgedBlade, haft, lathe, pommelAt, straightPath, taper, wood, type BladeSpec } from './forge';
+import { luteGeo } from '../builders/item_goods';
 import type { VisualPart } from './outfit';
 import { B } from './rig';
 
@@ -414,6 +415,8 @@ export function buildLute(mb: MeshBuilder, it: VisualPart, bs: BodySpec): void {
   mb.surface = prev;
 }
 
+const hexOf = (c: RGB): string => '#' + new THREE.Color(c[0], c[1], c[2]).getHexString();
+
 function buildLuteInner(mb: MeshBuilder, it: VisualPart, bs: BodySpec): void {
   const s = bs.s;
   // Instrumentengröße wächst langsamer als die Figur (Halblinge tragen keine Puppenlaute)
@@ -426,43 +429,15 @@ function buildLuteInner(mb: MeshBuilder, it: VisualPart, bs: BodySpec): void {
   const side = v3(1, -0.55, 0).normalize();
   const out = v3(0, 0, -1);
   const P = (a: number, b: number, d: number) => c.clone().addScaledVector(axis, a).addScaledVector(side, b).addScaledVector(out, d);
-  const L = 0.42 * k;
-  const W = 0.3 * k;
-  // Korpus (gewölbte Muschel, birnenförmig): Rückseite zum Körper, Decke flach
-  const prof = (t: number) => W * Math.sin(Math.min(1, t) * PI) * (t < 0.5 ? 1 : 1 - (t - 0.5) * 0.7);
-  mb.grid(
-    8,
-    10,
-    true,
-    (i, j, o) => {
-      const t = i / 7;
-      const a = (j / 10) * PI * 2;
-      const r = prof(t) * 0.5 + 0.002 * s;
-      const depth = Math.sin(a) > 0 ? Math.sin(a) * r * 0.25 : Math.sin(a) * r * 0.9;
-      o.copy(P((t - 0.45) * L, Math.cos(a) * r, -depth));
-    },
-    { color: it.c1, skin: sk, jitter: 0.05 },
-  );
-  // Rosette (Schallloch)
-  const ros = P(0.04 * L, 0, prof(0.5) * 0.12 + 0.003 * k);
-  const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), out);
-  mb.ellipsoid(ros, 0.04 * k, 0.04 * k, 0.002 * k, 2, 10, { color: rgb('#1a120c'), skin: sk }, q);
-  // Steg
-  mb.box(P(-0.28 * L, 0, prof(0.2) * 0.12 + 0.006 * k), 0.012 * k, 0.012 * k, 0.07 * k, { color: scaleRGB(it.c2, 0.8), skin: sk, q: new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), axis) });
-  // Hals + abgewinkelter Wirbelkasten
-  const n0 = P(0.5 * L, 0, 0.012 * k), n1 = P(0.5 * L + 0.3 * k, 0, 0.014 * k);
-  mb.sweep([n0, n1], [[0.026 * k, 0.012 * k], [0.02 * k, 0.011 * k]], 5, { color: it.c2, skin: sk, up: side, capEnd: true });
-  const pb = n1.clone().addScaledVector(axis, 0.09 * k).addScaledVector(out, -0.07 * k);
-  mb.sweep([n1, pb], [[0.02 * k, 0.01 * k], [0.016 * k, 0.008 * k]], 5, { color: it.c2, skin: sk, up: side, capEnd: true });
-  // Saiten
-  for (const d of [-0.012, -0.004, 0.004, 0.012]) mb.sweep([P(-0.28 * L, d * k, prof(0.2) * 0.12 + 0.01 * k), n1.clone().addScaledVector(side, d * k * 0.8).addScaledVector(out, 0.016 * k)], [[0.0013 * k, 0.0013 * k]], 3, { color: STRING, skin: sk });
-  // Tragriemen quer über die Brust
-  const sTop = v3(bs.shoulderX * 0.55, bs.shoulderY + 0.025 * s, -0.01 * s);
-  const sFront = v3(-0.02 * s, bs.chestY - 0.03 * s, bs.dChestF + bs.bust + 0.012 * s);
-  const sHip = v3(-bs.waistW - 0.01 * s, bs.waistY - 0.02 * s, 0.0);
-  const sBack = v3(-0.02 * s, bs.chestY - 0.06 * s, -bs.dChestB - 0.014 * s);
-  mb.sweep([sTop, sFront.clone().lerp(sTop, 0.4).add(v3(0, 0, 0.012 * s)), sFront, sHip], [[0.003 * s, 0.012 * s]], 4, { color: it.c3, skin: sk, up: v3(0, 0, 1) });
-  mb.sweep([sTop, sBack, sHip], [[0.003 * s, 0.012 * s]], 4, { color: it.c3, skin: sk, up: v3(0, 0, -1) });
+  // dieselbe Laute wie im Rucksack: Hals entlang `axis`, Decke nach außen
+  const g = luteGeo(hexOf(it.c1), hexOf(it.c2), mb.detail), G = g.attributes, I = g.index!, M = new THREE.Matrix4().makeBasis(axis, out, side.clone().negate()), v0 = v3(0, 0, 0), n0 = v3(0, 0, 0);
+  const first = mb.vcount;
+  for (let i = 0; i < G.position.count; i++) {
+    v0.fromBufferAttribute(G.position as THREE.BufferAttribute, i).multiplyScalar(k).applyMatrix4(M).add(c);
+    n0.fromBufferAttribute(G.normal as THREE.BufferAttribute, i).applyMatrix4(M);
+    mb.vertex(v0.x, v0.y, v0.z, n0.x, n0.y, n0.z, [G.color.getX(i), G.color.getY(i), G.color.getZ(i)], 0, 0, sk);
+  }
+  for (let i = 0; i < I.count; i += 3) mb.tri(G_MATTE, first + I.getX(i), first + I.getX(i + 1), first + I.getX(i + 2));
 }
 
 // ───────────────────────────── temporäre Requisiten (Kampf) ─────────────────────────────

@@ -323,13 +323,15 @@ function arms() {
 
 function items() {
   scene.background = new THREE.Color('#2a2e34');
-  const cols = 9;
-  const sp = 0.8;
+  // ?ids=a,b  Auswahl · ?from=0&n=20  Ausschnitt · ?cols= · ?sp= Abstand
+  const ids = params.get('ids')?.split(','), from = Number(params.get('from') ?? 0), list = (ids ? ids.map((q) => ITEMS.find((i) => i.id === q)!) : ITEMS).slice(from, from + Number(params.get('n') ?? 999));
+  const cols = Number(params.get('cols') ?? 9);
+  const sp = Number(params.get('sp') ?? 0.8);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color: '#5a6a4a', roughness: 1 }));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-  ITEMS.forEach((it, i) => {
+  list.forEach((it, i) => {
     const m = createItemModel(it);
     const x = (i % cols) * sp - ((cols - 1) * sp) / 2;
     const z = Math.floor(i / cols) * sp - 3;
@@ -343,8 +345,9 @@ function items() {
     c2.font = '22px monospace';
     c2.fillText(it.id, 4, 28);
     const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
-    sp2.scale.set(0.6, 0.095, 1);
-    sp2.position.set(x, 0.02, z + 0.3);
+    const ls = ids || params.has('n') ? sp / 0.8 : 1;
+    sp2.scale.set(0.6 * ls, 0.095 * ls, 1);
+    sp2.position.set(x + 0.08 * ls, 0.02, z + 0.36 * ls);
     scene.add(sp2);
   });
   const sun = new THREE.DirectionalLight('#fff4e0', 2.4);
@@ -354,10 +357,13 @@ function items() {
   const sc = sun.shadow.camera;
   sc.left = sc.bottom = -8;
   sc.right = sc.top = 8;
+  sun.shadow.normalBias = 0.012;
+  sun.shadow.bias = -0.0004;
   scene.add(sun);
   scene.add(new THREE.HemisphereLight('#c8dcf0', '#4a4030', 1.0));
-  setCam([0, 5.2, 6.2, 0, 0, 0.6]);
-  return { count: ITEMS.length };
+  const rows = Math.ceil(list.length / cols), zm = ((rows - 1) * sp) / 2 - 3 + sp * 0.08, d = Number(params.get('dist') ?? (ids || params.has('n') ? Math.max(rows * 1.25, cols * 0.78) * sp : 0)), pt = Number(params.get('pitch') ?? 0.95);
+  setCam(d ? [0, Math.sin(pt) * d, zm + Math.cos(pt) * d, 0, 0, zm] : [0, 5.2, 6.2, 0, 0, 0.6]);
+  return { count: list.length };
 }
 
 function areaStats(a: BuiltArea) {

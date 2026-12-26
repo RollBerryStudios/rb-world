@@ -1,18 +1,28 @@
 import * as THREE from 'three';
 import type { ItemDef } from '../../data/types';
 import { GeometrySink } from './sink';
-import { Kit, GEO, lp, rockGeo, shade, mix } from './b2_kit';
+import { Kit, shade } from './b2_kit';
+import { armsGeo } from './figure_parts';
+import { featherGeo, hideGeo } from './dungeon_parts';
+import { ingotGeo } from './furniture_parts';
+import { candleGeo, foodGeo, helmGeo, mushroomGeo, ropeCoilGeo, sackGeo, scrollGeo, tankard, yarnBall } from './goods';
+import * as G from './item_goods';
+import * as W from './item_wear';
+import { bloomGeo } from './outdoor_parts';
 
 /**
- * Teil B2 – kleine, gut erkennbare Weltmodelle für Gegenstände (Aufsammelobjekte, abgelegte Gegenstände).
- * Ursprung = Unterseite (liegt auf dem Boden), Größe ≈ 0.15–0.5 m. Jedes Modell besteht aus 1–3 Meshes
- * (Vertex-Farben je Material zusammengeführt). Prototypen werden je Gegenstand gecacht; jeder Aufruf
- * liefert eine Kopie (geteilte Geometrie & Materialien).
+ * Weltmodelle für Gegenstände (Aufsammelobjekte, abgelegte Gegenstände). Seit 3.2.0 hat jeder Gegenstand sein eigenes,
+ * geformtes Modell (Teile in item_goods.ts, item_wear.ts und goods.ts; Waffen und Schilde wie in der Hand der Figuren).
+ * Ursprung = Unterseite (liegt auf dem Boden), Größe ≈ 0.15–0.5 m, Stangenwaffen länger. Jedes Modell besteht aus 1–3
+ * Meshes (Vertex-Farben je Material zusammengeführt). Prototypen werden je Gegenstand gecacht; jeder Aufruf liefert
+ * eine Kopie (geteilte Geometrie & Materialien).
  */
 
 const IM = {
   vc: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }),
   gloss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.05 }),
+  /** Stoff, Leder, Fell */
+  soft: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }),
   metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.6 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
   /** Mondkraut-Blüten: leuchten nachts schwach bläulich (siehe updateItemMaterials) */
@@ -45,340 +55,342 @@ export function createItemModel(item: ItemDef): THREE.Object3D {
   return o;
 }
 
-function kindOf(item: ItemDef): string {
-  const wm = item.worldModel;
-  const shape = item.icon.shape;
-  if (wm) {
-    switch (wm) {
-      case 'generic':
-        return `g:${shape}`;
-      case 'crate':
-        return shape === 'barrel' ? 'barrel' : 'crate';
-      case 'pearl':
-        return shape === 'gem' ? 'gem' : 'pearl';
-      case 'letter':
-        return shape === 'scroll' ? 'scroll' : 'letter';
-      case 'ingot':
-        return shape === 'fitting' ? 'fitting' : 'ingot';
-      default:
-        return wm;
+/** Geformtes Teil mit eigenen Farben ablegen (gleichmäßig skaliert) */
+function lay(k: Kit, g: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, o: { rx?: number; ry?: number; rz?: number } = {}, s = 1): void {
+  k.geo(g, mat, x, y, z, s, s, s, { ...o, keepColors: true });
+}
+
+/** Waffe oder Schild flach auf den Boden legen: Klinge nach +X, Schildvorderseite nach oben */
+function layArms(k: Kit, kind: string, c1: string, c2: string, c3: string, up: boolean, glow: THREE.Material | null): void {
+  const a = armsGeo(kind, c1, c2, c3, 2), box = new THREE.Box3();
+  for (const g of [a.metal, a.matte]) if (g) { g.computeBoundingBox(); box.union(g.boundingBox!); }
+  const c = box.getCenter(new THREE.Vector3());
+  // up: +X → +Y (Schilde); sonst +Y → +X (Klingen liegen auf der Flachseite)
+  const o = up ? { rz: Math.PI / 2 } : { rz: -Math.PI / 2 };
+  const x = up ? c.y : -c.y, y = up ? -box.min.x : box.max.x, z = -c.z;
+  if (a.metal) lay(k, a.metal, IM.metal, x, y, z, o);
+  if (a.matte) lay(k, a.matte, IM.vc, x, y, z, o);
+  if (a.glow && glow) lay(k, a.glow, glow, x, y, z, o);
+}
+
+function flask(k: Kit, kind: G.Flask, liquid: string, accent: string, seal: string): void {
+  lay(k, G.flaskGeo(kind, liquid, '#ffffff'), IM.gloss);
+  lay(k, G.flaskTrimGeo(kind, accent, seal), IM.vc);
+}
+
+const PENDANT: Record<string, W.Pendant> = {
+  amulet_bone: 'fangs', amulet_leaf: 'leaf', amulet_fox: 'fox', amulet_company: 'company', amulet_star: 'star', amulet_star_bound: 'star',
+  pendant_oak: 'oak', holy_symbol: 'sun', amulet_protection: 'ward', amulet_dawn: 'dawn',
+};
+
+type Builder = (k: Kit, c: string, acc: string | undefined) => void;
+
+/** Gegenstände mit eigener Form; alles Übrige ergibt sich aus der Art (Waffe, Kleidung …) */
+const MODELS: Record<string, Builder> = {
+  // Tränke und Fläschchen
+  potion_heal_small: (k, c) => flask(k, 'round', c, '#c83a3a', ''),
+  potion_heal: (k, c) => flask(k, 'grand', c, '', '#8a1a22'),
+  potion_stamina: (k, c) => flask(k, 'cone', c, '#4a9a3a', ''),
+  potion_cleanse: (k, c) => flask(k, 'drop', c, '', '#e8ecf4'),
+  holy_water: (k, c) => flask(k, 'holy', c, '', '#d8b04a'),
+  antitoxin: (k, c) => flask(k, 'vial', c, '#5a8a34', ''),
+  sacred_oil: (k, c) => flask(k, 'oil', c, '', '#d8b04a'),
+  mead: (k, c) => lay(k, G.meadBottleGeo(c), IM.gloss),
+  // Beutel, Säcke, Vorräte
+  spark_powder: (k, _c, a) => lay(k, G.pouchGeo('#6a4a34', '#d8a040', 'flame', a ?? '#ff9a3a'), IM.soft),
+  charcoal: (k) => {
+    lay(k, sackGeo(4, true, '#8a7250', '#1f1d1d'), IM.soft, 0, 0, 0, {}, 0.42);
+    for (let i = 0; i < 6; i++) { const a = i * 1.1 + 0.3; lay(k, G.chunkGeo(40 + (i % 4), '#2a2828', '', 0.75, 0.6, false), IM.vc, Math.cos(a) * (0.125 + 0.02 * (i % 2)), 0, Math.sin(a) * 0.12, { ry: a * 2 }, 0.02 + 0.006 * (i % 3)); }
+  },
+  charcoal_sack: (k) => {
+    lay(k, sackGeo(4, true, '#7a6446', '#1f1d1d'), IM.soft, 0, 0, 0, {}, 0.62);
+    for (let i = 0; i < 7; i++) { const a = i * 0.95; lay(k, G.chunkGeo(40 + (i % 4), '#2a2828', '', 0.75, 0.6, false), IM.vc, Math.cos(a) * 0.19, 0, Math.sin(a) * 0.18, { ry: a * 2 }, 0.026 + 0.008 * (i % 3)); }
+  },
+  rations: (k, c, a) => {
+    lay(k, G.rationClothGeo(shade(c, 1.15), a ?? '#6a4a2a'), IM.soft);
+    lay(k, foodGeo('loaf'), IM.vc, -0.035, 0.008, -0.03, { ry: 0.35 }, 0.72);
+    lay(k, foodGeo('cheese'), IM.vc, -0.05, 0.008, 0.055, { ry: -0.9 }, 0.62);
+  },
+  bait_meat: (k, c) => lay(k, G.rawMeatGeo(c), IM.gloss),
+  smoke_ball: (k, c, a) => {
+    k.sphere(IM.vc, 0.05, 0.05, 0.05, 0, 0.049, 0, { color: c, w: 20, h: 14 });
+    lay(k, ropeRing('#b8a070'), IM.soft, 0, 0.049, 0, { rx: 0.35 });
+    lay(k, ropeRing('#b8a070'), IM.soft, 0, 0.049, 0, { rz: 1.4, rx: 0.3 });
+    k.cylB(IM.vc, 0.011, 0.014, 0.004, 0.095, 0, { color: '#4a4440', seg: 10 });
+    k.rod(IM.soft, 0.004, 0.105, 0, 0.022, 0.128, 0.006, 0.0032, { color: a ?? '#c8c0b0', seg: 5 });
+    k.sphere(IM.glow, 0.0045, 0.0045, 0.0045, 0.023, 0.13, 0.006, { color: '#ffb040', w: 6, h: 4 });
+  },
+  bone_dust: (k, c, a) => lay(k, G.boneDustGeo(c, a ?? '#8a8270'), IM.soft),
+  thieves_tools: (k, c, a) => { const t = G.lockpicksGeo(c, a ?? '#5a3a22'); lay(k, t.roll, IM.soft); lay(k, t.tools, IM.metal); },
+  // Speisen
+  bread: (k) => lay(k, foodGeo('loaf'), IM.vc),
+  cheese: (k, c) => {
+    lay(k, foodGeo('wheel', 0, shade(c, 0.86)), IM.vc, 0, 0, 0, {}, 0.72);
+    lay(k, foodGeo('cheese', 0, shade(c, 0.86)), IM.vc, 0.09, 0, 0.09, { ry: 0.5 }, 0.62);
+  },
+  salt_pretzel: (k) => lay(k, G.pretzelGeo(), IM.vc),
+  smoked_sausage: (k, c) => lay(k, G.smokedSausageGeo(c), IM.gloss),
+  rock_salt: (k, c) => {
+    lay(k, G.chunkGeo(3, c, '#ffffff', 0.8, 0.22), IM.gloss, 0, 0, 0, {}, 0.062);
+    lay(k, G.chunkGeo(8, shade(c, 1.05), '', 0.9, 0.25), IM.gloss, 0.075, 0, 0.03, { ry: 1 }, 0.028);
+    lay(k, G.chunkGeo(12, shade(c, 0.94), '', 0.8, 0.25), IM.gloss, -0.05, 0, 0.06, { ry: 2 }, 0.022);
+  },
+  apple: (k, c) => lay(k, foodGeo('apple', 0, c), IM.gloss),
+  stew: (k, c) => { dish(k, 'bowl', '#8a6040'); lay(k, G.brothGeo('stew', c), IM.gloss); spoon(k); },
+  meal_crayfish: (k, c) => { dish(k, 'bowl', '#6a7a86'); lay(k, G.brothGeo('crayfish', c), IM.gloss); spoon(k); },
+  meal_pike: (k, c) => { dish(k, 'bowl', '#9a5a3a'); lay(k, G.brothGeo('pike', c), IM.gloss); spoon(k); },
+  meal_silverscale: (k, c) => { dish(k, 'bowl', '#d8d4c8'); lay(k, G.brothGeo('silver', c), IM.gloss); spoon(k); },
+  meal_roach: (k) => {
+    dish(k, 'plate', '#4a4a4c', IM.metal);
+    lay(k, G.fishGeo('fried'), IM.gloss, 0, 0.009, -0.026, { ry: 0.12 }, 0.98);
+    lay(k, G.fishGeo('fried'), IM.gloss, 0.004, 0.009, 0.04, { ry: -0.1 }, 0.9);
+    lemon(k, 0.07, 0.014, 0.085); parsley(k, -0.075, 0.016, 0.07);
+  },
+  meal_trout: (k) => {
+    dish(k, 'plate', '#a8acb2', IM.metal);
+    lay(k, G.fishGeo('fried'), IM.gloss, 0, 0.009, 0.005, { ry: 0.2 }, 1.18);
+    for (let i = 0; i < 9; i++) k.sphere(IM.vc, 0.0075, 0.0022, 0.0045, -0.06 + i * 0.016, 0.0375 - Math.abs(i - 5) * 0.0012, 0.004 + 0.012 * Math.sin(i * 2.3), { color: '#f0dcb0', ry: i * 1.3, rx: 0.2, w: 7, h: 4 });
+    lemon(k, -0.06, 0.012, 0.075); lemon(k, -0.035, 0.012, 0.088); parsley(k, 0.075, 0.014, -0.065);
+  },
+  meal_eel: (k) => {
+    dish(k, 'plate', '#8a5a3a');
+    lay(k, G.eelGeo('#7a4e28', '#d8a860', true), IM.gloss, 0, 0.009, 0);
+    for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4; sageLeaf(k, Math.cos(a) * 0.05, 0.034, Math.sin(a) * 0.05, a); }
+  },
+  honey_cake: (k, c) => lay(k, G.honeyCakeGeo(c), IM.gloss),
+  ale: (k) => lay(k, tankard('wood'), IM.vc, 0, 0, 0, {}, 1.15),
+  linden_tea: (k, c) => lay(k, G.teaCupGeo(c), IM.gloss, 0, 0, 0, {}, 1.1),
+  // Fische
+  fish_trout: (k) => lay(k, G.fishGeo('trout'), IM.gloss),
+  fish_roach: (k) => lay(k, G.fishGeo('roach'), IM.gloss),
+  fish_silverscale: (k) => lay(k, G.fishGeo('silver'), IM.gloss),
+  fish_pike: (k) => lay(k, G.fishGeo('pike'), IM.gloss),
+  fish_smoked: (k) => {
+    lay(k, G.fishGeo('smoked'), IM.gloss);
+    k.rod(IM.soft, 0.075, 0.02, 0.022, 0.16, 0.004, 0.075, 0.0025, { color: '#c8a870', seg: 5 });
+    k.rod(IM.soft, 0.16, 0.004, 0.075, 0.2, 0.003, 0.045, 0.0025, { color: '#c8a870', seg: 5 });
+  },
+  fish_eel: (k, c, a) => lay(k, G.eelGeo(c, a ?? '#c8c098'), IM.gloss),
+  fish_crayfish: (k, c, a) => lay(k, G.crayfishGeo(c, a ?? '#5a2a1a'), IM.gloss),
+  // Pflanzen
+  herb_moonwort: (k, _c, a) => { lay(k, G.moonwortGeo(a ?? '#3a6a4a'), IM.soft); k.geo(G.moonBloomGeo(), IM.moon, 0, 0, 0); },
+  herb_sage: (k, c, a) => lay(k, G.sagePlantGeo(c, a ?? '#5a7a4a'), IM.soft),
+  flower_marigold: (k) => lay(k, bloomGeo('marigold', 2), IM.soft),
+  mushroom_forest: (k, c, a) => {
+    const g = mushroomGeo(shade(c, 1.05), a ?? '#e8dcc0'), h = mushroomGeo(shade(c, 0.88), a ?? '#e8dcc0');
+    lay(k, g, IM.vc, 0, 0, 0, { rz: 0.06 }, 1.12);
+    lay(k, h, IM.vc, 0.078, 0, 0.03, { rz: -0.22, ry: 1 }, 0.8);
+    lay(k, g, IM.vc, -0.05, 0, 0.055, { rz: 0.28, ry: 2 }, 0.58);
+    lay(k, h, IM.vc, 0.02, 0, -0.07, { rx: -0.25 }, 0.42);
+  },
+  tinder: (k, c, a) => lay(k, G.tinderGeo(c, a ?? '#d8cfc0'), IM.soft),
+  // Werkstoffe
+  fleece: (k, c, a) => lay(k, G.fleeceGeo(c, a ?? '#b8a888'), IM.soft),
+  wool: (k, c) => {
+    lay(k, yarnBall(c), IM.soft, 0, 0.055, 0);
+    lay(k, looseYarn(c), IM.soft);
+  },
+  wolf_pelt: (k, c) => lay(k, hideGeo(3, c), IM.soft, 0, 0, 0, {}, 0.36),
+  greyfell_pelt: (k, c, a) => lay(k, W.furTuftGeo(c, a ?? '#6a6e74', '#7a2a22'), IM.soft, 0, 0, -0.05),
+  leather: (k, c) => lay(k, G.leatherRollGeo(c), IM.soft),
+  spider_silk: (k, c, a) => lay(k, G.silkGeo(c, a ?? '#a8a8b8'), IM.gloss),
+  feather: (k, c) => {
+    lay(k, G.quillGeo(0.24, c, '#6a625a'), IM.soft, -0.02, 0, 0.1, { ry: 0.14 });
+    lay(k, G.quillGeo(0.19, shade(c, 0.95), '#857a6e'), IM.soft, 0.045, 0, 0.09, { ry: -0.24 });
+  },
+  iron_ingot: (k, c) => {
+    for (const [x, y, ry] of [[-0.045, 0, 0], [0.045, 0, 0.05], [0.0, 0.05, 0.42]]) k.geo(ingotGeo(), IM.metal, x, y + 0.029, 0, 1, 1, 1, { ry, color: shade(c, y ? 1.12 : 0.95) });
+  },
+  silver_ore: (k, c, a) => {
+    lay(k, G.chunkGeo(21, c, '', 0.78, 0.3), IM.vc, 0, 0, 0, {}, 0.078);
+    lay(k, G.chunkGeo(27, shade(c, 0.88), '', 0.8, 0.3), IM.vc, 0.09, 0, 0.035, { ry: 1.3 }, 0.036);
+    for (let i = 0; i < 9; i++) { const t = i * 2.4, e = 0.25 + 0.12 * (i % 5), r = 0.062; lay(k, G.chunkGeo(50 + (i % 3), a ?? '#e0e4ec', '', 1, 0.3, false), IM.metal, Math.cos(t) * Math.cos(e) * r, 0.036 + Math.sin(e) * 0.052, Math.sin(t) * Math.cos(e) * r, { ry: t }, 0.0115 + 0.004 * (i % 3)); }
+  },
+  wheel_fitting: (k, c) => lay(k, G.wheelFittingGeo(c), IM.metal),
+  dwarf_wedges: (k, c, a) => {
+    for (const [i, x, y, z, ry] of [[0, 0, 0, -0.05, 0.08], [1, 0.006, 0, 0.05, -0.1], [2, -0.005, 0.046, 0, 0.5]]) {
+      lay(k, G.wedgeGeo(c, a ?? '#3a3e44'), IM.metal, x, y, z, { ry });
+      lay(k, G.wedgeRunesGeo('#d8a850', 0.15, 0.042, 3, i), IM.glow, x, y, z, { ry });
     }
-  }
-  if (item.visual) {
-    const k = item.visual.kind;
-    switch (item.slot) {
-      case 'mainHand':
-        return 'weapon';
-      case 'offHand':
-        if (k === 'lantern') return 'lantern';
-        if (k === 'book') return 'book';
-        return 'shield';
-      case 'amulet':
-        return 'amulet';
-      case 'head':
-        return 'hat';
-      case 'feet':
-        return 'boots';
-      default:
-        return 'clothes';
+  },
+  rune_wedge: (k, c, a) => {
+    lay(k, G.wedgeGeo(c, shade(c, 0.7), 0.22, 0.085, 0.07), IM.metal);
+    lay(k, G.wedgeRunesGeo(shade(a ?? '#4a6a5a', 2.2), 0.22, 0.07, 3, 1), IM.glow);
+    for (const x of [-0.092, 0.03]) k.box(IM.metal, 0.009, 0.004, 0.08, x, x < 0 ? 0.083 : 0.07, 0, { color: shade(c, 1.35), rz: x < 0 ? -0.1 : -0.2 });
+  },
+  // Kleinzeug
+  river_pearl: (k, c) => { lay(k, G.shellGeo(), IM.gloss, 0, 0.009, 0); k.sphere(IM.gloss, 0.0165, 0.0165, 0.0165, 0.002, 0.033, 0.0, { color: c, w: 18, h: 12 }); k.sphere(IM.glow, 0.0035, 0.0035, 0.0035, 0.0065, 0.047, 0.006, { color: '#ffffff', w: 6, h: 4 }); },
+  gem_amber: (k, c) => lay(k, G.amberGeo(c), IM.gloss),
+  glass_bead: (k, c) => lay(k, G.glassBeadGeo(c), IM.gloss),
+  old_coin: (k, c) => {
+    const g = G.coinGeo(c);
+    for (const [x, y, z, ry, rx] of [[0, 0, 0, 0.4, 0], [0.004, 0.0058, 0.003, 2, 0], [-0.003, 0.0116, -0.002, 4, 0], [0.05, 0, 0.018, 1, 0], [-0.04, 0, 0.034, 5, 0], [0.034, 0.0065, -0.03, 3, -0.38], [-0.036, 0, -0.03, 0.2, 0]]) lay(k, g, IM.metal, x, y, z, { ry, rx }, 0.0245);
+  },
+  council_seal: (k, c, a) => {
+    // Petschaft: gedrechselter Griff, Silberplatte mit Eichenblatt, Wachsabdruck daneben
+    lay(k, G.stampGeo('#5a3420', shade(a ?? '#c8d0dc', 0.8)), IM.gloss, -0.02, 0, 0);
+    lay(k, G.waxPrintGeo('#8a1e1a', shade(c, 1.4)), IM.gloss, 0.062, 0, 0.03);
+  },
+  candle: (k) => {
+    lay(k, candleGeo(0.0135, 0.15, 1, false), IM.vc, -0.075, 0.0145, -0.012, { rz: -Math.PI / 2 });
+    lay(k, candleGeo(0.0135, 0.15, 2, false), IM.vc, -0.072, 0.0145, 0.018, { rz: -Math.PI / 2, ry: 0.05 });
+    lay(k, candleGeo(0.0135, 0.15, 3, false), IM.vc, -0.076, 0.037, 0.004, { rz: -Math.PI / 2, ry: -0.04 });
+    lay(k, bundleTie(), IM.soft);
+  },
+  dawn_candle: (k) => {
+    lay(k, G.dawnHolderGeo('#d8b04a'), IM.metal);
+    lay(k, candleGeo(0.026, 0.15, 5, true), IM.vc, 0, 0.018, 0);
+    k.geo(G.flameGeo(), IM.glow, 0, 0.176, 0, 1, 1, 1, { keepColors: true });
+  },
+  rope: (k, c) => { lay(k, ropeCoilGeo(0.105, 0.0125, 4, c), IM.soft); },
+  rope_knotted: (k, c) => {
+    lay(k, ropeCoilGeo(0.1, 0.013, 4, c), IM.soft);
+    for (let i = 0; i < 4; i++) { const a = 0.5 + i * 1.6, y = 0.034 + i * 0.02; lay(k, G.knotGeo(c), IM.soft, Math.cos(a) * 0.106, y, Math.sin(a) * 0.106, { ry: -a + Math.PI / 2 }); }
+    lay(k, G.knotGeo(c), IM.soft, 0.145, 0.031, 0.045, { ry: 0.8 });
+  },
+  chalk_sigil: (k, c, a) => { lay(k, G.chalkGeo(c), IM.vc); lay(k, G.sigilGeo(a ?? '#8a5ad8'), IM.glow); },
+  sheep_bell: (k, c, a) => {
+    lay(k, G.sheepBellGeo(c), IM.metal, -0.01, 0.055, 0.02, { rz: 1.42, ry: 0.2 });
+    lay(k, G.strapGeo('sheepbell', [[-0.13, 0.05, 0.02], [-0.165, 0.028, 0.07], [-0.13, 0.006, 0.13], [-0.02, 0.004, 0.155], [0.08, 0.004, 0.12], [0.11, 0.004, 0.06]], 0.024, a ?? '#a02a1e'), IM.soft);
+    k.box(IM.metal, 0.026, 0.008, 0.032, 0.11, 0.006, 0.055, { color: '#c8a24a', ry: 0.3 });
+  },
+  mine_key: (k, c) => lay(k, G.keyGeo('mine', shade(c, 0.92)), IM.metal),
+  cage_key: (k, c) => lay(k, G.keyGeo('cage', c), IM.metal),
+  // Schriftstücke
+  letter_elder: (k, c, a) => lay(k, G.envelopeGeo(c, a ?? '#a01a1a'), IM.vc),
+  goblin_orders: (k, c) => lay(k, G.paperGeo('orders', c), IM.soft),
+  rubbing_tablet: (k, c) => lay(k, G.paperGeo('rubbing_tablet', c), IM.soft),
+  stone_rubbing: (k) => lay(k, G.paperGeo('rubbing_stone', '#e2d6b8'), IM.soft),
+  oath_copy: (k) => lay(k, G.paperGeo('copy', '#e8dcc0'), IM.soft),
+  archive_letter: (k) => lay(k, G.paperGeo('archive', '#e0cfa8'), IM.soft),
+  charcoal_stick: (k) => lay(k, G.paperGeo('sketch', '#e4d8bc'), IM.soft),
+  scroll_magic_missile: (k, c, a) => magicScroll(k, c, a ?? '#c080ff'),
+  scroll_cure_wounds: (k, c, a) => magicScroll(k, c, a ?? '#80ff9a'),
+  // Behälter
+  mead_barrel: (k, c, a) => {
+    lay(k, G.kegGeo(shade(c, 1.1)), IM.vc);
+    for (const [y, r, w] of [[0.028, 0.1255, 0.024], [0.088, 0.1405, 0.02], [0.222, 0.1405, 0.02], [0.282, 0.1255, 0.024]]) k.cyl(IM.metal, r, w, 0, y, 0, { color: a ?? '#5a5a5a', seg: 40, open: true });
+    k.cylB(IM.vc, 0.019, 0.022, 0, 0.155, 0.143, { rx: Math.PI / 2, color: '#a88054', seg: 12, top: 0.8 });
+    k.rod(IM.vc, 0, 0.06, 0.128, 0, 0.055, 0.178, 0.01, { color: '#b08a5a', seg: 8 });
+    k.rod(IM.vc, 0, 0.078, 0.166, 0, 0.05, 0.166, 0.006, { color: '#8a6440', seg: 6 });
+  },
+  lead_casket: (k, c, a) => {
+    const s = a ?? '#c8d0dc';
+    k.boxB(IM.metal, 0.24, 0.1, 0.155, 0, 0.008, 0, { color: c });
+    k.boxB(IM.metal, 0.256, 0.012, 0.17, 0, 0, 0, { color: shade(c, 0.75) });
+    k.boxB(IM.metal, 0.25, 0.018, 0.165, 0, 0.108, 0, { color: shade(c, 1.12) });
+    k.boxB(IM.metal, 0.19, 0.012, 0.11, 0, 0.126, 0, { color: shade(c, 0.95) });
+    for (const x of [-0.086, 0.086]) { k.boxB(IM.metal, 0.02, 0.122, 0.17, x, 0.008, 0, { color: shade(c, 0.68) }); for (const z of [-0.055, 0, 0.055]) k.sphere(IM.metal, 0.005, 0.004, 0.005, x, 0.1305, z, { color: s, w: 8, h: 5 }); for (const y of [0.035, 0.085]) k.sphere(IM.metal, 0.005, 0.005, 0.004, x, y, 0.0855, { color: s, w: 8, h: 5 }); }
+    // Siegelplatte mit Rune, darunter das Schloss
+    k.boxB(IM.metal, 0.052, 0.062, 0.01, 0, 0.062, 0.079, { color: s });
+    k.cyl(IM.vc, 0.0065, 0.003, 0, 0.082, 0.0895, { rx: Math.PI / 2, color: '#1c1a1c', seg: 12 });
+    k.box(IM.vc, 0.005, 0.017, 0.003, 0, 0.071, 0.0892, { color: '#1c1a1c' });
+    lay(k, G.wedgeRunesGeo('#9ab8d8', 0.15, 0.05, 3, 4), IM.glow, 0.004, 0.0885, 0);
+  },
+  ember_pot: (k, c, a) => {
+    lay(k, G.emberPotGeo('#5a4a44', a ?? '#c8d0dc'), IM.metal);
+    lay(k, G.emberBedGeo(c), IM.glow);
+    lay(k, G.potBailGeo(a ?? '#c8d0dc'), IM.metal);
+  },
+};
+
+const ropeRing = (c: string): THREE.BufferGeometry => G.cordRingGeo(0.051, 0.0032, c);
+const looseYarn = (c: string): THREE.BufferGeometry => G.cordGeo('yarn', [[0.03, 0.012, 0.045], [0.06, 0.004, 0.075], [0.11, 0.004, 0.06], [0.13, 0.004, 0.1], [0.09, 0.004, 0.125], [0.05, 0.004, 0.11]], 0.0034, c);
+const bundleTie = (): THREE.BufferGeometry => G.cordGeo('candletie', [[0.0, 0.002, -0.03], [0.002, 0.02, -0.031], [0.0, 0.045, -0.012], [0.002, 0.053, 0.004], [0.0, 0.043, 0.022], [0.002, 0.02, 0.036], [0.0, 0.002, 0.034], [0.012, 0.004, 0.05], [0.03, 0.003, 0.06]], 0.0026, '#b8955a');
+
+function dish(k: Kit, kind: 'bowl' | 'plate', color: string, mat: THREE.Material = IM.gloss): void {
+  lay(k, G.dishGeo(kind, color), mat);
+}
+
+function spoon(k: Kit): void {
+  lay(k, G.spoonGeo('#b08a5a'), IM.vc, 0.035, 0.064, 0.02, { ry: -0.6 }, 1.05);
+}
+
+/** Zitronenscheibe */
+function lemon(k: Kit, x: number, y: number, z: number): void {
+  k.cyl(IM.gloss, 0.0175, 0.004, x, y, z, { color: '#e8c83a', seg: 20, rx: 0.12 });
+  k.cyl(IM.gloss, 0.0148, 0.0046, x, y, z, { color: '#f8eeb0', seg: 20, rx: 0.12 });
+}
+
+function parsley(k: Kit, x: number, y: number, z: number): void {
+  for (let i = 0; i < 7; i++) { const a = i * 0.9; k.sphere(IM.soft, 0.0075, 0.0045, 0.0055, x + Math.cos(a) * 0.009 * (i ? 1 : 0), y + 0.002 * (i % 3), z + Math.sin(a) * 0.009 * (i ? 1 : 0), { color: i % 2 ? '#4f8a34' : '#6aa844', w: 6, h: 4, ry: a }); }
+}
+
+function sageLeaf(k: Kit, x: number, y: number, z: number, a: number): void {
+  k.sphere(IM.soft, 0.017, 0.0022, 0.0075, x, y, z, { color: '#8aa878', ry: a, rz: 0.12, w: 10, h: 5 });
+  k.box(IM.soft, 0.028, 0.001, 0.001, x, y + 0.0024, z, { color: '#c4d4b4', ry: a, rz: 0.12 });
+}
+
+function magicScroll(k: Kit, paper: string, glow: string): void {
+  lay(k, scrollGeo(0.24, paper, shade(glow, 0.45)), IM.vc);
+  lay(k, G.scrollRunesGeo(0.24, glow), IM.glow);
+  for (const s of [-1, 1]) { k.cyl(IM.metal, 0.0125, 0.022, s * 0.128, 0.032, 0, { rz: Math.PI / 2, color: '#c8a040', seg: 14 }); k.sphere(IM.metal, 0.0145, 0.0145, 0.0145, s * 0.144, 0.032, 0, { color: '#d8b04a', w: 12, h: 8 }); }
+}
+
+function wear(k: Kit, item: ItemDef): boolean {
+  const v = item.visual, c = v?.color ?? item.icon.color;
+  if (!v) return false;
+  switch (item.slot) {
+    case 'body': {
+      const s = W.garmentSpec(v.kind, c, v.color2 ?? shade(c, 0.75), v.color3 ?? '#5a3a22'), g = W.garmentGeo(s);
+      const metal = s.weave === 'mail' || s.weave === 'scale';
+      lay(k, g.main, metal ? IM.metal : IM.soft);
+      lay(k, g.trim, IM.metal);
+      return true;
     }
+    case 'legs': lay(k, W.trousersGeo(c, v.kind === 'leggings'), IM.soft); return true;
+    case 'cloak': {
+      lay(k, W.cloakGeo(c, v.color2 ?? shade(c, 0.6), item.icon.accent ?? shade(c, 0.6)), IM.soft);
+      for (const s of [-1, 1]) k.sphere(IM.metal, 0.013, 0.0065, 0.013, s * 0.028, 0.062, -0.112, { color: v.color3 ?? '#b08a3a', w: 14, h: 8 });
+      k.rod(IM.metal, -0.026, 0.065, -0.11, 0.026, 0.065, -0.11, 0.0028, { color: v.color3 ?? '#b08a3a', seg: 6 });
+      return true;
+    }
+    case 'feet': {
+      const g = W.footwearGeo(v.kind === 'shoes' || v.kind === 'iron_boots' ? v.kind : 'boots', c, v.color2 ?? shade(c, 0.7));
+      lay(k, g, IM.vc, 0.058, 0, 0, { ry: 0.14 });
+      lay(k, g, IM.vc, -0.058, 0, 0.012, { ry: -0.1 });
+      return true;
+    }
+    case 'head':
+      if (v.kind === 'helm') { lay(k, helmGeo(c, v.color2 ?? '#6a6e74'), IM.metal, 0, 0.09, 0); return true; }
+      if (v.kind === 'circlet') {
+        const leafy = item.id.includes('gold');
+        lay(k, W.circletGeo(c, leafy ? v.color2 ?? '#6a9a4a' : ''), IM.metal);
+        k.sphere(IM.gloss, 0.0085, 0.011, 0.006, 0, 0.041, 0.112, { color: leafy ? '#c83a3a' : v.color2 ?? '#6aa6c8', w: 12, h: 8 });
+        return true;
+      }
+      lay(k, W.hatGeo(v.kind, c, v.color2 ?? shade(c, 0.75), v.color3 ?? shade(c, 1.25)), IM.soft);
+      if (v.kind === 'hat_feather') {
+        lay(k, featherGeo(0.25, v.color3 ?? '#8a6a3a', '#e8dcc0'), IM.soft, 0.08, 0.028, 0.035, { rx: -0.75, rz: -0.32 });
+        k.sphere(IM.metal, 0.011, 0.011, 0.006, 0.081, 0.027, 0.03, { color: '#d8b04a', ry: 1.2, w: 10, h: 7 });
+      }
+      return true;
+    default:
+      return false;
   }
-  return `g:${shape}`;
 }
 
 function buildItem(item: ItemDef): THREE.Object3D {
   const sink = new GeometrySink();
   const k = new Kit(sink);
-  const c = item.icon.color;
-  const acc = item.icon.accent;
-  const v = item.visual;
-  const kind = kindOf(item);
-  const VC = IM.vc;
-  const GL = IM.gloss;
-  const MT = IM.metal;
-
-  switch (kind) {
-    case 'herb': {
-      const leaf = c;
-      const dark = acc ?? shade(c, 0.7);
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2 + (i % 2) * 0.3;
-        const tilt = 0.5 + (i % 3) * 0.18;
-        const len = 0.1 + (i % 4) * 0.018;
-        k.sphere(VC, 0.022, len, 0.008, Math.cos(a) * 0.035, len * 0.85, Math.sin(a) * 0.035, { ry: -a + Math.PI / 2, rz: 0, rx: 0, color: i % 2 ? leaf : dark, w: 6, h: 5 });
-        k.at(Math.cos(a) * 0.02, 0, Math.sin(a) * 0.02, -a + Math.PI / 2, 1, 0, -tilt).sphere(VC, 0.02, len, 0.007, 0, len * 0.9, 0, { color: i % 2 ? leaf : dark, w: 6, h: 5 });
-      }
-      for (let i = 0; i < 3; i++) {
-        const a = i * 2.1;
-        const x = Math.cos(a) * 0.025;
-        const z = Math.sin(a) * 0.025;
-        k.rod(VC, x, 0, z, x * 2, 0.24, z * 2, 0.005, { color: dark, seg: 4 });
-        for (let j = 0; j < 4; j++) k.sphere(VC, 0.011, 0.012, 0.011, x * 2, 0.19 + j * 0.017, z * 2, { color: '#8a72c8', w: 5, h: 4 });
-      }
-      break;
-    }
-    case 'moonwort': {
-      const dark = acc ?? '#3a6a4a';
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        k.at(Math.cos(a) * 0.02, 0.005, Math.sin(a) * 0.02, -a + Math.PI / 2, 1, 0, -1.0).sphere(VC, 0.024, 0.075, 0.006, 0, 0.065, 0, { color: i % 2 ? dark : shade(dark, 1.25), w: 6, h: 5 });
-      }
-      for (let i = 0; i < 3; i++) {
-        const a = i * 2.2 + 0.4;
-        const x = Math.cos(a) * 0.035;
-        const z = Math.sin(a) * 0.035;
-        const h = 0.2 + i * 0.03;
-        k.rod(VC, 0, 0, 0, x, h, z, 0.004, { color: '#4a7a5a', seg: 4 });
-        // hängende Glockenblüte
-        k.cone(IM.moon, 0.022, 0.035, x, h - 0.02, z, { seg: 6 });
-        k.sphere(IM.moon, 0.012, 0.012, 0.012, x, h - 0.002, z, { w: 6, h: 4 });
-        k.sphere(IM.glow, 0.004, 0.004, 0.004, x, h - 0.04, z, { color: '#d8ecff', w: 4, h: 3 });
-      }
-      break;
-    }
-    case 'mushroom': {
-      const cap = c;
-      const stem = acc ?? '#e8dcc0';
-      const shrooms: [number, number, number, number][] = [[0, 0, 1, 0], [0.06, 0.03, 0.7, 0.3], [-0.045, 0.04, 0.55, -0.35]];
-      for (const [x, z, s, tilt] of shrooms) {
-        const kk = k.at(x, 0, z, 0, s, 0, tilt);
-        kk.cylB(VC, 0.028, 0.075, 0, 0, 0, { top: 0.75, color: stem, seg: 8 });
-        kk.part(GEO.hemi(10, 4), VC, 0, 0.068, 0, 0.058, 0.04, 0.058, { color: cap });
-        kk.cyl(VC, 0.052, 0.006, 0, 0.068, 0, { color: shade(stem, 0.85), seg: 10 });
-      }
-      break;
-    }
-    case 'flower': {
-      const petal = c;
-      const green = acc ?? '#4a7a2a';
-      for (let f = 0; f < 2; f++) {
-        const x = f ? 0.04 : -0.02;
-        const z = f ? 0.02 : -0.01;
-        const h = f ? 0.17 : 0.23;
-        k.rod(VC, x * 0.3, 0, z * 0.3, x, h, z, 0.005, { color: green, seg: 4 });
-        k.at(x * 0.5, h * 0.4, z * 0.5, f * 2, 1, 0, 0.9).sphere(VC, 0.012, 0.035, 0.005, 0, 0.03, 0, { color: green, w: 5, h: 4 });
-        const fk = k.at(x, h, z, f, 1, 0.5, 0);
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2;
-          fk.sphere(VC, 0.022, 0.004, 0.009, Math.cos(a) * 0.02, 0, Math.sin(a) * 0.02, { ry: -a, color: i % 2 ? petal : shade(petal, 1.15), w: 5, h: 3 });
-        }
-        fk.sphere(VC, 0.013, 0.008, 0.013, 0, 0.003, 0, { color: shade(petal, 0.6), w: 6, h: 4 });
-      }
-      break;
-    }
-    case 'bottle': {
-      const liquid = c;
-      if (item.icon.shape === 'bottle') {
-        // schlanke Metflasche
-        k.geo(GEO.lathe('bottleTall', lp(0, 0, 0.042, 0, 0.046, 0.02, 0.046, 0.13, 0.03, 0.17, 0.014, 0.19, 0.014, 0.23, 0)), GL, 0, 0, 0, 1, 1, 1, { color: mix(liquid, '#5a3a10', 0.35) });
-        k.cylB(VC, 0.016, 0.03, 0, 0.215, 0, { color: '#a07850', seg: 6 });
-        k.cyl(VC, 0.047, 0.05, 0, 0.08, 0, { color: '#e8dcb8', seg: 12 });
-      } else {
-        // bauchige Phiole
-        k.geo(GEO.lathe('flask', lp(0, 0, 0.03, 0.002, 0.058, 0.03, 0.064, 0.065, 0.05, 0.1, 0.02, 0.12, 0.016, 0.17, 0.02, 0.175, 0)), GL, 0, 0, 0, 1, 1, 1, { color: liquid });
-        k.cylB(VC, 0.019, 0.03, 0, 0.165, 0, { color: '#9a7048', seg: 6 });
-        k.cyl(GL, 0.02, 0.012, 0, 0.13, 0, { color: acc ?? '#e8e0d0', seg: 8 });
-        k.sphere(IM.glow, 0.012, 0.018, 0.006, -0.035, 0.07, 0.045, { color: mix(liquid, '#ffffff', 0.7), w: 5, h: 4 });
-      }
-      break;
-    }
-    case 'pouch': {
-      const dark = c === '#2a2a2a' || new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }).l < 0.2;
-      const col = dark ? '#8a6a44' : c;
-      k.geo(GEO.lathe('pouch', lp(0, 0, 0.05, 0.004, 0.075, 0.035, 0.07, 0.08, 0.035, 0.11, 0.022, 0.12, 0.04, 0.15, 0.03, 0.16, 0)), VC, 0, 0, 0, 1, 1, 1, { color: col });
-      k.part(GEO.torus(0.3, 5, 10), VC, 0, 0.115, 0, 0.025, 0.025, 0.025, { rx: Math.PI / 2, color: '#5a3a22' });
-      if (dark) for (let i = 0; i < 4; i++) k.geo(rockGeo(40 + i, 0, 0.3), VC, Math.cos(i * 1.7) * 0.02, 0.15, Math.sin(i * 1.7) * 0.02, 0.016, 0.014, 0.016, { color: '#1e1e1e' });
-      break;
-    }
-    case 'book': {
-      const cover = v?.color ?? c;
-      const gold = v?.color2 ?? acc ?? '#c8a040';
-      k.boxB(VC, 0.2, 0.05, 0.27, 0, 0, 0, { color: cover });
-      k.boxB(VC, 0.185, 0.038, 0.255, 0.012, 0.006, 0, { color: '#efe4c8' });
-      k.boxB(MT, 0.03, 0.054, 0.03, 0.085, -0.002, 0.12, { color: gold });
-      k.boxB(MT, 0.03, 0.054, 0.03, 0.085, -0.002, -0.12, { color: gold });
-      k.boxB(VC, 0.012, 0.054, 0.275, -0.1, -0.002, 0, { color: shade(cover, 0.75) });
-      k.boxB(MT, 0.06, 0.052, 0.06, 0.02, -0.001, 0, { color: gold });
-      break;
-    }
-    case 'letter': {
-      k.boxB(VC, 0.2, 0.006, 0.13, 0, 0, 0, { color: c });
-      k.boxB(VC, 0.2, 0.004, 0.065, 0, 0.006, -0.03, { color: shade(c, 0.93), rx: 0.08 });
-      k.cylB(GL, 0.018, 0.008, 0.0, 0.009, 0.0, { color: acc ?? '#a01a1a', seg: 10 });
-      break;
-    }
-    case 'scroll': {
-      k.cyl(VC, 0.028, 0.22, 0, 0.028, 0, { rz: Math.PI / 2, color: c, seg: 10 });
-      k.cyl(VC, 0.03, 0.02, 0, 0.028, 0, { rz: Math.PI / 2, color: acc ?? '#5a2a1a', seg: 10 });
-      k.boxB(VC, 0.16, 0.004, 0.08, 0, 0, 0.06, { color: shade(c, 0.95) });
-      break;
-    }
-    case 'ingot': {
-      k.part(GEO.cyl(4, 0.72), MT, 0, 0.025, 0, 0.11, 0.05, 0.06, { ry: Math.PI / 4, color: c });
-      k.part(GEO.cyl(4, 0.72), MT, 0.02, 0.075, 0.01, 0.11, 0.05, 0.06, { ry: Math.PI / 4 + 0.3, color: shade(c, 1.08) });
-      break;
-    }
-    case 'fitting': {
-      k.part(GEO.torus(0.12, 4, 20), MT, 0, 0.022, 0, 0.13, 0.13, 0.22, { rx: Math.PI / 2, color: c });
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + 0.4;
-        k.cylB(MT, 0.012, 0.035, Math.cos(a) * 0.13, 0.005, Math.sin(a) * 0.13, { color: shade(c, 0.7), seg: 6 });
-      }
-      break;
-    }
-    case 'weapon':
-      buildWeapon(k, v?.kind ?? item.icon.shape, v?.color ?? c, v?.color2 ?? acc ?? '#6a4a2a', v?.color3 ?? '#b08a3a');
-      break;
-    case 'shield': {
-      const col = v?.color ?? c;
-      const c2 = v?.color2 ?? '#d8c8a0';
-      const rim = v?.color3 ?? '#9aa0a8';
-      if (v?.kind === 'shield_heater') {
-        const s = new THREE.Shape();
-        s.moveTo(-0.22, 0.2);
-        s.lineTo(0.22, 0.2);
-        s.lineTo(0.22, 0.02);
-        s.quadraticCurveTo(0.2, -0.22, 0, -0.32);
-        s.quadraticCurveTo(-0.2, -0.22, -0.22, 0.02);
-        s.closePath();
-        const g = GEO.custom('heater', () => new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.01, bevelSegments: 1 }));
-        k.geo(g, VC, 0, 0.012, 0, 1, 1, 1, { rx: -Math.PI / 2, color: col });
-        k.boxB(VC, 0.05, 0.012, 0.42, 0, 0.052, -0.03, { color: c2 });
-        k.boxB(VC, 0.36, 0.012, 0.05, 0, 0.052, -0.08, { color: c2 });
-      } else {
-        k.cylB(VC, 0.3, 0.03, 0, 0.01, 0, { color: col, seg: 20 });
-        k.part(GEO.torus(0.08, 4, 24), MT, 0, 0.03, 0, 0.3, 0.3, 0.3, { rx: Math.PI / 2, color: rim });
-        k.part(GEO.hemi(10, 4), MT, 0, 0.04, 0, 0.07, 0.05, 0.07, { color: rim });
-        for (let i = 0; i < 4; i++) k.boxB(VC, 0.025, 0.004, 0.2, Math.cos(i * 1.57) * 0.16, 0.04, Math.sin(i * 1.57) * 0.16, { ry: i * 1.57, color: c2 });
-      }
-      break;
-    }
-    case 'lantern': {
-      const brass = v?.color ?? '#b08a3a';
-      k.cylB(MT, 0.07, 0.03, 0, 0, 0, { color: brass, seg: 6 });
-      k.cylB(IM.lantern, 0.055, 0.14, 0, 0.03, 0, { seg: 6 });
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        k.boxB(MT, 0.008, 0.14, 0.008, Math.cos(a) * 0.058, 0.03, Math.sin(a) * 0.058, { color: brass });
-      }
-      k.cylB(MT, 0.075, 0.05, 0, 0.17, 0, { color: brass, top: 0.3, seg: 6 });
-      k.part(GEO.torus(0.12, 4, 12), MT, 0, 0.25, 0, 0.035, 0.035, 0.035, { color: brass });
-      break;
-    }
-    case 'amulet': {
-      const metal = item.id === 'amulet_star' ? '#c8ccd4' : v?.color ?? c;
-      const gem = v?.color ?? c;
-      const chain = v?.color2 ?? acc ?? '#c8a040';
-      const isStar = item.id.startsWith('amulet_star');
-      k.part(GEO.torus(0.04, 4, 24), MT, 0, 0.006, 0.06, 0.09, 0.11, 0.09, { rx: Math.PI / 2, color: isStar ? '#c8ccd4' : chain });
-      if (isStar) {
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          const r = i % 2 ? 0.035 : 0.06;
-          k.boxB(MT, 0.016, 0.01, r, Math.cos(a) * r * 0.5, 0.0, -0.05 + Math.sin(a) * r * 0.5, { ry: -a + Math.PI / 2, color: chain });
-        }
-        k.sphere(IM.star, 0.026, 0.02, 0.026, 0, 0.016, -0.05, { w: 8, h: 6 });
-      } else if (item.id.includes('bone')) {
-        k.geo(GEO.lathe('fang', lp(0, 0, 0.014, 0.01, 0.012, 0.05, 0.002, 0.08, 0, 0.082)), VC, 0, 0.012, -0.03, 1, 1, 1, { rx: Math.PI / 2, color: metal });
-      } else {
-        // Eichenblatt
-        for (let i = 0; i < 3; i++) k.sphere(MT, 0.02, 0.006, 0.026, (i - 1) * 0.016, 0.006, -0.05 - Math.abs(i - 1) * -0.006, { color: metal, w: 6, h: 3 });
-        k.sphere(VC, 0.008, 0.008, 0.008, 0, 0.012, -0.05, { color: chain === metal ? gem : chain });
-      }
-      break;
-    }
-    case 'coin': {
-      const col = c;
-      const coins: [number, number, number, number, number][] = [
-        [0, 0, 0, 0, 0], [0.004, 0.006, 0.003, 0.1, 0], [-0.002, 0.012, -0.002, 0.05, 0], [0.04, 0, 0.02, 0, 0.0], [-0.035, 0.0, 0.03, 0, 0.0], [0.03, 0.012, -0.03, 0, 0.35], [-0.03, 0.003, -0.025, 0, 0.1],
-      ];
-      for (const [x, y, z, , tilt] of coins) k.cylB(MT, 0.022, 0.0055, x, y, z, { color: shade(col, 0.9 + ((x * 100) % 3) * 0.05), seg: 14, rx: tilt });
-      break;
-    }
-    case 'crate': {
-      k.boxB(VC, 0.3, 0.26, 0.3, 0, 0, 0, { color: '#a07850' });
-      for (const s of [-1, 1]) {
-        k.boxB(VC, 0.31, 0.04, 0.04, 0, 0.0, s * 0.135, { color: '#7a5434' });
-        k.boxB(VC, 0.31, 0.04, 0.04, 0, 0.22, s * 0.135, { color: '#7a5434' });
-        k.boxB(VC, 0.04, 0.26, 0.31, s * 0.135, 0, 0, { color: '#7a5434' });
-      }
-      break;
-    }
-    case 'barrel': {
-      k.geo(GEO.lathe('keg', lp(0, 0, 0.12, 0, 0.145, 0.15, 0.12, 0.3, 0, 0.3), 14), VC, 0, 0, 0, 1, 1, 1, { color: c });
-      for (const y of [0.04, 0.26]) k.cyl(MT, 0.127, 0.022, 0, y, 0, { color: acc ?? '#5a5a5a', seg: 14, open: true });
-      k.cyl(MT, 0.148, 0.025, 0, 0.15, 0, { color: acc ?? '#5a5a5a', seg: 14, open: true });
-      k.cylB(VC, 0.02, 0.03, 0, 0.14, 0.14, { rx: Math.PI / 2, color: '#6a4a2a', seg: 6 });
-      break;
-    }
-    case 'pearl': {
-      k.part(GEO.hemi(10, 4), VC, 0, 0.0, 0, 0.07, 0.025, 0.05, { rx: Math.PI, color: '#2a2a3a', ry: 0.2 });
-      k.part(GEO.hemi(10, 4), GL, 0, 0.002, 0, 0.065, 0.004, 0.046, { color: '#d8d0e0' });
-      k.at(0, 0.0, -0.045, 0.2, 1, -1.1).part(GEO.hemi(10, 4), VC, 0, 0, 0.045, 0.07, 0.022, 0.05, { color: '#3a3a4a' });
-      k.sphere(GL, 0.022, 0.022, 0.022, 0, 0.022, 0.005, { color: c, w: 12, h: 9 });
-      break;
-    }
-    case 'gem': {
-      k.geo(rockGeo(77, 0, 0.18), GL, 0, 0.035, 0, 0.045, 0.035, 0.035, { color: c });
-      k.geo(rockGeo(78, 0, 0.2), GL, 0.05, 0.015, 0.02, 0.018, 0.015, 0.018, { color: shade(c, 0.85) });
-      k.sphere(IM.glow, 0.006, 0.006, 0.006, -0.01, 0.06, 0.012, { color: '#fff0c0', w: 4, h: 3 });
-      break;
-    }
-    case 'clothes': {
-      const a = v?.color ?? c;
-      const b = v?.color2 ?? shade(a, 0.8);
-      const belt = v?.color3 ?? '#5a3a22';
-      k.boxB(VC, 0.34, 0.05, 0.26, 0, 0, 0, { color: b });
-      k.boxB(VC, 0.3, 0.05, 0.24, 0.01, 0.045, 0.005, { color: a, ry: 0.06 });
-      k.sphere(VC, 0.15, 0.02, 0.12, 0.01, 0.095, 0.0, { color: a });
-      k.boxB(VC, 0.04, 0.012, 0.25, 0.08, 0.1, 0.0, { color: belt });
-      k.boxB(MT, 0.03, 0.016, 0.03, 0.08, 0.1, 0.09, { color: '#c8a040' });
-      break;
-    }
-    case 'hat': {
-      const a = v?.color ?? c;
-      const b = v?.color2 ?? shade(a, 0.8);
-      switch (v?.kind) {
-        case 'helm':
-          k.part(GEO.hemi(12, 5), MT, 0, 0.0, 0, 0.12, 0.14, 0.13, { color: a });
-          k.cylB(MT, 0.124, 0.025, 0, 0, 0, { color: b, seg: 12 });
-          k.boxB(MT, 0.025, 0.09, 0.012, 0, -0.04, 0.13, { color: b, rx: -0.1 });
-          break;
-        case 'hat_feather':
-          k.cylB(VC, 0.2, 0.012, 0, 0, 0, { color: a, seg: 16 });
-          k.cylB(VC, 0.1, 0.1, 0, 0.01, 0, { color: a, top: 0.85, seg: 12 });
-          k.cylB(VC, 0.102, 0.02, 0, 0.015, 0, { color: b, seg: 12 });
-          k.at(0.06, 0.06, -0.06, 0.6, 1, 0, -0.9).sphere(VC, 0.02, 0.12, 0.006, 0, 0.1, 0, { color: v?.color3 ?? '#8a6a3a' });
-          break;
-        case 'circlet':
-          k.part(GEO.torus(0.06, 4, 20), MT, 0, 0.006, 0, 0.1, 0.1, 0.1, { rx: Math.PI / 2, color: a });
-          k.sphere(GL, 0.012, 0.012, 0.012, 0, 0.01, 0.1, { color: b });
-          break;
-        case 'hood':
-          k.geo(GEO.lathe('hood', lp(0, 0, 0.16, 0, 0.15, 0.06, 0.1, 0.13, 0.03, 0.17, 0, 0.17)), VC, 0, 0, 0, 1, 1, 1, { color: a });
-          k.part(GEO.torus(0.2, 4, 14), VC, 0, 0.01, 0, 0.16, 0.16, 0.12, { rx: Math.PI / 2, color: b });
-          break;
-        default:
-          k.part(GEO.hemi(12, 5), VC, 0, 0, 0, 0.11, 0.09, 0.11, { color: a });
-          k.part(GEO.torus(0.18, 4, 14), VC, 0, 0.01, 0, 0.11, 0.11, 0.11, { rx: Math.PI / 2, color: b });
-      }
-      break;
-    }
-    case 'boots': {
-      const a = v?.color ?? c;
-      const b = v?.color2 ?? shade(a, 0.7);
-      for (const s of [-1, 1]) {
-        const bk = k.at(s * 0.065, 0, 0, s * 0.12);
-        bk.boxB(VC, 0.08, 0.06, 0.22, 0, 0, 0.03, { color: a });
-        bk.boxB(VC, 0.084, 0.012, 0.23, 0, 0, 0.03, { color: b });
-        bk.cylB(VC, 0.045, 0.16, 0, 0.04, -0.04, { color: a, seg: 8, top: 1.1 });
-        bk.cylB(VC, 0.05, 0.025, 0, 0.18, -0.04, { color: b, seg: 8 });
-      }
-      break;
-    }
-    default:
-      buildGeneric(k, item.icon.shape, c, acc);
-  }
+  const c = item.icon.color, acc = item.icon.accent, v = item.visual;
+  const own = MODELS[item.id], pendant = PENDANT[item.id];
+  if (own) own(k, c, acc);
+  else if (pendant) {
+    const metal = pendant === 'star' ? '#c8ccd4' : v?.color ?? c;
+    lay(k, W.amuletGeo(pendant, metal, v?.color2 ?? acc ?? '#c8a040'), ['fangs', 'leaf', 'fox'].includes(pendant) ? IM.vc : IM.metal);
+    if (pendant === 'star') k.sphere(IM.star, 0.0145, 0.011, 0.0145, 0, 0.0085, 0.052, { w: 16, h: 10 });
+    if (pendant === 'ward') k.sphere(IM.gloss, 0.0088, 0.0062, 0.0088, 0, 0.0078, 0.048, { color: '#5ab8f0', w: 14, h: 9 });
+    if (pendant === 'dawn') k.sphere(IM.glow, 0.0035, 0.0022, 0.0035, 0, 0.0092, 0.057, { color: '#fff0c0', w: 8, h: 5 });
+  } else if (item.id === 'lute') lay(k, G.luteGeo(v?.color ?? c, v?.color2 ?? '#5a3a22'), IM.gloss, -0.14, 0.139, 0);
+  else if (v && (item.slot === 'mainHand' || item.slot === 'offHand')) {
+    if (v.kind === 'lantern') {
+      const a = armsGeo('lantern', v.color, v.color2 ?? '#ffcc66', v.color3 ?? '#8a6a3a', 2), y = Math.max(0, ...[a.metal, a.matte].map((g) => { g?.computeBoundingBox(); return g ? -g.boundingBox!.min.y : 0; }));
+      if (a.metal) lay(k, a.metal, IM.metal, 0, y, 0);
+      if (a.matte) lay(k, a.matte, IM.vc, 0, y, 0);
+      if (a.glow) k.geo(a.glow, IM.lantern, 0, y, 0);
+    } else layArms(k, v.kind, v.color, v.color2 ?? acc ?? '#6a4a2a', v.color3 ?? '#b08a3a', v.kind.startsWith('shield'), v.kind === 'torch' ? null : IM.glow);
+  } else if (!wear(k, item)) lay(k, G.pouchGeo(c, acc ?? '#6a4a2a'), IM.soft);
 
   const g = sink.build();
   const root = new THREE.Group();
@@ -391,154 +403,4 @@ function buildItem(item: ItemDef): THREE.Object3D {
     }
   });
   return root;
-}
-
-function buildWeapon(k: Kit, kind: string, col: string, c2: string, c3: string): void {
-  const VC = IM.vc;
-  const MT = IM.metal;
-  // liegt flach entlang X, Klinge nach +X
-  const blade = (len: number, w: number) => {
-    k.boxB(MT, len, 0.012, w, len / 2 + 0.02, 0.016, 0, { color: col });
-    k.part(GEO.cyl(4, 0), MT, len + 0.02 + w * 0.6, 0.022, 0, w * 0.7, w * 1.2, 0.006, { rz: -Math.PI / 2, ry: 0, color: col, rx: Math.PI / 2 });
-    k.boxB(MT, len * 0.85, 0.014, w * 0.18, len * 0.45, 0.016, 0, { color: shade(col, 0.85) });
-  };
-  switch (kind) {
-    case 'sword':
-    case 'longsword':
-    case 'dagger': {
-      const len = kind === 'longsword' ? 0.82 : kind === 'dagger' ? 0.22 : 0.58;
-      const w = kind === 'dagger' ? 0.032 : 0.048;
-      blade(len, w);
-      k.boxB(MT, 0.03, 0.036, kind === 'dagger' ? 0.1 : 0.18, 0.005, 0.004, 0, { color: c3 });
-      const grip = kind === 'longsword' ? 0.2 : 0.11;
-      k.cyl(VC, 0.016, grip, -grip / 2 - 0.01, 0.02, 0, { rz: Math.PI / 2, color: c2, seg: 6 });
-      k.sphere(MT, 0.024, 0.024, 0.024, -grip - 0.025, 0.022, 0, { color: c3, w: 8, h: 6 });
-      break;
-    }
-    case 'axe': {
-      k.cyl(VC, 0.016, 0.5, 0.0, 0.017, 0, { rz: Math.PI / 2, color: c2, seg: 6 });
-      k.boxB(MT, 0.06, 0.03, 0.06, 0.22, 0.002, 0, { color: col });
-      k.part(GEO.cyl(3, 1), MT, 0.22, 0.017, 0.09, 0.07, 0.03, 0.07, { rx: Math.PI / 2, ry: 0, color: col });
-      break;
-    }
-    case 'hammer': {
-      k.cyl(VC, 0.017, 0.36, 0.0, 0.017, 0, { rz: Math.PI / 2, color: c2, seg: 6 });
-      k.boxB(MT, 0.08, 0.075, 0.16, 0.17, 0.0, 0, { color: col });
-      break;
-    }
-    case 'staff': {
-      k.cyl(VC, 0.022, 1.3, 0, 0.024, 0, { rz: Math.PI / 2, color: col, seg: 7, top: 0.8 });
-      k.sphere(VC, 0.04, 0.035, 0.035, 0.66, 0.03, 0, { color: c2 });
-      break;
-    }
-    case 'sickle': {
-      k.cyl(VC, 0.018, 0.16, -0.08, 0.018, 0, { rz: Math.PI / 2, color: c2, seg: 6 });
-      k.part(GEO.torus(0.07, 4, 16, Math.PI * 1.1), MT, 0.1, 0.008, -0.08, 0.12, 0.12, 0.12, { rx: Math.PI / 2, color: col });
-      break;
-    }
-    case 'hoe': {
-      k.cyl(VC, 0.018, 1.1, 0, 0.018, 0, { rz: Math.PI / 2, color: c2, seg: 6 });
-      k.boxB(MT, 0.03, 0.02, 0.16, 0.56, 0.004, 0.06, { color: col });
-      break;
-    }
-    case 'fishing_rod': {
-      k.cyl(VC, 0.012, 1.4, 0, 0.012, 0, { rz: Math.PI / 2, color: col, seg: 6, top: 0.4 });
-      k.part(GEO.torus(0.15, 4, 12), VC, -0.45, 0.02, 0.06, 0.05, 0.05, 0.05, { rx: Math.PI / 2, color: c2 });
-      break;
-    }
-    case 'ladle': {
-      k.cyl(VC, 0.012, 0.4, 0, 0.014, 0, { rz: Math.PI / 2, color: col, seg: 6 });
-      k.part(GEO.hemi(10, 4), VC, 0.24, 0.05, 0, 0.06, 0.05, 0.06, { rx: Math.PI, color: c2 });
-      break;
-    }
-    default:
-      blade(0.5, 0.045);
-  }
-}
-
-function buildGeneric(k: Kit, shape: string, c: string, acc?: string): void {
-  const VC = IM.vc;
-  const GL = IM.gloss;
-  const MT = IM.metal;
-  switch (shape) {
-    case 'bread':
-      k.sphere(VC, 0.12, 0.065, 0.075, 0, 0.045, 0, { color: c });
-      for (let i = -1; i <= 1; i++) k.box(VC, 0.012, 0.012, 0.06, i * 0.05, 0.106, 0, { ry: 0.5, color: shade(c, 1.3) });
-      break;
-    case 'cheese':
-      k.cylB(VC, 0.1, 0.07, 0, 0, 0, { color: c, seg: 16 });
-      k.cylB(VC, 0.1, 0.012, 0, 0.065, 0, { color: shade(c, 1.08), seg: 16 });
-      k.part(GEO.cyl(3, 1), VC, 0.13, 0.025, 0.06, 0.05, 0.05, 0.05, { color: shade(c, 1.1) });
-      break;
-    case 'apple':
-      k.sphere(GL, 0.042, 0.04, 0.042, 0, 0.04, 0, { color: c, w: 12, h: 8 });
-      k.rod(VC, 0, 0.075, 0, 0.006, 0.095, 0.003, 0.004, { color: '#4a3020', seg: 4 });
-      k.sphere(VC, 0.012, 0.003, 0.022, 0.01, 0.086, 0.012, { color: '#4a8a2a', ry: 0.6 });
-      break;
-    case 'stew':
-      k.geo(GEO.lathe('bowl', lp(0, 0, 0.05, 0, 0.09, 0.03, 0.1, 0.07, 0.092, 0.07, 0.083, 0.035, 0, 0.03)), VC, 0, 0, 0, 1, 1, 1, { color: '#8a6040' });
-      k.cyl(VC, 0.088, 0.008, 0, 0.058, 0, { color: c, seg: 14 });
-      for (let i = 0; i < 4; i++) k.sphere(VC, 0.012, 0.01, 0.012, Math.cos(i * 1.9) * 0.04, 0.064, Math.sin(i * 1.9) * 0.04, { color: i % 2 ? '#c8783a' : '#e8c060', w: 5, h: 4 });
-      k.rod(VC, 0.02, 0.06, 0.02, 0.12, 0.12, 0.08, 0.008, { color: '#b08a5a', seg: 4 });
-      break;
-    case 'mug':
-      k.cylB(VC, 0.055, 0.13, 0, 0, 0, { color: '#8a6440', seg: 10, top: 0.92 });
-      k.cyl(MT, 0.058, 0.014, 0, 0.025, 0, { color: '#6a6a6a', seg: 10 });
-      k.cyl(MT, 0.054, 0.014, 0, 0.105, 0, { color: '#6a6a6a', seg: 10 });
-      k.part(GEO.torus(0.22, 4, 10, Math.PI), VC, 0.06, 0.065, 0, 0.035, 0.04, 0.035, { rz: -Math.PI / 2, color: '#6a4a30' });
-      k.cyl(VC, 0.05, 0.015, 0, 0.13, 0, { color: acc ?? '#f0e8d8', seg: 10 });
-      break;
-    case 'fish':
-      k.sphere(VC, 0.13, 0.03, 0.045, 0, 0.03, 0, { color: c });
-      k.part(GEO.cyl(3, 0), VC, -0.15, 0.03, 0, 0.05, 0.06, 0.012, { rz: Math.PI / 2, color: shade(c, 0.85) });
-      k.sphere(VC, 0.008, 0.008, 0.004, 0.1, 0.04, 0.04, { color: '#202020' });
-      break;
-    case 'cake':
-      k.cylB(VC, 0.09, 0.06, 0, 0, 0, { color: c, seg: 16 });
-      k.cylB(VC, 0.092, 0.015, 0, 0.055, 0, { color: shade(c, 1.25), seg: 16 });
-      for (let i = 0; i < 5; i++) k.sphere(GL, 0.012, 0.008, 0.012, Math.cos(i * 1.25) * 0.05, 0.072, Math.sin(i * 1.25) * 0.05, { color: '#e8a830', w: 5, h: 4 });
-      break;
-    case 'leather':
-      k.geo(rockGeo(55, 1, 0.12), VC, 0, 0.025, 0, 0.16, 0.025, 0.12, { color: c });
-      k.cyl(VC, 0.035, 0.24, 0, 0.06, -0.06, { rz: Math.PI / 2, color: shade(c, 0.9), seg: 8 });
-      break;
-    case 'wool':
-      k.sphere(VC, 0.065, 0.06, 0.065, 0, 0.06, 0, { color: c, w: 10, h: 8 });
-      for (let i = 0; i < 4; i++) k.part(GEO.torus(0.06, 3, 16), VC, 0, 0.06, 0, 0.066, 0.066, 0.066, { rx: i * 0.8, ry: i * 1.1, color: shade(c, 0.92) });
-      k.rod(VC, 0.05, 0.03, 0.03, 0.14, 0.004, 0.08, 0.006, { color: c, seg: 4 });
-      break;
-    case 'bell':
-      // Viehglocke: liegt gekippt im Gras, Lederband daneben
-      k.geo(GEO.lathe('cowbell', lp(0.058, 0, 0.062, 0.006, 0.055, 0.016, 0.046, 0.05, 0.036, 0.082, 0.02, 0.098, 0, 0.1), 12), MT, 0, 0.05, 0, 1, 1, 1, { rz: 1.25, color: c });
-      k.sphere(MT, 0.014, 0.014, 0.014, 0.012, 0.03, 0, { color: shade(c, 0.6), w: 6, h: 5 });
-      k.part(GEO.torus(0.2, 4, 12), VC, -0.115, 0.012, 0.02, 0.05, 0.05, 0.05, { rx: Math.PI / 2, color: acc ?? '#8a3a22' });
-      break;
-    case 'feather':
-      for (let f = 0; f < 2; f++) {
-        const kk = k.at(f * 0.03, 0.006 + f * 0.006, f * 0.04, f * 0.5);
-        kk.rod(VC, -0.12, 0, 0, 0.12, 0, 0, 0.003, { color: '#d8d0c0', seg: 4 });
-        kk.sphere(VC, 0.1, 0.004, 0.022, 0.03, 0.002, 0.0, { color: c });
-      }
-      break;
-    case 'candle':
-      for (let i = 0; i < 2; i++) {
-        k.cyl(VC, 0.016, 0.16, 0, 0.016, i * 0.04 - 0.02, { rz: Math.PI / 2, ry: i * 0.2, color: c, seg: 8 });
-        k.box(VC, 0.012, 0.004, 0.004, 0.085, 0.016, i * 0.04 - 0.02, { color: '#2a2a2a' });
-      }
-      break;
-    case 'rope':
-      for (let i = 0; i < 3; i++) k.part(GEO.torus(0.2, 5, 16), VC, 0, 0.02 + i * 0.03, 0, 0.09 - i * 0.008, 0.09 - i * 0.008, 0.09 - i * 0.008, { rx: Math.PI / 2, color: shade(c, 1 - i * 0.06) });
-      break;
-    case 'key':
-      k.part(GEO.torus(0.25, 4, 10), MT, -0.05, 0.01, 0, 0.03, 0.03, 0.03, { rx: Math.PI / 2, color: c });
-      k.boxB(MT, 0.1, 0.012, 0.012, 0.02, 0.004, 0, { color: c });
-      k.boxB(MT, 0.02, 0.012, 0.03, 0.06, 0.004, 0.012, { color: c });
-      break;
-    default:
-      // Stoffbündel
-      k.sphere(VC, 0.1, 0.07, 0.085, 0, 0.065, 0, { color: c });
-      k.sphere(VC, 0.03, 0.035, 0.03, 0, 0.14, 0, { color: shade(c, 0.85) });
-      k.part(GEO.torus(0.25, 4, 10), VC, 0, 0.12, 0, 0.035, 0.035, 0.035, { rx: Math.PI / 2, color: acc ?? '#6a4a2a' });
-  }
-  void MT;
 }
