@@ -188,7 +188,7 @@ function wrapDrawProfiler(renderer: THREE.WebGLRenderer): () => void {
 }
 
 export class Game implements UIGameApi {
-  readonly version = '3.2.0';
+  readonly version = '3.3.0';
   private graphics: Graphics;
   private input: Input;
   private audio = new AudioEngine();

@@ -93,19 +93,28 @@ export function buildHeadwear(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hw: 
       mb.surface = SURF.cloth;
       const sB = bs.s;
       const cols = lod(mb, 12, 24, 44);
-      const yTop = c.y + hs.hh + 0.03 * k;
+      const yTop = c.y + hs.hh + (bs.race.id === 'tiefling' ? 0.042 : 0.03) * k;
       const yChin = c.y - hs.hh * 0.8;
       const yNeck = Math.min(yChin - 0.012 * k, bs.shoulderY + 0.045 * sB);
       const yHem = bs.shoulderY - 0.105 * sB;
-      const drape = shoulderDrape(bs, torsoStations(bs), 0.024 * sB);
+      const drape = shoulderDrape(bs, torsoStations(bs), 0.032 * sB);
       const nH = lod(mb, 6, 11, 18), nC = lod(mb, 2, 5, 9);
       const ringsY: number[] = [];
-      for (let q = 0; q < nH; q++) ringsY.push(lerp(yTop, yNeck, q / nH));
+      for (let q = 0; q < nH; q++) ringsY.push(lerp(yTop, yNeck, Math.pow(q / nH, 1.3)));
       for (let q = 0; q <= nC; q++) ringsY.push(lerp(yNeck, yHem, Math.pow(q / nC, 1.1)));
       const rows = ringsY.length;
       const extra = Math.max(0, pad - 0.012 * k);
       const seed = bs.seed * 11;
       const openAt = (y: number) => smoothstep(c.y + hs.hh * 0.8, c.y + hs.hh * 0.38, y) * (1 - smoothstep(yChin + 0.03 * k, yChin - 0.01 * k, y)) * 1.05;
+      // unter der Kapuze liegende Hörner brauchen Platz
+      const horns = bs.race.id === 'tiefling' && bs.optS('hornStyle', 'curved') !== 'none' ? 0.02 * k : 0;
+      // Kinn von der Seite: Der Stoff liegt davor und zieht sich darunter zum Hals zurück
+      const chin = hs.dragon ? [] : Array.from({ length: 25 }, (_, q) => hs.surf(0, 1.75 + q * 0.045, 0, new THREE.Vector3()));
+      const chinAt = (y: number): number => {
+        let z = -9;
+        for (const p of chin) z = Math.max(z, p.z - Math.max(0, Math.abs(p.y - y) - 0.004 * k) * (p.y > y ? 0.8 : 3));
+        return z;
+      };
       const wrap = (y: number, u: number, inset: number, out: THREE.Vector3) => {
         const open = openAt(y);
         const a = open + u * (PI * 2 - 2 * open);
@@ -114,9 +123,11 @@ export function buildHeadwear(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hw: 
         const yh = c.y - hs.hh * 0.6;
         // Kopfteil (Ellipse um den Schädel)
         const cr = craniumAt(hs, Math.max(yh, Math.min(y, c.y + hs.hh * 0.98)));
-        const bul = y > c.y + hs.hh ? smoothstep(yTop + 0.004 * k, c.y + hs.hh, y) : 1;
-        const hx = (cr.rx + 0.022 * k + extra) * (0.35 + 0.65 * bul) + 0.01 * k;
-        const hz = (cr.rz + 0.03 * k + extra) * (0.35 + 0.65 * bul) + 0.012 * k;
+        // oben schließt sich die Kapuze als Kuppel
+        const y0 = c.y + hs.hh * 0.35, dome = y > y0 ? Math.sqrt(Math.max(0, 1 - Math.pow((y - y0) / (yTop - y0), 2))) : 1;
+        const wide = y > y0 ? craniumAt(hs, y0) : cr;
+        const hx = (wide.rx + 0.032 * k + extra + horns) * dome;
+        const hz = (wide.rz + 0.042 * k + extra + horns * 0.4) * dome;
         const t = (yTop - y) / (yTop - yh);
         const tip = t < 0.32 ? 0.04 * k * (1 - t / 0.32) * back : 0;
         let x = sa * (hx - inset), z = cr.cz - 0.008 * k + ca * (hz - inset) - tip;
@@ -134,6 +145,10 @@ export function buildHeadwear(mb: MeshBuilder, bs: BodySpec, hs: HeadShape, hw: 
           const f = 0.0028 * k * Math.sin(a * 7 + 1.5 * Math.sin(t * 3 + seed)) * back * smoothstep(0.1, 0.5, t);
           x += sa * f;
           z += ca * f;
+        }
+        if (ca > 0.2 && chin.length && y < yChin + 0.05 * k && y > yHem) {
+          const q = 1 - Math.pow(x / (0.075 * k), 2);
+          if (q > 0) z = Math.max(z, c.z + (chinAt(y) + 0.013 * k - c.z) * Math.sqrt(q) - inset);
         }
         return out.set(x, y, z);
       };
