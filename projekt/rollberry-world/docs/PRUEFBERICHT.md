@@ -25,7 +25,7 @@ Hindernisse und Wege sind unverändert. Bild: `docs/bilder/bewegung_330.jpg` (li
 | Finger stehen neben dem Griff oder stecken darin | drei Fingerknochen je Hand, feste Posen ohne Bezug zum Gegenstand | 14 Fingerknochen je Hand; der Griff wird aus der gemessenen Dicke gelöst (`hands_grip.ts`); Test über alle Handgrößen und 4,5 bis 32 mm Radius |
 | Umhang steht beim Laufen als steife Fläche ab, die Robe sticht hindurch | ein gemeinsamer Winkel für den ganzen Umhang | Stoff aus 5 × 3 bis 5 × 5 Knoten mit Hindernissen (`swing.ts`, `swing_body.ts`); Test |
 | Schwanz von Drachenblütigen und Tieflingen sticht durch den Umhang | keine Berücksichtigung | der Stoff liegt einseitig auf dem Schwanz; Test |
-| Kinn und Hörner stechen durch die Kapuze, ihre Spitze ist flach und offen | Kapuze kannte nur Hirnschädel, nicht Kinn und Hörner; der oberste Ring blieb offen | Stoff liegt vor dem Kinn, Kuppel oben geschlossen, Platz für Hörner; Bildvergleich an sechs Völkern |
+| Kinn und Hörner stechen durch die Kapuze, ihre Spitze ist flach und offen | Kapuze kannte nur Hirnschädel, nicht Kinn und Hörner; der oberste Ring blieb offen | Stoff liegt vor dem Kinn, Kuppel oben geschlossen, Platz für Hörner; Bildvergleich an fünf Völkern (Mensch, Zwerg, Ork, Gnom, Tiefling) |
 | Umhang bei Drachenblütigen zappelt im Stehen (unterwegs) | Knoten rutschten auf die Unterseite des Schwanzes und wurden zurückgeworfen | dieselbe einseitige Auflage, ohne Rückstoß; Test |
 | Pferdeschwanz steht nach dem Anhalten waagrecht ab (unterwegs) | die Glättung ließ die modellierte Biegung nicht zu | Grenze richtet sich nach der modellierten Form; Test |
 | Umhang ragt im Liegen als Zipfel nach oben (unterwegs) | Beine drückten den Stoff nach „hinten“, liegend also nach oben | im Liegen zählt nur der Boden; Test |
@@ -79,7 +79,11 @@ des Umhangs zum Drachenschwanz); Tests und Browser-Durchläufe liefen danach vol
 
 **Bekannt und offen**
 
-- Lange Roben folgen weiter starr den Beinen: Bei großen Schritten kommen Stiefel und Knie durch den Rock (schon in 3.2).
+- Lange Roben und Kleider folgen weiter starr den Beinen: Bei großen Schritten kommen Stiefel und Knie durch den Rock, beim
+  Laufen klafft vorn ein Loch und die Schürze faltet sich in den Schoß (schon in 3.2). Bild: `docs/bilder/roben_ausgangslage_330.jpg`,
+  Plan: `docs/PLAN_ROBEN.md`.
+- Bei nach vorn gestrecktem Arm bleibt an Kragen und Achsel ein Spalt; Fingernägel haben in äußerster Nahsicht leicht gezackte
+  Kanten.
 
 ## Räume, Hände, Requisiten und Gegenstände (Version 3.2.0, 26. Dezember 2026)
 

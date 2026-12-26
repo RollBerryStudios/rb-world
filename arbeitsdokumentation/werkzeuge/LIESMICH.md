@@ -179,3 +179,17 @@ Die Beschreibung stammt aus dem Kopfkommentar der Datei. Wo es keinen gab, ist s
 | `dbg3.mjs` | Fehlersuche im Spiel (kurzlebige Einzelprobe). ° |
 | `dbg4.mjs` | Fehlersuche im Spiel (kurzlebige Einzelprobe). ° |
 | `dbg5.mjs` | Fehlersuche im Spiel (kurzlebige Einzelprobe). ° |
+
+## Bildbögen und Messung ab 3.0 (`grafik_3x/`)
+
+Diese Werkzeuge sind geprüft (26. Dezember 2026) und für weitere Runden gedacht. Sie brauchen Node.js, Playwright mit Chromium und für die
+Bögen Python mit Pillow. Ausgaben landen in `./shots/` des Ordners, aus dem sie gestartet werden.
+
+| Datei | Zweck |
+|---|---|
+| `lib.mjs` | Browser öffnen, Konsolenfehler sammeln |
+| `figs.mjs`, `sheet.py` | Prüfseiten aus `dev/` aufnehmen und zu einem Bogen zusammensetzen, zum Beispiel Bildfolgen aus `dev/motion.html` |
+| `messung.mjs` | Bildzeit, Aufrufe und Dreiecke in zwölf Szenen, für den Vergleich zweier Fassungen |
+| `messung_tabelle.py` | Vergleichstabellen für Änderungsprotokoll und Prüfbericht aus den Messausgaben |
+| `start_stufen.mjs` | Einzeldatei per `file://` starten, Fehler und Netzanfragen zählen |
+| `spielbilder.mjs` | Bilder aus dem laufenden Spiel |

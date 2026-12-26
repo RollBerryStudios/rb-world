@@ -29,7 +29,7 @@ daneben.
 | `arbeitsdokumentation/ARBEITSWEISE.md` | Ablauf einer Runde, Prüfkette, Prüfumgebung und ihre Grenzen |
 | `arbeitsdokumentation/notizen/` | Rohnotizen aus den Runden 2.23 und 2.24 |
 | `arbeitsdokumentation/abnahmeblaetter/` | Abnahmeblatt (ab 2.17.0) und Gefährten-Leitfaden (ab 2.19.0), wie sie mit jeder Version ausgeliefert wurden |
-| `arbeitsdokumentation/werkzeuge/` | 114 Skripte für Proben im Browser, Auswertungen und Änderungen, mit Übersicht |
+| `arbeitsdokumentation/werkzeuge/` | Skripte für Proben im Browser, Auswertungen und Änderungen, mit Übersicht (114 aus 2.2 bis 2.24, dazu Bildbögen und Messung ab 3.0 in `grafik_3x/`) |
 | `arbeitsdokumentation/protokolle/` | Rohausgaben der Prüfläufe, mit Übersicht |
 
 ## Wo steht was
@@ -45,7 +45,8 @@ Die Pfade gelten ab `projekt/rollberry-world/`, wenn nichts anderes dabeisteht.
 | Welche Regeln gelten für Gespräche, Tagespläne und Zurufe? | `docs/UEBERGABE.md`, Abschnitt 5 |
 | Wie füge ich Völker, Figuren, Aufträge, Orte hinzu? | `docs/ERWEITERN.md` |
 | Wie sprechen und handeln die sieben Gefährten? | `docs/GEFAEHRTEN.md` |
-| Was ist offen, was käme als Nächstes? | `docs/FAHRPLAN.md` |
+| Was ist offen, was käme als Nächstes? | `docs/FAHRPLAN.md`, Abschnitt „Offen“ |
+| Woran wurde zuletzt gearbeitet, was ist pausiert? | `docs/PLAN_ROBEN.md` (lange Roben als Stoff) |
 | Wie wurde gearbeitet und geprüft? | `arbeitsdokumentation/ARBEITSWEISE.md` und `ARBEITSPROTOKOLL.md` im Paket |
 
 ## Projekt bauen und prüfen

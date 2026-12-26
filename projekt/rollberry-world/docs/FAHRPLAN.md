@@ -6,6 +6,9 @@ Stand: Version 3.3.0, 26. Dezember 2026 (siehe `docs/ABNAHME.md`).
 Umhänge als Stoff, schwingende Haare und Bärte, Wind. Offen und als Nächstes sinnvoll: Leistung auf echter Hardware messen,
 danach Klang; an den Figuren bleiben lange Roben, die noch starr den Beinen folgen.
 
+**Pause seit 26. Dezember 2026.** Die Arbeit an den Roben ist nach der Bestandsaufnahme angehalten, ohne Änderung am Quelltext.
+Befund, Lösungsweg und Abnahme: [`docs/PLAN_ROBEN.md`](PLAN_ROBEN.md).
+
 **Ziel dieser Runde (3.2):** alles, was noch aus der Fassung 2.x stammte, auf den Stand von 3.0 und 3.1 bringen. Erreicht:
 Innenräume mit Möbeln und Licht, Hände, Waffen, Requisiten, Gruft, Stollen und Alte Warte, alle Gegenstandsmodelle und 75
 Symbole. Offen und als Nächstes sinnvoll: Leistung auf echter Hardware messen, danach Bewegung (Finger, Haare, Umhänge) und Klang.
@@ -61,7 +64,7 @@ Bewohner, die sichtbar unterwegs sind, und ein Auftrag, der beides verbindet. Er
 drei Bewohner mit Tageslauf (einer zieht durchs ganze Tal), Auftrag „Wolle für den Winter“.
 
 **Ziel der laufenden Arbeit:** erst die offenen Aufgaben abarbeiten, dann den Inhalt erweitern. Offen sind noch
-(in dieser Reihenfolge): Messung auf echter Hardware, Innenräume und Hände, Klang, Firefox und Safari. Der Controller ist seit 2.16 erledigt (an echter Hardware noch zu prüfen). Inhaltlich als Nächstes: die Passherberge und Hohenstein als zweites Gebiet, sobald mehrere
+(in dieser Reihenfolge): Messung auf echter Hardware, lange Roben, Klang, Firefox und Safari. Der Controller ist seit 2.16 erledigt (an echter Hardware noch zu prüfen). Inhaltlich als Nächstes: die Passherberge und Hohenstein als zweites Gebiet, sobald mehrere
 Regionen geladen werden können.
 
 **Zielbild:** ein hochwertiges Produkt mit Tiefe, Immersion und Abwechslung, bei guter Leistung.
@@ -112,9 +115,10 @@ Regionen geladen werden können.
 
 | Nr. | Vorhaben | Warum | Aufwand (Schätzung) |
 |---|---|---|---|
-| 1 | **Messung auf der Zielhardware** mit dem eingebauten Leistungstest (Einstellungen → Grafik), „Hoch“ in 1080p und 1440p | Seit 3.0 dringender: Software-Rendering zeigt „Hoch“ +19 … +118 % gegen 2.24. Auch die Kosten von 2.2 sind nur unter Software-WebGL gemessen (+10 … +18 % je Bild). Vor weiteren Effekten auf „Hoch“ muss feststehen, wie viel Reserve bleibt. | ½ Tag, braucht den Rechner |
+| 1 | **Messung auf der Zielhardware** mit dem eingebauten Leistungstest (Einstellungen → Grafik), „Hoch“ in 1080p und 1440p | Seit 3.0 dringender: 3.0 brauchte im Software-Rendering auf „Hoch“ bis gut das Doppelte von 2.24, 3.1 und 3.2 kamen obendrauf (Werte je Version im Prüfbericht). Auch die Kosten von 2.2 sind nur unter Software-WebGL gemessen (+10 … +18 % je Bild). Vor weiteren Effekten auf „Hoch“ muss feststehen, wie viel Reserve bleibt. | ½ Tag, braucht den Rechner |
 | 1b | **Ältere Gespräche inhaltlich gegenlesen**: wer weiß was, und ab wann | Die Regeln R1–R15 prüfen Form, Voraussetzungen und Ortsbezug. Dass eine Figur nur weiß, was sie wissen kann, prüft außerhalb der ersten Gespräche noch nichts; die älteren Gespräche sind nicht Satz für Satz neu gelesen. | 1–2 Tage |
-| 2 | **Lange Roben und Röcke als Stoff** | Umhänge und Haare bewegen sich seit 3.3. Roben folgen weiter starr den Beinen; bei großen Schritten kommen Stiefel und Knie durch. Die Stoffsimulation dafür ist da. | 1–2 Tage |
+| 2 | **Lange Roben und Kleider als Stoff** (pausiert, Plan liegt vor: [`docs/PLAN_ROBEN.md`](PLAN_ROBEN.md)) | Umhänge und Haare bewegen sich seit 3.3. Roben folgen weiter starr den Beinen; bei großen Schritten kommen Stiefel und Knie durch. Die Stoffsimulation dafür ist da. | 1–2 Tage |
+| 2a | **Kleine Mängel an den Figuren**: Spalt an Kragen und Achsel bei nach vorn gestrecktem Arm; Kanten der Fingernägel in äußerster Nahsicht leicht gezackt | Fällt nur aus der Nähe auf; am besten zusammen mit Punkt 2. | ½ Tag |
 | 2b | **Oberfläche, Schritt 4**: Porträts der Gesprächspartner im Tagebuch und im Verlauf, Vorschau der Figur in den Spielständen, Ladebild | Karte, HUD und Heldenvorschau sind seit 2.5/2.6 aufgewertet, die Gegenstandsbilder seit 3.2 neu gezeichnet. | 3–5 Tage |
 | 3 | **Klang**: Raumhall je Innenraum, Schritte je Untergrund, Musik mit Motiven je Ort und für die Hauptgeschichte | Zweitgrößter Hebel für Immersion. Braucht ein Ohr – Änderungen an der Synthese sind ohne Anhören nicht zu beurteilen. | 3–5 Tage |
 | 4 | **Alle Fenster mit dem Controller**: Heldenbogen, Tagebuch, Karte und Einstellungen | Der Controller steuert seit 2.16/2.17 Spiel, Gespräche, Menüs, Inventar und Handel; diese vier Fenster brauchen noch die Maus. Geprüft ist bisher nur mit vorgetäuschtem Gamepad. | 1–2 Tage |

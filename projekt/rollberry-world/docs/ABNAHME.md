@@ -122,7 +122,7 @@ Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen 
 
 | Punkt | Stand |
 |---|---|
-| Lange Roben und Röcke als Stoff | Umhänge und Haare bewegen sich seit 3.3; Roben folgen starr den Beinen, bei großen Schritten kommen Stiefel und Knie durch |
+| Lange Roben und Röcke als Stoff | Umhänge und Haare bewegen sich seit 3.3; Roben folgen starr den Beinen, bei großen Schritten kommen Stiefel und Knie durch. Pausiert, Plan: `docs/PLAN_ROBEN.md` |
 | Hohenstein als zweites Gebiet | erzählerisch vorbereitet („Antwort aus dem Archiv“); das Spiel lädt bisher eine Region |
 | Bedienung aller Fenster nur mit Controller | Gespräche, Menüs, Inventar und Handel gehen; Heldenbogen, Tagebuch, Karte und Einstellungen brauchen die Maus |
 | Aufteilen von `src/game.ts` (rund 3 700 Zeilen) | reine Pflege, ohne Wirkung im Spiel |

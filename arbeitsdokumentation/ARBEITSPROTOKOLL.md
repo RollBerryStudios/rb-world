@@ -167,3 +167,13 @@ Umhang über dem Drachenschwanz und den Pferdeschwanz, der nach dem Anhalten waa
 Stand: TypeScript ohne Fehler; 1226 von 1226 Unit-Tests in 69 Suites; Browser-Test 32 von 32 auf „Niedrig“ und 31 von 31
 mit Start auf „Hoch“; die Einzeldatei startet ohne Netz als 3.3.0. Geliefert: `spiel/rollberry-world-standalone_3.3.0.html`
 neben den früheren Fassungen und `abnahmeblaetter/ABNAHME_3.3.0.md`. Befunde, Messwerte und offene Punkte stehen im Prüfbericht.
+
+## Pause nach 3.3.0 (26. Dezember 2026)
+
+Auftrag: mit den langen Roben weitermachen; kurz darauf: pausieren, offene Aufgaben dokumentieren, alles nach `main` bringen.
+
+Stand der Roben: Bestandsaufnahme mit Bildfolgen und Entwurf des Lösungswegs, keine Änderung am Quelltext. Beides steht in
+`docs/PLAN_ROBEN.md`, die vollständige Liste offener Aufgaben im Fahrplan. Dabei berichtigt: Übergabe und Fahrplan nannten Hände,
+Faltenwurf und Innenräume noch als offen, der Prüfbericht zu 3.3.0 sechs statt fünf Völker beim Kapuzenvergleich. Die
+Werkzeuge für Bildbögen und Messung, bisher nur im Arbeitsordner, liegen jetzt unter `werkzeuge/grafik_3x/`. Ein versehentlich
+eingechecktes Prüfbild aus 3.1.0 (`shots/alpha_menu.png`) ist entfernt.

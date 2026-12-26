@@ -12,6 +12,7 @@ gebracht. Wo ein Messwert noch aus 2.1.0 stammt, steht das dabei.)
 | [`docs/ABNAHME.md`](ABNAHME.md) | Abnahmeblatt: Lieferumfang, Prüfstand, Selbstprüfung in zehn Minuten, Offenes |
 | [`docs/PRUEFBERICHT.md`](PRUEFBERICHT.md) | alle tatsächlich durchgeführten Prüfungen je Version mit Ergebnissen, Messwerten und dem, was nicht geprüft wurde |
 | [`docs/FAHRPLAN.md`](FAHRPLAN.md) | Ziel jeder Runde, Erledigtes, Offenes in empfohlener Reihenfolge |
+| [`docs/PLAN_ROBEN.md`](PLAN_ROBEN.md) | Pausierte Arbeit: lange Roben als Stoff – Befund, Lösungsweg, Abnahme |
 | [`docs/ERWEITERN.md`](ERWEITERN.md) | Anleitung: Völker, Klassen, Gegenstände, Bewohner, Dialoge, Aufträge, Tipps, Kreaturen, Hürden, Gebäude, Dungeons, Leistung, Robustheit |
 | [`docs/GEFAEHRTEN.md`](GEFAEHRTEN.md) | Spielleitfaden der sieben Gefährten und seine Umsetzung: Stimme, Gestik, Questlinien, Gesprächsregeln |
 | [`docs/SPEC_WELT.md`](SPEC_WELT.md), [`docs/SPEC_INTERN.md`](SPEC_INTERN.md) | Baupläne aus der Entstehung (Schnittstellen, Regeln); maßgeblich ist heute der Code |
@@ -213,7 +214,8 @@ muss dazu passen – die folgenden Regeln laufen als Tests mit `npm test`.
   Umgebungsverdeckung, Schärfentiefe und dichte Wiese sind nur unter Software-Rendering gemessen); ein echter
   Controller (geprüft mit vorgetäuschtem Gamepad); **Firefox und Safari** (alle Prüfungen liefen in Chromium; ohne
   `WEBGL_multi_draw` zeichnet das Spiel die statischen Zellen einzeln); Klang nach Gehör.
-- **Figuren:** Kleidung (Ärmel, Faltenwurf), Hände und lange Haare im Fall sind nicht überarbeitet.
+- **Figuren:** Lange Roben und Kleider folgen starr den Beinen, bei großen Schritten kommen Stiefel und Knie durch. Die Arbeit
+  daran ist pausiert; Befund und Lösungsweg stehen in [`docs/PLAN_ROBEN.md`](PLAN_ROBEN.md).
 - **Inhalt:** Hohenstein als zweites Gebiet ist erzählerisch vorbereitet („Antwort aus dem Archiv“), das Spiel lädt
   bisher eine Region. Die Gefährten gehen nicht sichtbar mit in den Stollen; die acht Wachen des fünften Ausgangs
   sind nicht als einzelne Nächte spielbar; sichtbare Folgen dieses Ausgangs im Dorf (Liste an der Ratstür,
@@ -236,7 +238,7 @@ Die vollständige, begründete Liste steht in [`docs/FAHRPLAN.md`](FAHRPLAN.md).
 |---|---|
 | 1 | Leistungstest auf der Zielhardware („Hoch“ in 1080p und 1440p), Firefox und Safari, echter Controller, Klang anhören |
 | 2 | Ältere Gespräche inhaltlich gegenlesen: wer weiß was, und ab wann |
-| 3 | Figuren: Ärmel und Faltenwurf, Hände, lange Haare |
+| 3 | Lange Roben und Kleider als Stoff ([`docs/PLAN_ROBEN.md`](PLAN_ROBEN.md)) |
 | 4 | Die Gefährten weiter ins Spiel holen: Begleitung in den Stollen, spielbare Wachen, Folgen des fünften Ausgangs im Dorf |
 | 5 | Klang: Raumhall, Schritte je Untergrund, Motive je Ort |
 | strategisch | Hohenstein als zweite Region; davor `src/game.ts` aufteilen |
