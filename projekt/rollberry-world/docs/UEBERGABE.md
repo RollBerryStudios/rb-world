@@ -228,6 +228,8 @@ muss dazu passen – die folgenden Regeln laufen als Tests mit `npm test`.
 - **Leistung:** Auf schwachen Zweikern-CPUs bleiben Silberstollen und Taverne CPU-gebunden (≈ 26–35 Bilder/s,
   gemessen zum Stand 2.1.0).
 - **Pflege:** `src/game.ts` hat rund 3 700 Zeilen und sollte vor einer zweiten Region aufgeteilt werden.
+- **Tests unter Last:** Viele Tests haben die Standardgrenze von 5 s. Laufen nebenher mehrere Testläufe oder Builds, können einzelne
+  daran scheitern („Test timed out“). Dann `npm test` ohne Nebenlast wiederholen (rund 30 s auf vier Kernen).
 - Spielstände liegen im Browser; wer den Browserspeicher löscht, verliert sie (Export als Sicherung).
 
 ## 7. Empfohlene nächste Schritte
