@@ -10,7 +10,7 @@ import {
 
 /** PERF2 Rolle B: Indizieren, Detailstufen, Zellen und Abschnittsauswahl der statischen Chargen */
 
-const R: LodRanges = { near: 140, detail: 90, fine: 40, shadow: 70, detailShadow: 35 };
+const R: LodRanges = { near: 140, detail: 90, fine: 40, form: 26, best: 2, shadow: 70, detailShadow: 35 };
 
 function cameraAt(x: number, y: number, z: number, lookX: number, lookZ: number): THREE.PerspectiveCamera {
   const cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 1000);

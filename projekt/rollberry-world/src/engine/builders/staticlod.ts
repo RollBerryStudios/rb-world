@@ -41,6 +41,15 @@ export const CLS_FINE = 6;
 export const CLS_FAR = 7;
 export const CLS_MID = 8;
 export const CLASS_COUNT = 9;
+/**
+ * Formbits (3.2, siehe plainform.ts): Kleine, feine Teile liegen in bis zu drei Formen vor. Die Bits 4–6 der Klasse
+ * sagen, in welcher Formstufe der Zelle (`StaticLod.form`) ein Abschnitt gilt; ohne Formbits gilt er immer.
+ * 0 = grobe Fernform (auch fürs Schattenbild), 1 = genaue einfache Form („Niedrig“ in der Nähe), 2 = volle Form.
+ */
+export const CLS_BASE = 15;
+export const FORM_FAR = 16;
+export const FORM_NEAR = 32;
+export const FORM_FULL = 64;
 
 /** Rangfolge der Stufen (gröber → feiner) */
 export const DETAIL_RANK: Record<SinkDetail, number> = { core: 0, far: 0, near: 1, mid: 1, detail: 2, fine: 3 };
@@ -76,6 +85,10 @@ export interface LodRanges {
   near: number;
   detail: number;
   fine: number;
+  /** gute Form kleiner Teile statt der groben Fernform bis … */
+  form: number;
+  /** … und zwar die volle (2) oder die einfache (1), siehe FORM_* */
+  best: number;
   /** Kernteile werfen Schatten bis … */
   shadow: number;
   /** Details werfen Schatten bis … */
@@ -88,6 +101,8 @@ export interface LodRanges {
  */
 const FINE_FACTOR: Partial<Record<GraphicsQuality, number>> = { high: 0.45, medium: 0.36, low: 0.34 };
 const DETAIL_SHADOW_FACTOR = 0.5;
+/** Reichweite der guten Form kleiner Teile (m, Abstand zur Zelle) */
+const FORM_RANGE: Partial<Record<GraphicsQuality, number>> = { high: 26, medium: 9, low: 7 };
 /**
  * Detail-Reichweite der Gebäude als Anteil von `detailDistance`. Seit 3.1.0 hängt daran die ausgearbeitete Nahform
  * (behauene Balken, gedeckte Dächer). Auf „Mittel“ und „Niedrig“ beginnt sie später – dort zählt jedes Dreieck, und in
@@ -101,6 +116,8 @@ export function lodRanges(q: GraphicsQuality): LodRanges {
     near: p.buildingLodDistance,
     detail: Math.round(p.detailDistance * (DETAIL_FACTOR[q] ?? 1)),
     fine: Math.round(p.detailDistance * (FINE_FACTOR[q] ?? 0.45)),
+    form: FORM_RANGE[q] ?? 26,
+    best: q === 'low' ? 1 : 2,
     shadow: p.shadowDistance,
     detailShadow: Math.round(p.shadowDistance * DETAIL_SHADOW_FACTOR),
   };
@@ -127,7 +144,11 @@ export function cellShadow(d: number, prev: number, r: LodRanges, h: number): nu
 }
 
 /** Ist ein Abschnitt der Klasse `cls` bei Stufe `level` bzw. Schatten-Bits `sh` zu zeichnen? */
-export function classVisible(cls: number, level: number, sh: number, shadowPass: boolean): boolean {
+export function classVisible(cls: number, level: number, sh: number, shadowPass: boolean, form = 2): boolean {
+  if (cls > CLS_BASE) {
+    if ((cls & (FORM_FAR << (shadowPass ? 0 : form))) === 0) return false;
+    cls &= CLS_BASE;
+  }
   if (shadowPass) {
     if (cls === CLS_CORE || cls === CLS_FAR) return (sh & 1) !== 0;
     if (cls === CLS_NEAR_CAST) return (sh & 1) !== 0 && level >= 1;
@@ -201,6 +222,40 @@ export function weld(src: Float32Array[], sizes: number[], count: number, out: U
   // Vergleich prüft trotzdem alle. Ohne Zwischenpuffer (Ladezeit: heißer Pfad beim Zusammenführen ganzer Bereiche)
   const hashParts = Math.min(3, bits.length);
   const nb = bits.length;
+  // Üblicher Fall Position/Normale/UV (+ Farbe): dieselbe Rechnung ausgeschrieben – halbiert die Zeit
+  if (nb >= 3 && nb <= 4 && sizes[0] === 3 && sizes[1] === 3 && sizes[2] === 2 && (nb === 3 || sizes[3] === 3)) {
+    const P = bits[0], N = bits[1], U = bits[2], C = nb === 4 ? bits[3] : null;
+    for (let v = 0; v < count; v++) {
+      const a = v * 3, b = v * 2;
+      const p0 = P[a], p1 = P[a + 1], p2 = P[a + 2], n0 = N[a], n1 = N[a + 1], n2 = N[a + 2], u0 = U[b], u1 = U[b + 1];
+      let h = Math.imul(p0 ^ 2166136261, 16777619);
+      h = Math.imul(h ^ p1, 16777619);
+      h = Math.imul(h ^ p2, 16777619);
+      h = Math.imul(h ^ n0, 16777619);
+      h = Math.imul(h ^ n1, 16777619);
+      h = Math.imul(h ^ n2, 16777619);
+      h = Math.imul(h ^ u0, 16777619);
+      h = Math.imul(h ^ u1, 16777619);
+      let slot = (h ^ (h >>> 15)) & mask;
+      for (;;) {
+        const e = table[slot];
+        if (e < 0) {
+          table[slot] = n;
+          out[at + v] = base + n;
+          firstOf[n++] = v;
+          break;
+        }
+        const c = firstOf[e] * 3, d = firstOf[e] * 2;
+        if (P[c] === p0 && P[c + 1] === p1 && P[c + 2] === p2 && N[c] === n0 && N[c + 1] === n1 && N[c + 2] === n2 && U[d] === u0 && U[d + 1] === u1
+          && (!C || (C[c] === C[a] && C[c + 1] === C[a + 1] && C[c + 2] === C[a + 2]))) {
+          out[at + v] = base + e;
+          break;
+        }
+        slot = (slot + 1) & mask;
+      }
+    }
+    return firstOf.slice(0, n);
+  }
   for (let v = 0; v < count; v++) {
     let h = 2166136261;
     for (let k = 0; k < hashParts; k++) {
@@ -315,6 +370,8 @@ export class StaticLod implements StaticDetailControl {
   readonly level: Uint8Array;
   /** Bit 1: Kern wirft Schatten, Bit 2: Details werfen Schatten */
   readonly shadow: Uint8Array;
+  /** Formstufe kleiner Teile je Zelle: 0 grob, 1 einfach, 2 voll (siehe FORM_*) */
+  readonly form: Uint8Array;
   readonly batches: StaticBatch[] = [];
   onShadowCastersChanged: (() => void) | null = null;
   /**
@@ -344,6 +401,7 @@ export class StaticLod implements StaticDetailControl {
     // ohne Aktualisierung (z. B. Dev-Seiten) ist alles sichtbar und wirft Schatten – wie früher
     this.level = new Uint8Array(this.count).fill(3);
     this.shadow = new Uint8Array(this.count).fill(3);
+    this.form = new Uint8Array(this.count).fill(2);
     this.seen = new Uint8Array(this.count).fill(1);
   }
 
@@ -351,6 +409,22 @@ export class StaticLod implements StaticDetailControl {
     this.ranges = lodRanges(q);
     this.hyst = Math.max(3, this.ranges.detail * 0.04);
     this.dirty = true;
+  }
+
+  /**
+   * `draw` ohne Feinteile und mit den einfachen Zweitformen ausführen (Höhenabtastung von oben): Dächer und Mauern
+   * stehen an derselben Stelle, es sind aber nur gut ein Drittel der Dreiecke.
+   */
+  withoutFine<T>(draw: () => T): T {
+    const level = this.level.slice(), form = this.form.slice();
+    this.level.fill(2);
+    this.form.fill(0);
+    try {
+      return draw();
+    } finally {
+      this.level.set(level);
+      this.form.set(form);
+    }
   }
 
   get currentRanges(): LodRanges {
@@ -393,6 +467,7 @@ export class StaticLod implements StaticDetailControl {
       // Stufenwechsel ändert auch die Schattenwerfer (Nah-/Detailteile werfen nur bei sichtbarer Stufe)
       if (lv !== this.level[c] && this.shadow[c] !== 0 && Math.min(lv, this.level[c]) < 2) shadowChanged = true;
       this.level[c] = lv;
+      this.form[c] = band(d, this.form[c] !== 0, r.form, 2) ? r.best : 0;
       // Schatten: waagerechter Abstand zum Fokus (die Schattenkarte liegt um die Spielfigur)
       const fx = Math.max(b[o] - focus.x, 0, focus.x - b[o + 3]);
       const fz = Math.max(b[o + 2] - focus.z, 0, focus.z - b[o + 5]);
@@ -483,7 +558,7 @@ export class StaticLod implements StaticDetailControl {
     const t = new Array<number>(CLASS_COUNT).fill(0);
     for (const b of this.batches) {
       const { cls, count } = b.entries;
-      for (let i = 0; i < cls.length; i++) t[cls[i]] += count[i] / 3;
+      for (let i = 0; i < cls.length; i++) t[cls[i] & CLS_BASE] += count[i] / 3;
     }
     return t;
   }
@@ -603,7 +678,7 @@ export class StaticBatch extends THREE.BatchedMesh {
     const sv = lod.visibility(camera);
     const vis = sv.vis;
     const level = lod.level;
-    const sh = lod.shadow;
+    const sh = lod.shadow, form = lod.form;
     const { cell, cls, start, count } = this.entries;
     const it = this as unknown as BatchInternals;
     const starts = it._multiDrawStarts;
@@ -618,8 +693,8 @@ export class StaticBatch extends THREE.BatchedMesh {
       if (!shadowPass) byClass.fill(0);
       for (let i = 0, l = cls.length; i < l; i++) {
         const c = cell[i];
-        if (vis[c] === 0 || !classVisible(cls[i], level[c], sh[c], shadowPass)) continue;
-        if (!shadowPass) byClass[cls[i]] += count[i];
+        if (vis[c] === 0 || !classVisible(cls[i], level[c], sh[c], shadowPass, form[c])) continue;
+        if (!shadowPass) byClass[cls[i] & CLS_BASE] += count[i];
         const s0 = start[i], k = count[i];
         if (s0 === prevEnd) counts[n - 1] += k;
         else {
@@ -639,11 +714,11 @@ export class StaticBatch extends THREE.BatchedMesh {
         const c = order[j];
         const i0 = first[c];
         if (i0 < 0) continue;
-        const lv = level[c], shc = sh[c];
+        const lv = level[c], shc = sh[c], fo = form[c];
         for (let i = i0, i1 = end[c]; i < i1; i++) {
-          if (!classVisible(cls[i], lv, shc, false)) continue;
+          if (!classVisible(cls[i], lv, shc, false, fo)) continue;
           const s0 = start[i], k = count[i];
-          byClass[cls[i]] += k;
+          byClass[cls[i] & CLS_BASE] += k;
           if (s0 === prevEnd) counts[n - 1] += k;
           else {
             starts[n] = s0 * bpe;

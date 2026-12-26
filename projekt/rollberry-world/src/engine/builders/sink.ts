@@ -5,8 +5,9 @@ import type { WalkBox } from '../../world/walk';
 import type { AreaUpdateContext, BuiltArea, Collider, DoorVisual, LightAnchor, SmokeAnchor } from '../types';
 import type { MaterialLibrary } from './materials';
 import { activeBuildAtlas, type AtlasSurface } from './atlas';
+import { PLAIN_MAX_SIZE, PLAIN_MAX_TRIS, PLAIN_MIN_TRIS, plainForm } from './plainform';
 import {
-  CLS_CORE, CLS_DETAIL_CAST, CLS_FAR, CLS_NEAR_CAST, StaticBatch, StaticLod, autoDetail, detailClass, indexGeometry, weld, morton2, type BatchEntries, type SinkDetail,
+  CLS_BASE, CLS_CORE, CLS_DETAIL_CAST, CLS_FAR, CLS_NEAR_CAST, FORM_FAR, FORM_FULL, FORM_NEAR, StaticBatch, StaticLod, autoDetail, detailClass, indexGeometry, weld, morton2, type BatchEntries, type SinkDetail,
 } from './staticlod';
 
 export type { SinkDetail } from './staticlod';
@@ -28,6 +29,8 @@ export interface SinkAddOptions {
   detail?: SinkDetail;
   /** Detailstufe genau übernehmen (keine automatische Einstufung) */
   exactDetail?: boolean;
+  /** false: keine einfache Zweitform erzeugen (bereits zusammengefasste Netze mit eigener Fernform) */
+  plain?: boolean;
   /** Bezugspunkt (Welt) für die Zellzuordnung – hält ein Objekt in EINER Zelle; sonst Mitte des Teils */
   anchor?: { x: number; z: number };
   /** vorhandene Vertex-Farben übernehmen (statt einer Einheitsfarbe), z. B. Farbverläufe der Stollenwände */
@@ -82,10 +85,24 @@ export class GeometrySink {
 
   add(geo: THREE.BufferGeometry, mat: THREE.Material, matrix?: THREE.Matrix4, opts: SinkAddOptions = {}): void {
     let detail: SinkDetail = opts.detail ?? 'core';
-    if (detail !== 'fine' && !opts.exactDetail && !isGlowing(mat)) detail = autoDetail(detail, partSize(geo, matrix));
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    if (matrix) g.applyMatrix4(matrix);
-    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    const glow = isGlowing(mat);
+    if (detail !== 'fine' && !opts.exactDetail && !glow) detail = autoDetail(detail, partSize(geo, matrix));
+    const tris = (geo.index?.count ?? geo.getAttribute('position').count) / 3;
+    if (tris >= PLAIN_MIN_TRIS && tris <= PLAIN_MAX_TRIS && opts.plain !== false && !glow && !mat.transparent && detail !== 'far' && detail !== 'mid' && partSize(geo, matrix) <= PLAIN_MAX_SIZE) {
+      const e = matrix?.elements, len = (k: number): number => (e ? Math.hypot(e[k], e[k + 1], e[k + 2]) : 1);
+      const { near, far } = plainForm(geo, len(0), len(4), len(8));
+      if (far) {
+        this.push(geo, mat, matrix, opts, detail, near ? FORM_FULL : FORM_FULL | FORM_NEAR);
+        if (near) this.push(near, mat, matrix, opts, detail, near === far ? FORM_NEAR | FORM_FAR : FORM_NEAR);
+        if (far !== near) this.push(far, mat, matrix, opts, detail, FORM_FAR);
+        return;
+      }
+    }
+    this.push(geo, mat, matrix, opts, detail, 0);
+  }
+
+  private push(geo: THREE.BufferGeometry, mat: THREE.Material, matrix: THREE.Matrix4 | undefined, opts: SinkAddOptions, detail: SinkDetail, form: number): void {
+    const g = placed(geo, matrix);
     const count = g.getAttribute('position').count;
     const uvMode = opts.uv ?? 'box';
     if (uvMode === 'box' || !g.getAttribute('uv')) applyBoxUV(g, opts.uvScale ?? 2);
@@ -105,11 +122,6 @@ export class GeometrySink {
     } else if (g.getAttribute('color')) {
       g.deleteAttribute('color');
     }
-    for (const name of Object.keys(g.attributes)) {
-      if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
-    }
-    g.morphAttributes = {};
-    g.clearGroups();
     const cast = opts.castShadow ?? true;
     const recv = opts.receiveShadow ?? true;
     const key = `${mat.uuid}|${cast}|${recv}`;
@@ -118,7 +130,7 @@ export class GeometrySink {
       b = { mat, cast, recv, items: [] };
       this.buckets.set(key, b);
     }
-    b.items.push({ g, cls: detailClass(detail, cast), ax: opts.anchor ? opts.anchor.x : NaN, az: opts.anchor ? opts.anchor.z : NaN });
+    b.items.push({ g, cls: detailClass(detail, cast) | form, ax: opts.anchor ? opts.anchor.x : NaN, az: opts.anchor ? opts.anchor.z : NaN });
   }
 
   /** Erzeugt pro Material ein Mesh. Große Buckets werden in räumliche Kacheln (tile m) geteilt, damit Frustum-Culling greift. */
@@ -134,6 +146,7 @@ export class GeometrySink {
       let e = groups.get(key);
       if (!e) groups.set(key, (e = { mat: surf ? atlas!.material(b.mat.side, surf.shiny) : b.mat, cast: b.cast, recv: b.recv, geos: [] }));
       for (const it of b.items) {
+        if (it.cls > CLS_BASE && !(it.cls & FORM_FULL)) continue; // bewegliche Objekte: nur die volle Form
         if (surf) bakeAtlasSurface(it.g, surf);
         e.geos.push(it.g);
       }
@@ -176,8 +189,7 @@ export class GeometrySink {
     const tmpBox = new THREE.Box3();
     for (const b of this.buckets.values()) {
       for (const it of b.items) {
-        it.g.computeBoundingBox();
-        const bb = it.g.boundingBox!;
+        const bb = boundsOf(floats(it.g, 'position'), tmpBox);
         let ax = it.ax, az = it.az;
         if (!Number.isFinite(ax) || !Number.isFinite(az)) {
           bb.getCenter(_s);
@@ -194,7 +206,6 @@ export class GeometrySink {
           boxes.push(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
         }
         itemCell.set(it, ci);
-        tmpBox.copy(bb);
         const o = ci * 6;
         boxes[o] = Math.min(boxes[o], tmpBox.min.x);
         boxes[o + 1] = Math.min(boxes[o + 1], tmpBox.min.y);
@@ -230,7 +241,7 @@ export class GeometrySink {
     }
     for (const { mat, recv, items, atlas: inAtlas } of byMat.values()) {
       if (!items.length) continue;
-      items.sort((a, b) => order[itemCell.get(a)!] - order[itemCell.get(b)!] || DRAW_RANK[a.cls] - DRAW_RANK[b.cls]);
+      items.sort((a, b) => order[itemCell.get(a)!] - order[itemCell.get(b)!] || drawRank(a.cls) - drawRank(b.cls));
       const hasColor = inAtlas || !!items[0].g.getAttribute('color');
       let verts = 0;
       for (const it of items) verts += it.g.getAttribute('position').count;
@@ -263,7 +274,8 @@ export class GeometrySink {
           eStart.push(v);
           eCount.push(n);
         }
-        if (it.cls === CLS_CORE || it.cls === CLS_NEAR_CAST || it.cls === CLS_DETAIL_CAST || it.cls === CLS_FAR) cast = true;
+        const base = it.cls & CLS_BASE;
+        if (base === CLS_CORE || base === CLS_NEAR_CAST || base === CLS_DETAIL_CAST || base === CLS_FAR) cast = true;
         v += n;
       }
       // 2. Eindeutige Eckpunkte aller Teile hintereinander; Farbe und Oberfläche des Atlas gleich hier eintragen
@@ -332,6 +344,9 @@ export class GeometrySink {
  * Nahformen und Einrichtung verdecken den Kern dahinter, die Tiefenprüfung verwirft ihn dann ohne Pixelarbeit.
  */
 const DRAW_RANK = [5, 6, 4, 3, 2, 1, 0, 7, 8];
+/** volle Formen, dann Teile ohne Zweitform, dann die Zweitformen: Jede Formstufe bleibt je Zelle (fast) ein Abschnitt */
+const FORM_RANK: Record<number, number> = { [FORM_FULL]: 0, [FORM_FULL | FORM_NEAR]: 10, 0: 20, [FORM_NEAR]: 30, [FORM_NEAR | FORM_FAR]: 40, [FORM_FAR]: 50 };
+const drawRank = (cls: number): number => DRAW_RANK[cls & CLS_BASE] + FORM_RANK[cls - (cls & CLS_BASE)];
 
 /** mittlere Dreiecksfläche (m²), ab der eine Charge als Verdecker gilt */
 const OCCLUDER_AREA = 0.35;
@@ -348,6 +363,23 @@ function triangleArea(pos: Float32Array, verts: number): number {
     sum += 0.5 * Math.sqrt(x * x + y * y + z * z);
   }
   return sum;
+}
+
+/** Umgebender Quader eines Positionsfelds (wie `computeBoundingBox`, ohne Zwischenobjekte) */
+function boundsOf(p: Float32Array, out: THREE.Box3): THREE.Box3 {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2];
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+    if (z < z0) z0 = z;
+    if (z > z1) z1 = z;
+  }
+  out.min.set(x0, y0, z0);
+  out.max.set(x1, y1, z1);
+  return out;
 }
 
 function floats(g: THREE.BufferGeometry, name: string): Float32Array {
@@ -368,27 +400,74 @@ function splitByTile(geos: THREE.BufferGeometry[], tile: number): THREE.BufferGe
   return [...map.values()];
 }
 
+const _n3 = new THREE.Matrix3();
+
+/**
+ * Nicht indizierte Kopie eines Teils am Zielort (nur position/normal/uv/color). Rechnet wie `toNonIndexed` und
+ * `applyMatrix4` von three, aber direkt auf den Feldern: Beim Laden laufen hier Millionen Eckpunkte durch.
+ */
+function placed(geo: THREE.BufferGeometry, matrix?: THREE.Matrix4): THREE.BufferGeometry {
+  const idx = geo.index, P = geo.getAttribute('position'), n = idx ? idx.count : P.count;
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv', 'color']) {
+    const a = geo.getAttribute(name);
+    if (!a) continue;
+    const s = a.itemSize, out = new Float32Array(n * s);
+    if (a.array instanceof Float32Array && !(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) {
+      const src = a.array;
+      if (!idx) out.set(src.subarray(0, n * s));
+      else {
+        const ia = idx.array;
+        for (let i = 0, o = 0; i < n; i++) for (let j = 0, q = ia[i] * s; j < s; j++) out[o++] = src[q + j];
+      }
+    } else {
+      for (let i = 0; i < n; i++) for (let j = 0; j < s; j++) out[i * s + j] = a.getComponent(idx ? idx.getX(i) : i, j);
+    }
+    g.setAttribute(name, new THREE.BufferAttribute(out, s));
+  }
+  if (matrix) {
+    const p = g.getAttribute('position').array, e = matrix.elements;
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i + 1], z = p[i + 2];
+      p[i] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      p[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      p[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    const na = g.getAttribute('normal');
+    if (na) {
+      const v = na.array, m = _n3.getNormalMatrix(matrix).elements;
+      for (let i = 0; i < v.length; i += 3) {
+        const x = v[i], y = v[i + 1], z = v[i + 2];
+        const a = m[0] * x + m[3] * y + m[6] * z, b = m[1] * x + m[4] * y + m[7] * z, c = m[2] * x + m[5] * y + m[8] * z;
+        const k = 1 / (Math.sqrt(a * a + b * b + c * c) || 1);
+        v[i] = a * k;
+        v[i + 1] = b * k;
+        v[i + 2] = c * k;
+      }
+    }
+  }
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  return g;
+}
+
 /** Welt-UVs per Box-Projektion (dominante Achse der Dreiecksnormale) */
 export function applyBoxUV(g: THREE.BufferGeometry, scale = 2): void {
-  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const pos = g.getAttribute('position');
   const count = pos.count;
   const uv = new Float32Array(count * 2);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  const n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  const p = pos.array instanceof Float32Array && !(pos as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute
+    ? pos.array : Float32Array.from({ length: count * 3 }, (_, i) => pos.getComponent(Math.floor(i / 3), i % 3));
   for (let i = 0; i + 2 < count; i += 3) {
-    a.fromBufferAttribute(pos, i);
-    b.fromBufferAttribute(pos, i + 1);
-    c.fromBufferAttribute(pos, i + 2);
-    n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
-    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    const o = i * 3;
+    const ux = p[o + 3] - p[o], uy = p[o + 4] - p[o + 1], uz = p[o + 5] - p[o + 2];
+    const vx = p[o + 6] - p[o], vy = p[o + 7] - p[o + 1], vz = p[o + 8] - p[o + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+    const flat = ay >= ax && ay >= az, side = ax >= az, sx = Math.sign(nx || 1), sz = Math.sign(nz || 1);
     for (let k = 0; k < 3; k++) {
-      const p = k === 0 ? a : k === 1 ? b : c;
-      let u: number, v: number;
-      if (ay >= ax && ay >= az) { u = p.x; v = p.z; }
-      else if (ax >= az) { u = p.z * Math.sign(n.x || 1); v = p.y; }
-      else { u = -p.x * Math.sign(n.z || 1); v = p.y; }
-      uv[(i + k) * 2] = u / scale;
-      uv[(i + k) * 2 + 1] = v / scale;
+      const q = o + k * 3, x = p[q], y = p[q + 1], z = p[q + 2];
+      uv[(i + k) * 2] = (flat ? x : side ? z * sx : -x * sz) / scale;
+      uv[(i + k) * 2 + 1] = (flat ? z : y) / scale;
     }
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));

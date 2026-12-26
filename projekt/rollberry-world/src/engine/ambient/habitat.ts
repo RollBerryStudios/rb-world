@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RegionDef, Vec2 } from '../../data/types';
 import type { Heightfield } from '../../world/heightfield';
+import { StaticBatch, type StaticLod } from '../builders/staticlod';
 import { rng } from './random';
 
 /**
@@ -255,7 +256,13 @@ export async function probeHeights(renderer: THREE.WebGLRenderer, root: THREE.Ob
     renderer.setRenderTarget(rt);
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, true, false);
-    renderer.render(tmp, cam);
+    let lod: StaticLod | null = null;
+    root.traverse((o) => {
+      if (o instanceof StaticBatch) lod = o.lod;
+    });
+    const draw = (): void => renderer.render(tmp, cam);
+    if (lod) (lod as StaticLod).withoutFine(draw);
+    else draw();
   } finally {
     if (parent) parent.add(root);
     else tmp.remove(root);
