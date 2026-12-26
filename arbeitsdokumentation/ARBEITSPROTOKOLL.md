@@ -134,3 +134,22 @@ Stand: TypeScript ohne Fehler; 1190 von 1190 Unit-Tests in 65 Suites; Browser-Te
 31 mit Start auf „Hoch“; die Einzeldatei startet ohne Netz als 3.1.0. Geliefert: `spiel/rollberry-world-standalone_3.1.0.html`
 neben 3.0.0 und 2.24.0 und `abnahmeblaetter/ABNAHME_3.1.0.md`. Befunde, Messwerte, angehobene Grenzwerte und offene
 Punkte stehen im Prüfbericht.
+
+## Nachtrag: 3.2.0 – Räume, Hände, Requisiten und Gegenstände (26. Dezember 2026)
+
+Auftrag: alle ausstehenden Modelle drastisch verbessern. Das war alles, was nach 3.1.0 noch aus der Fassung 2.x stammte.
+Entscheidung: Hindernisse, Lichterzahl, Wege und Namen bleiben, damit Tagespläne und Aufträge weiter stimmen.
+
+Reihenfolge: Innenräume und Möbel, Hände, Requisiten im Freien, Gruft, Stollen und Alte Warte, Waffen, Gegenstände, Symbole.
+Die erste Messung zeigte in den Räumen 35 bis 55 % höhere Kosten; umgedrehte Zeichenreihenfolge und Sichtlinien im Stollen
+senkten sie. Der Bildvergleich mit 3.1.0 zeigte danach, dass die neuen Möbel im alten, dunklen Raumlicht kaum zu sehen waren.
+Deshalb kam das Raumlicht dazu, und mit ihm fielen das Rauschen auf der Figur und die Naht im Boden auf.
+
+Vor der Auslieferung zeigte die Messung auf „Niedrig“ bis zu 69 % Mehrkosten. Kleine Teile bekamen darauf einfache Zweitformen. Der
+erste Anlauf mittelte Farben und Texturlage und verzerrte Teppiche, Bücher und Kräuter; der Bildvergleich deckte es auf. Seitdem
+kommen beide unverändert von der alten Form, und eine Fehlergrenze entscheidet, ob ein Teil überhaupt vereinfacht wird.
+
+Stand: TypeScript ohne Fehler; 1213 von 1213 Unit-Tests in 68 Suites; Browser-Test 32 von 32 auf „Niedrig“ und 31 von
+31 mit Start auf „Hoch“; die Einzeldatei startet ohne Netz als 3.2.0. Geliefert: `spiel/rollberry-world-standalone_3.2.0.html`
+neben den früheren Fassungen und `abnahmeblaetter/ABNAHME_3.2.0.md`. Befunde, Messwerte, angehobene Grenzwerte und offene
+Punkte stehen im Prüfbericht.

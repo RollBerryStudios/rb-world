@@ -1,6 +1,6 @@
-# Abnahme – RollBerry World 3.1.0
+# Abnahme – RollBerry World 3.2.0
 
-Stand: 25. Dezember 2026. Dieses Blatt fasst zusammen, was geliefert ist, was geprüft wurde, was offen bleibt und
+Stand: 26. Dezember 2026. Dieses Blatt fasst zusammen, was geliefert ist, was geprüft wurde, was offen bleibt und
 wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Version: `CHANGELOG.md`,
 `docs/PRUEFBERICHT.md`; Ausblick: `docs/FAHRPLAN.md`.
 
@@ -8,12 +8,17 @@ wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Ve
 
 | Teil | Inhalt |
 |---|---|
-| `spiel/rollberry-world-standalone_3.1.0.html` | das ganze Spiel in einer Datei, startet per Doppelklick ohne Netz; die Fassungen 3.0.0 und 2.24.0 liegen unverändert daneben |
+| `spiel/rollberry-world-standalone_3.2.0.html` | das ganze Spiel in einer Datei, startet per Doppelklick ohne Netz; die Fassungen 3.1.0, 3.0.0 und 2.24.0 liegen unverändert daneben |
 | `projekt/rollberry-world/` | Quelltext, Tests und Dokumentation; `npm run build` erzeugt `dist/` und dieselbe Einzeldatei |
 
 ## Was seit der Ausgangsfassung (2.1.0) dazugekommen ist
 
-- **Monster und Gebäude (neu in 3.1):** Wölfe, Ratten, Goblins, Skelette und Spinnen neu geformt; Gebäude mit
+- **Räume, Hände, Requisiten und Gegenstände (neu in 3.2):** Möbel, Wände und Böden aller Innenräume, Hände, Waffen und
+  Schilde, Marktstände, Brunnen, Wagen und Zäune, Gruft, Stollen und Alte Warte, jedes Gegenstandsmodell und 75 Symbole
+  neu geformt; Räume heller und mit Tageszeit. **Behoben:** Rauschen auf der Figur bei naher Kamera, Naht im
+  Dielenboden, übergroße Zielmarke, mehrere falsch sitzende Waffen. Inhalt, Aufträge und Bedienung sind unverändert.
+  Vergleich: `docs/bilder/raeume_320.jpg`, `docs/bilder/gegenstaende_320.jpg`.
+- **Monster und Gebäude (3.1):** Wölfe, Ratten, Goblins, Skelette und Spinnen neu geformt; Gebäude mit
   Fensterlaibungen, behauenen Balken, gemauertem Stein, einzeln gedeckten Dächern, Blumen und Efeu; Tempel und
   Wachturm neu gefasst. **Behoben:** Auf „Niedrig“ schien seit 3.0 die Startanzeige durch das Gelände. Inhalt,
   Aufträge und Bedienung sind unverändert. Vergleich: `docs/bilder/monster_310.jpg`, `docs/bilder/gebaeude_310.jpg`.
@@ -62,19 +67,19 @@ wie sich der Stand in zehn Minuten selbst nachprüfen lässt. Einzelheiten je Ve
 | Prüfung | Ergebnis |
 |---|---|
 | TypeScript strict | ohne Fehler |
-| Unit-Tests (`npm test`) | 1190 von 1190 in 65 Suites, davon 12 neu |
+| Unit-Tests (`npm test`) | 1213 von 1213 in 68 Suites, davon 23 neu |
 | Browser-Test (`npm run e2e`, Stufe „Niedrig“, Mensch und Ork) | 32 von 32, ohne Konsolenfehler, ohne Netzwerkzugriff |
 | Browser-Test mit Start auf „Hoch“ (Mensch) | 31 von 31 |
-| Einzeldatei per `file://`, ohne Netz | startet als Version 3.1.0, ohne Konsolenfehler, ohne Netzwerkzugriff |
-| Bildzeit gegen 3.0.0 (Software-Rendering) | im Dorf höher: „Hoch“ +8 … +15 %, „Mittel“ +9 … +16 %, „Niedrig“ +3 … +17 %; Wald und Taverne gleich; Start 0,1 bis 0,7 s länger (Tabelle im Prüfbericht) |
+| Einzeldatei per `file://`, ohne Netz | startet als Version 3.2.0, ohne Konsolenfehler, ohne Netzwerkzugriff |
+| Bildzeit gegen 3.1.0 (Software-Rendering) | im Dorf „Hoch“ +1 … +7 %, „Mittel“ +7 … +11 %, „Niedrig“ +10 … +16 %; Wald +19 / +34 / +35 %; Räume, Gruft und Stollen „Hoch“ −6 … +36 %, „Mittel“ −7 … +35 %, „Niedrig“ +23 … +49 %; Start rund 2 s länger (Tabelle im Prüfbericht) |
 | Inhalte (Stand 2.24, seither unverändert) | jeder neue Auftrag im Browser von Anfang bis Ende gespielt, bei zwei Enden beide |
 
 Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen unter `docs/bilder/`.
 
 ## In zehn Minuten selbst prüfen
 
-1. `spiel/rollberry-world-standalone_3.1.0.html` doppelklicken – Hauptmenü erscheint, unten rechts steht 3.1.0. Zum
-   Vergleich die Datei 3.0.0 daneben öffnen und dieselbe Stelle am Markt ansehen.
+1. `spiel/rollberry-world-standalone_3.2.0.html` doppelklicken – Hauptmenü erscheint, unten rechts steht 3.2.0. Zum
+   Vergleich die Datei 3.1.0 daneben öffnen und denselben Raum ansehen, am besten Taverne, Schmiede und Kräuterhütte.
 2. Neues Spiel, Held erschaffen (die Völkerkarten zeigen Gesichter; Kopf heranzoomen, Frisuren und Bärte
    durchschalten), starten. Unterwegs auf Laub, Berge, Pferde an der Koppel und Schafe bei Lindenbruch achten. Oben links das Porträt, oben rechts die runde Übersichtskarte. Wenige
    Schritte voraus steht Allanon auf der Straße. Schon vor dem Gespräch steht sein Name in der Aufforderung („Mit
@@ -104,7 +109,7 @@ Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen 
 
 | Punkt | Warum hier nicht möglich |
 |---|---|
-| Leistung auf echter Grafikkarte (Ziel: 60 Bilder/s auf „Hoch“) | in der Prüfumgebung gibt es nur Software-Rendering; 3.0 und 3.1 sind aufwendiger als 2.24 |
+| Leistung auf echter Grafikkarte (Ziel: 60 Bilder/s auf „Hoch“) | in der Prüfumgebung gibt es nur Software-Rendering; 3.0 bis 3.2 sind aufwendiger als 2.24 |
 | Echter Controller | geprüft nur mit vorgetäuschtem Gamepad |
 | Firefox und Safari | in der Prüfumgebung ist nur Chromium vorhanden |
 | Klang nach Gehör | erzeugte Klänge lassen sich hier nicht anhören |
@@ -113,8 +118,7 @@ Geprüft wurde in Chromium mit Software-Rendering. Bilder zu jeder Stufe liegen 
 
 | Punkt | Stand |
 |---|---|
-| Hände, bewegte lange Haare und Umhänge | Kleidung und Haare sind seit 3.0 neu; Finger haben weiter feste Posen, Haare schwingen nicht |
-| Innenräume und Möbel | nicht neu modelliert; nur die Steintextur ist neu |
+| Bewegte Finger, lange Haare und Umhänge | die Formen sind neu (3.0, 3.2); Finger haben weiter feste Posen, Haare schwingen nicht |
 | Hohenstein als zweites Gebiet | erzählerisch vorbereitet („Antwort aus dem Archiv“); das Spiel lädt bisher eine Region |
 | Bedienung aller Fenster nur mit Controller | Gespräche, Menüs, Inventar und Handel gehen; Heldenbogen, Tagebuch, Karte und Einstellungen brauchen die Maus |
 | Aufteilen von `src/game.ts` (rund 3 700 Zeilen) | reine Pflege, ohne Wirkung im Spiel |

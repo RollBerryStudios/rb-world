@@ -1,4 +1,4 @@
-# Versionsübersicht – RollBerry World 1.0.0 bis 3.1.0
+# Versionsübersicht – RollBerry World 1.0.0 bis 3.2.0
 
 Eine Zeile je Version. Was sich im Einzelnen geändert hat, steht in [`CHANGELOG.md`](CHANGELOG.md) (identisch mit
 `projekt/rollberry-world/CHANGELOG.md`); was dazu geprüft wurde und was nicht, in
@@ -6,7 +6,7 @@ Eine Zeile je Version. Was sich im Einzelnen geändert hat, steht in [`CHANGELOG
 
 Die Versionen 1.0.0 bis 2.1.0 sind die Ausgangsfassung (`rollberry-world_1.zip`). Die Aufwertung zum Zielbild umfasst
 2.2.0 bis 2.24.0 – 23 Versionen vom 10. bis 13. November 2026, jede als eigenes Archiv und als Einzeldatei
-ausgeliefert. 3.0.0 und 3.1.0 (25. Dezember 2026) erneuern die Modelle und liegen als Einzeldateien neben 2.24.0 unter `spiel/`.
+ausgeliefert. 3.0.0, 3.1.0 (25. Dezember 2026) und 3.2.0 (26. Dezember 2026) erneuern die Modelle und liegen als Einzeldateien neben 2.24.0 unter `spiel/`.
 
 Die Spalte „Unit-Tests“ nennt die Zahl der bestandenen Tests laut Prüfbericht. Der Browser-Test lief in jeder Version
 ab 2.2.0 zweimal: auf „Niedrig“ mit Mensch und Ork (32 Prüfungen) und mit Start auf „Hoch“ mit Mensch (31 Prüfungen).
@@ -76,3 +76,4 @@ Zum Gesamtpaket gehört ein Nachtrag ohne neue Versionsnummer: nur Dokumentation
 |---|---|---|---|---|
 | 3.0.0 | 25. Dez. | Neue Gestalt | Köpfe, Haare, Bärte, Kleidung und Tiere neu modelliert; Laub, Gebirge, Himmel und Felsen neu; verzerrtes Bild in Gesprächen behoben; Inhalt unverändert | 1178 |
 | 3.1.0 | 25. Dez. | Monster und Gebäude | Alle Kreaturen und die Außenseiten der Gebäude neu modelliert, mit Nah- und Fernform; durchscheinendes Bild auf „Niedrig“ behoben; Inhalt unverändert | 1190 |
+| 3.2.0 | 26. Dez. | Räume, Hände, Requisiten und Gegenstände | Innenräume mit Möbeln und Licht, Hände, Waffen, Requisiten, Gruft und Stollen, alle Gegenstandsmodelle und 75 Symbole neu; Rauschen auf der Figur und Naht im Boden behoben; Inhalt unverändert | 1213 |

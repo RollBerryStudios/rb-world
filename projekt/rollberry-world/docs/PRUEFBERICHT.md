@@ -1,7 +1,7 @@
 # Prüfbericht – RollBerry World
 
-Dieser Bericht listet ausschließlich Prüfungen, die tatsächlich durchgeführt wurden (Stand: 25. Dezember 2026,
-Version 3.1.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
+Dieser Bericht listet ausschließlich Prüfungen, die tatsächlich durchgeführt wurden (Stand: 26. Dezember 2026,
+Version 3.2.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
 Prüfungen mit Ergebnis und ausdrücklich das, was **nicht** geprüft oder gemessen wurde. Die Abschnitte ab „Statische Prüfung“ am
 Ende beschreiben den Übergabestand 2.1.0 (10. November 2026) mit seinen Messungen auf echter Hardware. Alle
 automatischen Browser-Prüfungen liefen in Chromium mit Software-Rendering; Firefox und Safari sind ungetestet.
@@ -12,6 +12,81 @@ Das Übergabepaket `rollberry-world.zip` wurde in einem leeren Ordner entpackt u
 Abhängigkeiten geprüft: `npm ci` (48 Pakete, exakt nach `package-lock.json`), `npm run typecheck` ohne Fehler,
 `npm test` 852 von 852 bestanden, `npm run build` erzeugt `dist/` und die Einzeldatei; `dist/index.html` ist
 identisch mit dem mitgelieferten Build.
+
+## Räume, Hände, Requisiten und Gegenstände (Version 3.2.0, 26. Dezember 2026)
+
+Anlass: Nach 3.1 stammten Innenräume, Möbel, Hände, Requisiten, Gruft, Stollen, Waffen, Gegenstandsmodelle und Symbole
+noch aus der Fassung 2.x. Alle sind neu geformt; Inhalt, Spielregeln, Hindernisse, Lichterzahl und Wege sind unverändert.
+Bilder: `docs/bilder/raeume_320.jpg` (links 3.1.0, rechts 3.2.0) und `docs/bilder/gegenstaende_320.jpg`.
+
+**Befunde an der alten Fassung und unterwegs**
+
+| Befund | Ursache | Behoben durch |
+|---|---|---|
+| Räume dunkel und rotstichig, Möbel kaum zu erkennen | stark getöntes Grundlicht ohne Richtung, zu jeder Uhrzeit gleich | nahezu neutrales Grundlicht nach Uhrzeit, dazu die Sonne als schattenloses Führungslicht (`SkySystem.interiorLight`); Gruft und Stollen bleiben dunkel; Test |
+| Spielfigur löst sich in grobes Rauschen auf, wenn eine Wand die Kamera heranzieht | Punktraster (Alpha-Hash) statt Mischung | erst nur Tiefe, dann echte Transparenz (`fadeDepth.ts`); Test |
+| Naht quer durch jeden Dielenboden | Bretter mit nur einer Stoßfuge wechselten am Kachelrand den Farbton | ein Ton je durchgehendem Brett; Test, der mit dem alten Fehler nachweislich fehlschlägt |
+| Zielmarke als große, flache Raute im Bild | einfarbiger Körper mit fester Größe | geschliffener Bernstein mit dunkler Fassung, nah an der Kamera verkleinert |
+| Handaxt ohne sichtbares Blatt, vertauschte Farben am Speer, Unterarm im Rundschild, Riemen der Laute im Hemd | Lage und Umlaufsinn einzelner Teile | neu gebaut (`forge.ts`, `weapons.ts`) |
+| Eschenfuchs und Münze der Gefährten passen nicht zur Beschreibung, viele Gegenstände teilen sich ein fremdes Symbol | Platzhalter aus früheren Fassungen | eigene Modelle und 75 neue Symbole; Test: keine zwei Gegenstände mit gleicher Form und Farbe |
+| Innenräume zwischenzeitlich 35 bis 55 % teurer als 3.1.0 | alter Boden wurde vor dem neuen gezeichnet, verdeckte Wände vor den Möbeln | Reihenfolge umgedreht: Vorderes zuerst, Verdecktes entfällt in der Tiefenprüfung |
+| Stollen zwischenzeitlich deutlich teurer | Räume hinter Fels wurden mitgezeichnet | Sichtlinien über das Raster (`dungeonSight`), im Mittel die Hälfte der Zellen entfällt |
+| „Mittel“ und „Niedrig“ zwischenzeitlich bis 44 bzw. 69 % teurer als 3.1.0 (Wald), Räume auf „Niedrig“ bis 60 % | kleine Teile wurden in jeder Entfernung und auf jeder Stufe voll gezeichnet | einfache Zweitformen (`plainform.ts`), Auswahl je Zelle (`staticlod.ts`); jetzt höchstens 35 bzw. 49 %; Tests |
+| Teppichmuster verzerrt, Bücher farblos, Kräuter als Keile auf „Niedrig“ (unterwegs) | erste Zweitformen mittelten Farbe und Texturlage | beides kommt unverändert von einem alten Eckpunkt, dazu Grenzen für Form- und Farbabweichung; Test, Bildvergleich in acht Ansichten |
+| Licht durch die Fugen des Torbogens auf „Niedrig“ (unterwegs) | vereinfachte Keilsteine | der Bogen behält überall die volle Form |
+| Stück eines Waffenständers fehlte in 35 m Entfernung (unterwegs) | Sichtlinien zu grob für einen schmalen Spalt | feinere Strahlen, gerundete Felsecken gelten als offen; Bildvergleich mit und ohne Sichtlinien in 72 Ansichten ohne Abweichung an erreichbaren Stellen |
+
+**Prüfungen**
+
+| Prüfung | Ergebnis |
+|---|---|
+| TypeScript strict | ohne Fehler |
+| Unit-Tests | 1213 von 1213 in 68 Suites, davon 23 neu (`tests/look_3_2_haende.test.ts`, `tests/look_3_2_raeume.test.ts`, `tests/look_3_2_zweitformen.test.ts`: Handform, alle Räume, alle Gegenstandsmodelle, alle Symbole, Sichtlinien, Dielen, Raumlicht, Ausblenden der Figur, Zweitformen) |
+| Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32 bestanden |
+| Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31 bestanden |
+| Einzeldatei per `file://` auf allen drei Stufen | startet als 3.2.0, keine Konsolenfehler, keine Netzwerkanfrage |
+| Sichtprüfung auf „Hoch“ | alle Möbel, Requisiten, Waffen, Gegenstände und Symbole auf den Prüfseiten; im Spiel Taverne mit Obergeschoss, Laden, Schmiede, Kräuterhütte, Tempel, Rathaus, Mahlsteins Haus, Gruft und Stollen; Taverne, Laden, Kräuterhütte, Gruft, Stollen, Markt und Alte Warte auch auf „Niedrig“ |
+
+Ein Test zur Zeichenreihenfolge (`tests/perf2_b.test.ts`) hielt die alte Reihenfolge fest; er erwartet jetzt die neue und
+prüft sonst dasselbe. Kein Test wurde übersprungen oder abgeschwächt.
+
+**Geänderte Grenzwerte** – wegen der neuen Hände, nur in der feinsten Stufe (Dreiecke):
+
+| Kreatur | fein, 3.1 → 3.2 |
+|---|---|
+| Goblins / Anführer | 48 000 / 54 000 → 50 000 / 55 500 |
+| Skelette / Hauptmann | 53 000 / 55 000 → 54 500 / 57 000 |
+
+**Messung** (beide Einzeldateien abwechselnd auf demselben Rechner, 960×540, Software-Rendering, Median,
+nach jedem Bild auf das Ende der Grafikarbeit gewartet)
+
+| Szene | Hoch (ms) | Mittel (ms) | Niedrig (ms) | Dreiecke „Hoch“ / „Niedrig“ (Tsd.) |
+|---|---|---|---|---|
+| Markt, Mittag | 491 → 526 (+7 %) | 333 → 370 (+11 %) | 134 → 156 (+16 %) | 1072 → 1443 / 362 → 524 |
+| Gasse, später Nachmittag | 437 → 440 (+1 %) | 300 → 322 (+7 %) | 128 → 141 (+10 %) | 813 → 1012 / 305 → 407 |
+| Vor dem Tempel | 425 → 434 (+2 %) | 270 → 290 (+7 %) | 111 → 125 (+13 %) | 700 → 911 / 255 → 324 |
+| Wald an der Alten Warte | 588 → 700 (+19 %) | 314 → 421 (+34 %) | 110 → 148 (+35 %) | 668 → 1246 / 180 → 346 |
+| Taverne, abends | 267 → 332 (+24 %) | 216 → 291 (+35 %) | 106 → 147 (+39 %) | 251 → 402 / 140 → 213 |
+| Laden | 281 → 285 (+1 %) | 254 → 266 (+5 %) | 78 → 113 (+45 %) | 121 → 314 / 44 → 108 |
+| Schmiede, abends | 256 → 241 (−6 %) | 238 → 221 (−7 %) | 62 → 90 (+45 %) | 62 → 175 / 22 → 67 |
+| Kräuterhütte | 301 → 310 (+3 %) | 261 → 267 (+2 %) | 83 → 118 (+42 %) | 134 → 274 / 57 → 117 |
+| Tempel innen | 268 → 283 (+6 %) | 247 → 259 (+5 %) | 88 → 110 (+25 %) | 123 → 298 / 50 → 117 |
+| Stollen, Eingang | 242 → 262 (+8 %) | 231 → 248 (+7 %) | 98 → 121 (+23 %) | 234 → 417 / 162 → 269 |
+| Stollen, Halle | 215 → 292 (+36 %) | 203 → 265 (+31 %) | 90 → 134 (+49 %) | 205 → 501 / 147 → 271 |
+| Gruft | 253 → 270 (+7 %) | 234 → 252 (+8 %) | 82 → 113 (+38 %) | 68 → 222 / 30 → 98 |
+| Start bis Menü (s) | 6,4 → 8,6 | 6,1 → 8,4 | 6,1 → 8,1 | |
+| Neues Spiel (s) | 2,6 → 2,5 | 2,5 → 2,5 | 1,7 → 1,8 | |
+
+Die Zahlen taugen nur zum Vergleich der beiden Fassungen, nicht als Bildrate auf echter Hardware.
+
+**Nicht geprüft**
+
+- **Bildrate auf einer echten Grafikkarte.** Das bleibt der wichtigste offene Punkt; jede Fassung seit 3.0 ist aufwendiger
+  geworden.
+- Firefox und Safari, ein echter Controller, Klang nach Gehör.
+- Die Heldenerschaffung im Browser-Test lief mit zwei von zehn Völkern; Hände sind nicht bei jedem Volk mit jeder Waffe
+  angesehen.
+- Aufträge und Gespräche sind nicht erneut durchgespielt; ihr Inhalt ist unverändert, die Tests dazu bestehen.
 
 ## Monster und Gebäude (Version 3.1.0, 25. Dezember 2026)
 

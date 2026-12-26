@@ -17,7 +17,7 @@ externen Assets. Nach dem Build läuft das Spiel **vollständig ohne Netzwerk**,
 | ![Gespräch](docs/bilder/dialog.jpg) | ![Gefahr am Wolfsbau](docs/bilder/woelfe.jpg) |
 | ![Silberstollen](docs/bilder/stollen.jpg) | ![Heldenbogen](docs/bilder/heldenbogen.jpg) |
 
-**Version 3.1.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
+**Version 3.2.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
 [`docs/UEBERGABE.md`](docs/UEBERGABE.md) · Versionsgeschichte: [`CHANGELOG.md`](CHANGELOG.md) · Erweitern:
 [`docs/ERWEITERN.md`](docs/ERWEITERN.md) · Prüfungen: [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md)
 
@@ -48,7 +48,7 @@ npm run preview      # liefert dist/ lokal aus: http://localhost:4173
 ### Tests
 
 ```bash
-npm test             # Vitest: 64 Suites, 1178 Tests (Heldensystem, Kreaturen, Dialoge, Quests, Handel, Speichern, Leistung, Robustheit, Bedienung …)
+npm test             # Vitest: 68 Suites, 1213 Tests (Heldensystem, Kreaturen, Dialoge, Quests, Handel, Speichern, Leistung, Robustheit, Bedienung …)
 npm run typecheck    # TypeScript strict
 npm i -D playwright && npx playwright install chromium   # einmalig für den Browser-Test
 npm run build && npm run e2e                             # Ende-zu-Ende im echten Browser
@@ -349,7 +349,7 @@ Ergebnis eines UX-Rundgangs durch alle Fenster (1280×720, 1024×600, 960×540) 
 | **Einstieg** | Ein neues Spiel beginnt mit dem Auftrag **„Ankunft in Eichenfurt“**: Stern auf Kompass und Karte führt zu Berthold im Goldenen Krug, das erste Gespräch schließt ihn ab. Danach kennt man Wirt, Aushang, Tagebuch und Karte. |
 | **Tipps beim ersten Mal** | Kurze, grün markierte Hinweise genau dann, wenn sie gebraucht werden: Steuerung, erstes Ansprechen, gesperrte Hürde, bemerkt werden, wenig Leben (mit oder ohne Heiltrank), Stufenaufstieg, Fluch, Überladen, Nacht. Jeder einmal je Spielstand, höchstens einer alle 14 s, abschaltbar („Tipps anzeigen“). |
 | **Einblendungen** | Auftragskarten und Ortsbanner teilen sich eine Warteschlange – nie mehr übereinander; ein Ortsbanner, das länger als 7 s warten müsste, entfällt. „Du wurdest bemerkt!“ hat eine eigene Zeile unter dem Kompass, die Karte rückt dann darunter. Meldungen stehen links unter der Lebensanzeige (wandert mit, wenn „Stufenaufstieg bereit“ erscheint) bzw. in schmalen Fenstern über der Fähigkeitenleiste; höchstens vier gleichzeitig. Während eines Gesprächs oder offener Fenster warten Auftragskarten und erscheinen danach (sie lägen sonst über der sprechenden Figur); Meldungen stehen im Gespräch oben mittig. |
-| **Spielfigur bei naher Kamera** | Zieht eine Wand oder Decke die Kamera heran (Innenräume, Gruft, Stollen), wird die eigene Figur gerastert durchscheinend statt die halbe Sicht zu verdecken (ab 1,9 m; beim selbst gewählten kleinsten Abstand von 1,4 m bleibt sie sichtbar). Die Materialien dafür werden beim Betreten vorab übersetzt. |
+| **Spielfigur bei naher Kamera** | Zieht eine Wand oder Decke die Kamera heran (Innenräume, Gruft, Stollen), wird die eigene Figur gleichmäßig durchscheinend statt die halbe Sicht zu verdecken (ab 1,9 m; beim selbst gewählten kleinsten Abstand von 1,4 m bleibt sie sichtbar). Die Materialien dafür werden beim Betreten vorab übersetzt. |
 | **Heldenvorschau** | Inventar und Heldenbogen zeigen die eigene Figur gerendert zwischen den Ausrüstungsplätzen; das Medaillon oben links im HUD zeigt ihr Gesicht. Die Bilder entstehen einmal je Änderung der Ausrüstung, nicht laufend. |
 | **Übersichtskarte** | Runder Kartenausschnitt oben rechts, Blickrichtung oben: Dächer, Nordmarke, das Ziel des verfolgten Auftrags als Raute (am Rand, wenn es außerhalb der Sichtweite von 42 m liegt). Klick öffnet die große Karte; abschaltbar unter Einstellungen → Anzeige. Im Gespräch blenden Übersichtskarte und Lebensanzeige aus. |
 | **Kompass** | Das Auftragsziel ist größer und hebt sich ab; beim Blick darauf steht darunter Name und Entfernung („Berthold im Goldenen Krug · 70 m“). Entdeckte Orte nur im Umkreis von 90 m, höchstens die drei nächsten, keiner in Richtung des Ziels. |

@@ -3,6 +3,70 @@
 Alle nennenswerten Änderungen, neueste zuerst. Zahlen und Messwerte stehen ausführlich in
 [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md).
 
+## 3.2.0 – 26. Dezember 2026: Räume, Hände, Requisiten und Gegenstände
+
+Nach 3.0 (Figuren, Landschaft) und 3.1 (Monster, Gebäude außen) stammte alles Übrige noch aus der Fassung 2.x. Diese
+Version erneuert den Rest. Inhalt, Aufträge, Bedienung und Spielstände sind unverändert, ebenso Hindernisse, Lichter und
+Wege.
+
+**Innenräume**
+
+- **Licht:** Die Räume sind heller und folgen der Tageszeit. Vorher kippte Holz ins Dunkelrote und Möbel verschwanden
+  im Schatten; jetzt behalten Holz, Stoff und Stein ihre Farbe, und ein weiches Führungslicht zeichnet die Kanten.
+- **Möbel** bestehen aus Brettern, gedrechselten Beinen, Füllungen und Beschlägen. Kamine und Esse sind Stein für
+  Stein gemauert. Dazu gefaltete Vorhänge, gemusterte Teppiche, Geschirr, Bücher, Kräuterbündel und Speisen.
+- **Wände und Böden** haben gewölbte Putzfelder zwischen den Balken, Mauerwerk mit Relief und Schatten unter den Möbeln.
+
+**Figuren**
+
+- **Hände** sind eine geschlossene Form mit Knöcheln, Gelenkfalten, Daumenballen und Nägeln.
+- **Waffen, Schilde, Laterne und Fackel** sind neu geschmiedet: Klingen mit Schliff und Hohlkehle, Lederwicklungen, das
+  Wappenschild mit erhabener Eiche.
+
+**Draußen, Gruft und Stollen**
+
+- **Requisiten:** Marktstände mit durchhängender Markise und ausgeformter Ware, Brunnen, Wagen, Boot, Zelte, Wäsche,
+  Vogelscheuche, Heu, Holzstapel, Zäune, Trockenmauern und Grabsteine. Obstbäume und Dorflinde haben Wurzeln und Borke.
+- **Gruft, Alte Warte, Silberstollen und Goblinlager:** Steinsärge, Säulen, behauene Blöcke, Fels mit Bruchflächen,
+  Grubenholz, Loren, Ketten, Kisten und Beute neu geformt.
+
+**Gegenstände**
+
+- **Jeder Gegenstand hat ein eigenes Modell:** Kleidung, Schuhe, Schmuck, Tränke, Speisen, Fische, Pflanzen,
+  Schriftstücke, Werkstoffe und Werkzeuge.
+- **75 neue Symbole** in Inventar und Handel; vorher teilten sich viele Gegenstände ein fremdes Bild. Alle Symbole haben
+  plastischeres Licht.
+
+**Ebenfalls behoben**
+
+- Zog eine Wand die Kamera heran, löste sich die Spielfigur in grobes Rauschen auf. Sie wird jetzt gleichmäßig
+  durchscheinend.
+- Quer durch jeden Dielenboden lief eine sichtbare Naht.
+- Die Zielmarke über Gegenständen war eine flache Raute und stand nah an der Kamera riesig im Bild; jetzt ist sie ein
+  kleiner geschliffener Bernstein.
+- Die Handaxt zeigte kein Blatt, der Speer hatte vertauschte Farben, der Unterarm steckte im Rundschild, der Riemen der
+  Laute verschwand im Hemd.
+- Der Eschenfuchs und die Münze der Gefährten sahen anders aus als beschrieben.
+
+**Leistung**
+
+- Kleine Teile haben einfache Zweitformen: „Niedrig“ zeichnet sie auch in der Nähe, „Mittel“ ab 9 m, „Hoch“ ab 26 m; Schatten
+  nutzen immer die grobe Form. Im Wald braucht „Niedrig“ damit rund ein Viertel weniger als der erste Stand dieser Version.
+- Der Aufbau der Welt beim Start rechnet 20 bis 33 % schneller, mit genau demselben Ergebnis.
+
+**Kosten** (Software-Rendering, dieselben Szenen, 3.1.0 gegen 3.2.0; Einzelheiten im Prüfbericht)
+
+| Bildzeit gegen 3.1.0 | Hoch | Mittel | Niedrig |
+|---|---|---|---|
+| Dorf | +1 bis +7 % | +7 bis +11 % | +10 bis +16 % |
+| Wald an der Alten Warte | +19 % | +34 % | +35 % |
+| Innenräume | −6 bis +24 % | −7 bis +35 % | +25 bis +45 % |
+| Gruft und Stollen | +7 bis +36 % | +7 bis +31 % | +23 bis +49 % |
+
+Der Start bis zum Menü dauert 2,0 bis 2,3 s länger, ein neues Spiel beginnt gleich schnell. Prozentual trifft es „Niedrig“ am
+stärksten, weil die neuen Teile dort auf ein kleines Bild kommen; insgesamt braucht „Niedrig“ weiter rund die Hälfte von „Mittel“
+oder weniger.
+
 ## 3.1.0 – 25. Dezember 2026: Monster und Gebäude
 
 3.0 hat Figuren, Tiere und Landschaft neu gebaut; Monster und Gebäude stammten noch aus der Fassung 2.x und fielen

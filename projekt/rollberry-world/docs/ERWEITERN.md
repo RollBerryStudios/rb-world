@@ -314,6 +314,23 @@ Datei `src/data/world/eichenfurt/exterior.ts` → `BUILDINGS`.
   Außenrichtung `out` mitgeben – sonst fehlt die Fläche im Bild. `tests/look_b1.test.ts` sucht nach solchen Löchern.
 - Türen, Hindernisse, Lichter und Rauch hängen nicht an der Nahform und bleiben beim Umbau unverändert.
 
+### Einrichtung, Requisiten und Gegenstände (seit 3.2)
+
+- **Formen** liefern `goods.ts` (Geschirr, Stoff, Bücher, Kräuter, Speisen), `furniture_parts.ts` (Mauerwerk, gedrechselte Beine,
+  Füllungstüren, Beschläge), `outdoor_parts.ts`, `rock_parts.ts` (Blöcke, Säulen, Fels) und `dungeon_parts.ts`, alle in
+  `src/engine/builders/`. Jede Funktion gibt eine Geometrie mit eingerechneten Farben zurück und merkt sie sich (`cached`):
+  Der Schlüssel muss alles enthalten, was die Form ändert.
+- **Gegenstand:** Modell in `itemModel.ts` (Teile aus `item_goods.ts` und `item_wear.ts`), Symbol in `src/ui/iconGoods.ts`. Zwei
+  Gegenstände dürfen nicht Form und Farbe des Symbols teilen; `tests/look_3_2_raeume.test.ts` prüft das und baut jeden
+  Gegenstand und jeden Raum einmal auf.
+- **Waffen** sitzen in `character/weapons.ts` und `character/forge.ts` und gelten für alle drei Detailstufen der Figur.
+- **Zeichenreihenfolge:** Innerhalb einer Zelle wird Aufgesetztes vor dem Baukörper gezeichnet (`DRAW_RANK` in `sink.ts`). Große
+  Flächen, die etwas Älteres verdecken, deshalb zuerst anlegen.
+- **Zweitformen:** `plainForm` erzeugt aus kleinen Teilen (bis 3,2 m, ab 40 Dreiecken) selbsttätig eine einfache und eine grobe Form
+  mit Fehlergrenze. Entfernungen stehen in `FORM_RANGE` (`staticlod.ts`). Wo grobe Kanten Licht durch Fugen lassen: `plain: false`.
+- **Stollen:** `dungeonSight` blendet Zellen aus, die hinter Fels liegen. Neue Öffnungen brauchen dafür nichts; die Karte genügt.
+- **Raumlicht:** Farbe je Atmosphäre in `INTERIOR_AMBIENT` (`engine/world.ts`), Stärke nach Uhrzeit in `SkySystem.interiorLight`.
+
 ### Stufen, Treppen und Podeste (begehbare Flächen)
 
 Alles, was wie eine Stufe, ein Podest oder eine Einfassung aussieht, muss auch **begehbar** sein. Sonst läuft die

@@ -20,10 +20,10 @@ Projekt weiterführt, findet hier das Verfahren; die verbindlichen Regeln für I
 
 ## Prüfkette
 
-| Schritt | Befehl | Erwartung in 3.1.0 |
+| Schritt | Befehl | Erwartung in 3.2.0 |
 |---|---|---|
 | Typprüfung | `npx tsc --noEmit` | ohne Fehler |
-| Unit-Tests | `npx vitest run` | 1190 von 1190 in 65 Suites |
+| Unit-Tests | `npx vitest run` | 1213 von 1213 in 68 Suites |
 | Build | `npm run build` | `dist/` und `dist/rollberry-world-standalone.html` |
 | Gezielte Proben im Browser | Skripte unter `werkzeuge/` gegen `vite preview` | je Probe im Prüfbericht |
 | Browser-Test, „Niedrig“ | `E2E_URL=http://localhost:4179/ E2E_RACES=human,orc node e2e/run-e2e.mjs` | 32 von 32 |

@@ -1,6 +1,6 @@
-# Übergabe – RollBerry World 3.1.0
+# Übergabe – RollBerry World 3.2.0
 
-Stand: 25. Dezember 2026. Dieses Dokument fasst zusammen, was übergeben wird, wie man es betreibt, prüft und
+Stand: 26. Dezember 2026. Dieses Dokument fasst zusammen, was übergeben wird, wie man es betreibt, prüft und
 weiterentwickelt, und was bewusst offen ist. Details stehen in den verlinkten Dokumenten. (Die erste Fassung dieses
 Dokuments beschrieb die Übergabe 2.1.0 vom 10. November 2026; sie ist für das Gesamtpaket auf den heutigen Stand
 gebracht. Wo ein Messwert noch aus 2.1.0 stammt, steht das dabei.)
@@ -8,7 +8,7 @@ gebracht. Wo ein Messwert noch aus 2.1.0 stammt, steht das dabei.)
 | Dokument | Inhalt |
 |---|---|
 | [`README.md`](../README.md) | Spiel, Steuerung, Heldensystem, Welt, Leistung, Bedienung, Stabilität, Projektstruktur, Einschränkungen |
-| [`CHANGELOG.md`](../CHANGELOG.md) | Versionsgeschichte 1.0.0 → 3.1.0, je Version was sich geändert hat |
+| [`CHANGELOG.md`](../CHANGELOG.md) | Versionsgeschichte 1.0.0 → 3.2.0, je Version was sich geändert hat |
 | [`docs/ABNAHME.md`](ABNAHME.md) | Abnahmeblatt: Lieferumfang, Prüfstand, Selbstprüfung in zehn Minuten, Offenes |
 | [`docs/PRUEFBERICHT.md`](PRUEFBERICHT.md) | alle tatsächlich durchgeführten Prüfungen je Version mit Ergebnissen, Messwerten und dem, was nicht geprüft wurde |
 | [`docs/FAHRPLAN.md`](FAHRPLAN.md) | Ziel jeder Runde, Erledigtes, Offenes in empfohlener Reihenfolge |
@@ -36,7 +36,7 @@ Geschlecht vorgegeben und der Mittelpunkt des Spiels.
   Gerichte); 20 Lesetexte. Heldensystem: zehn Völker, sechs Klassen, sechs Hintergründe, 17 Talente, 19 Fähigkeiten.
   Die Spielzeit ist nicht neu gemessen; zum Stand 2.1.0 waren es zwei bis drei Stunden bei einem Einstieg und acht
   Aufträgen.
-- **Quellcode** mit Tests (1190 Unit-Tests in 65 Suites; Browser-Ende-zu-Ende-Test mit 30 Prüfungen und einer
+- **Quellcode** mit Tests (1213 Unit-Tests in 68 Suites; Browser-Ende-zu-Ende-Test mit 30 Prüfungen und einer
   weiteren je geprüftem Volk), Prüfseiten unter `dev/`.
 - **Fertiger Build** in `dist/`: Web-Version (`index.html` + `assets/`) und `rollberry-world-standalone.html`
   (eine Datei, läuft per Doppelklick ohne Server und ohne Netz).
@@ -108,7 +108,7 @@ main.ts ── GPU-Einstufung, sicherer Start ──► Game (game.ts)
 ## 4. Abnahme in fünf Schritten
 
 1. Paket entpacken, im Ordner `npm ci` (installiert exakt die Versionen aus `package-lock.json`).
-2. `npm run typecheck` und `npm test` – ohne Fehler, 1178 Tests in 64 Suites bestanden.
+2. `npm run typecheck` und `npm test` – ohne Fehler, 1213 Tests in 68 Suites bestanden.
 3. `npm run build` – erzeugt `dist/` und `dist/rollberry-world-standalone.html` neu.
 4. `npm run preview` und im Browser `http://localhost:4173` öffnen: neues Spiel, Allanon am Startpunkt ansprechen,
    Einstiegsauftrag bis Berthold, Speichern und Laden (Vorschaubild im Spielstand). Mehr dazu in
@@ -124,13 +124,13 @@ Das Paket enthält keinen Git-Verlauf; die Entwicklungsschritte stehen in `CHANG
 
 | Prüfung | Ergebnis | Stand |
 |---|---|---|
-| TypeScript strict (`npm run typecheck`) | ohne Fehler | 3.1.0 |
-| Unit-Tests (`npm test`) | 1190 Tests in 65 Suites bestanden | 3.1.0 |
-| Browser-Test (`npm run e2e`), Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32, ohne Konsolenfehler und ohne Netzwerkzugriff | 3.1.0 |
-| Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31 | 3.1.0 |
-| Einzeldatei per `file://` | startet ohne Netz als 3.1.0, ohne Konsolenfehler | 3.1.0 |
+| TypeScript strict (`npm run typecheck`) | ohne Fehler | 3.2.0 |
+| Unit-Tests (`npm test`) | 1213 Tests in 68 Suites bestanden | 3.2.0 |
+| Browser-Test (`npm run e2e`), Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32, ohne Konsolenfehler und ohne Netzwerkzugriff | 3.2.0 |
+| Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31 | 3.2.0 |
+| Einzeldatei per `file://` | startet ohne Netz als 3.2.0, ohne Konsolenfehler | 3.2.0 |
 | Fenster bei 1280×720, 1024×600 und 960×540 (automatische Suche nach abgeschnittenem Text) | ohne Befund nach den Korrekturen; Gespräche nur bei den beiden größeren | 2.24.0 |
-| Ein ganzer Tag aller Bewohner mit der echten Bewegungslogik (`tests/tageslauf_sim.test.ts`) | jede Figur kommt an, keine zwei stehen ineinander, die sieben sitzen 19:30–21:30 Uhr am Feuer | 3.1.0 |
+| Ein ganzer Tag aller Bewohner mit der echten Bewegungslogik (`tests/tageslauf_sim.test.ts`) | jede Figur kommt an, keine zwei stehen ineinander, die sieben sitzen 19:30–21:30 Uhr am Feuer | 3.2.0 |
 | Pflichtmechaniken im Browser (Kontextverlust, Tab-Übernahme, sicherer Start, Sichern beim Verlassen) | 16 von 16 | 2.1.0 |
 | Leistung auf Intel Iris 5100 | Laden 10,4–12,2 s; gleichmäßige 30 Bilder/s bei voller 1080p-Auflösung in Markt und Wald | 2.1.0 |
 
