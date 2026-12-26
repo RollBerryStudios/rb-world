@@ -85,6 +85,8 @@ export interface AreaUpdateContext {
 export interface StaticDetailControl {
   setQuality(q: 'low' | 'medium' | 'high'): void;
   onShadowCastersChanged: (() => void) | null;
+  /** Bereiche mit Raster (Stollen): trägt je Zelle ein, ob ihre Hülle von (x, z) aus einsehbar ist */
+  sight: ((x: number, z: number, boxes: Float32Array, seen: Uint8Array) => void) | null;
 }
 
 /** Ergebnis eines Bereichs-Builders (Außenbereich oder Innenraum). */

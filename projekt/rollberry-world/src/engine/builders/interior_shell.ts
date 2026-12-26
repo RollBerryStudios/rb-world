@@ -64,7 +64,7 @@ export function masonrySheet(k: Kit, mat: THREE.Material, L: number, H: number, 
   const t = wallShade(L, H);
   for (const [a, b, c, d] of wallSpans(L, H, ops)) {
     const edge = (u: number, v: number): number => Math.min(1, Math.max(0, Math.min(u - a, b - u, d - v, v - c)) / 0.12);
-    k.geo(sheet(a, b, c, d, 0.24, color, (u, v) => 0.004 + bump * edge(u, v) * (0.55 + 0.45 * sharedNoise.noise2(u * 2.3 + L, v * 2.3)), t), mat, 0, 0, 0, 1, 1, 1, { keepColors: true, uvScale, cast: false });
+    k.geo(sheet(a, b, c, d, 0.32, color, (u, v) => 0.004 + bump * edge(u, v) * (0.55 + 0.45 * sharedNoise.noise2(u * 2.3 + L, v * 2.3)), t), mat, 0, 0, 0, 1, 1, 1, { keepColors: true, uvScale, cast: false });
   }
 }
 
@@ -74,7 +74,7 @@ export function plasterField(k: Kit, mat: THREE.Material, u0: number, u1: number
   const m = 0.02, a = u0 - m, b = u1 + m, c = y0 - m, d = y1 + m;
   const rim = (u: number, v: number): number => Math.max(0, Math.min(u - a, b - u, d - v, v - c));
   k.geo(
-    sheet(a, b, c, d, 0.13, color, (u, v) => { const r = Math.min(1, rim(u, v) / 0.16); return 0.004 + 0.024 * r * (2 - r) + 0.005 * sharedNoise.noise2(u * 3.1, v * 3.1); }, (u, v) => (1 - 0.34 * Math.exp(-Math.max(0, rim(u, v) - m) / 0.05)) * wall(u, v)),
+    sheet(a, b, c, d, 0.17, color, (u, v) => { const r = Math.min(1, rim(u, v) / 0.16); return 0.004 + 0.024 * r * (2 - r) + 0.005 * sharedNoise.noise2(u * 3.1, v * 3.1); }, (u, v) => (1 - 0.34 * Math.exp(-Math.max(0, rim(u, v) - m) / 0.05)) * wall(u, v)),
     mat, 0, 0, 0, 1, 1, 1, { keepColors: true, uvScale: 2.2, cast: false },
   );
 }

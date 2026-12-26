@@ -89,7 +89,7 @@ export function blockWall(k: Kit, e: PartEnv, w: WallRun): void {
             const f = z > 0 ? kO : kI, sd = floor(rnd() * 5), n = l > 0.66 ? 0.76 : l > 0.5 ? 0.6 : 0.4;
             q.geo(blockGeo(n, COURSE, bd, sd, tone, crown ? 0.9 : 0.5, open ? 0.95 : 0, 1), S, (rnd() - 0.5) * (crown ? 0.03 : 0), crown ? (rnd() - 0.5) * 0.02 : 0, (z * w.th) / 4 + (crown ? (rnd() - 0.5) * 0.03 : 0), ((l - 0.008) * f) / n, crown ? 0.9 + rnd() * 0.16 : 0.985, 1, { ...KC, ry: crown ? (rnd() - 0.5) * 0.07 : 0, rz: crown ? (rnd() - 0.5) * 0.035 : 0, detail: 'core' });
           }
-          if (open && rnd() < 0.2) q.geo(moundGeo(0.3, 0.26, 0.07, 1, 51 + floor(rnd() * 3)), e.VC, 0, COURSE * 0.42, (rnd() - 0.5) * 0.4, 1, 1, 1, KC);
+          if (open && rnd() < 0.2) q.geo(moundGeo(0.3, 0.26, 0.07, 1, 51 + floor(rnd() * 3)), e.VC, 0, COURSE * 0.42, (rnd() - 0.5) * 0.4, 1, 1, 1, { ...KC, cast: false, detail: 'detail' });
           continue;
         }
         const f = (z: number, kk: number): void => { q.geo(ashlarFaceGeo(floor(rnd() * 12), tone), S, 0, 0, z * (w.th / 2 - 0.055), (l - 0.004) * kk, COURSE - 0.004, 0.042 + rnd() * 0.03, { ...KC, ry: z > 0 ? 0 : PI }); };
@@ -167,14 +167,14 @@ export function rubblePile(k: Kit, e: PartEnv, sc: number, rnd: () => number, h:
 /** Bodenplatte einer Zelle (cell × cell), Oberseite y = 0: ganz, geteilt oder gesprungen; Grasbüschel in den Fugen */
 export function pavingCell(k: Kit, e: PartEnv, cell: number, rnd: () => number): void {
   const S = e.b2.rockVC, g = 0.035, t = (): number => (rnd() - 0.5) * 0.035, tone = (): string => ['#d2ccbd', '#bfbaac', '#d9d2c2', '#b3afa4'][floor(rnd() * 4)], q = rnd();
-  const put1 = (w: number, d: number, x: number, z: number, crack = false): void => { k.geo(slabGeo(w - g, d - g, 0.12, floor(rnd() * 5), tone(), crack), S, x, (rnd() - 0.5) * 0.02, z, 1, 1, 1, { ...KC, rx: t(), rz: t() }); };
+  const put1 = (w: number, d: number, x: number, z: number, crack = false): void => { k.geo(slabGeo(w - g, d - g, 0.12, floor(rnd() * 5), tone(), crack), S, x, (rnd() - 0.5) * 0.02, z, 1, 1, 1, { ...KC, rx: t(), rz: t(), cast: false }); };
   const c = cell, h = c / 2;
   if (q < 0.34) put1(c, c, 0, 0);
   else if (q < 0.5) put1(c, c, 0, 0, true);
   else if (q < 0.68) { put1(c, h, 0, -h / 2); put1(c, h, 0, h / 2); }
   else if (q < 0.84) { put1(h, c, -h / 2, 0); if (rnd() < 0.8) put1(h, c, h / 2, 0, true); }
   else { put1(c, h, 0, -h / 2); put1(h, h, -h / 2, h / 2); if (rnd() < 0.7) put1(h, h, h / 2, h / 2); }
-  if (rnd() < 0.3) k.geo(moundGeo(0.24, 0.2, 0.05, 1, 71 + floor(rnd() * 3)), e.VC, (rnd() < 0.5 ? -1 : 1) * h, -0.02, (rnd() - 0.5) * c, 1, 1, 1, KC);
+  if (rnd() < 0.3) k.geo(moundGeo(0.24, 0.2, 0.05, 1, 71 + floor(rnd() * 3)), e.VC, (rnd() < 0.5 ? -1 : 1) * h, -0.02, (rnd() - 0.5) * c, 1, 1, 1, { ...KC, cast: false, detail: 'detail' });
 }
 
 /** erloschene Feuerschale: Stufensockel, kannelierter Schaft, Bronzeschale mit Rand und Klauen, kalte Kohle; Höhe ≈ 0,15 + 1,07 · sc */

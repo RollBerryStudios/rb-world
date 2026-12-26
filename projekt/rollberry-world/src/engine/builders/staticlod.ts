@@ -322,6 +322,10 @@ export class StaticLod implements StaticDetailControl {
    * aus: dann Indexreihenfolge, benachbarte Zellen verschmelzen → weniger Einzelzeichnungen.
    */
   frontToBack = true;
+  /** Je Zelle: von der Kamera aus einsehbar? (nur mit `sight`, sonst durchgehend 1) */
+  readonly seen: Uint8Array;
+  /** Sichtlinien eines Bereichs mit Raster (Stollen): trägt für einen Kamerapunkt einsehbare Zellen in `seen` ein */
+  sight: ((x: number, z: number, boxes: Float32Array, seen: Uint8Array) => void) | null = null;
   private ranges: LodRanges = lodRanges('high');
   private hyst = 4;
   private lastX = NaN;
@@ -340,6 +344,7 @@ export class StaticLod implements StaticDetailControl {
     // ohne Aktualisierung (z. B. Dev-Seiten) ist alles sichtbar und wirft Schatten – wie früher
     this.level = new Uint8Array(this.count).fill(3);
     this.shadow = new Uint8Array(this.count).fill(3);
+    this.seen = new Uint8Array(this.count).fill(1);
   }
 
   setQuality(q: GraphicsQuality): void {
@@ -370,6 +375,10 @@ export class StaticLod implements StaticDetailControl {
     this.lastFX = focus.x;
     this.lastFZ = focus.z;
     this.updates++;
+    if (this.sight) {
+      this.sight(cam.x, cam.z, this.boxes, this.seen);
+      for (const sl of this.slots) sl.m.fill(NaN);
+    }
     const b = this.boxes;
     const r = this.ranges;
     const h = this.hyst;
@@ -434,7 +443,7 @@ export class StaticLod implements StaticDetailControl {
       const o = c * 6;
       _box.min.set(b[o], b[o + 1], b[o + 2]);
       _box.max.set(b[o + 3], b[o + 4], b[o + 5]);
-      const v = _frustum.intersectsBox(_box);
+      const v = this.seen[c] !== 0 && _frustum.intersectsBox(_box);
       slot.vis[c] = v ? 1 : 0;
       if (!v) continue;
       const dx = Math.max(b[o] - px, 0, px - b[o + 3]);

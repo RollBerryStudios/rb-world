@@ -124,6 +124,13 @@ function buildShell(def: InteriorDef, ctx: BuildContext, b2: B2Mats, temple: boo
     def.floor === 'wood' ? mats.planks('#a48a6c') : def.floor === 'flagstone' ? mats.flagstone : def.floor === 'stone' ? mats.cobble : mats.color('#5a4634', 0.97);
   const floorUv = { uvScale: def.floor === 'wood' ? 2.4 : 2.8, cast: false };
   const hole = def.floorHoles?.[0];
+
+  // sichtbare Bodenfläche: feines Netz mit Verschattung unter Möbeln – vor dem Unterbau, damit er dahinter verworfen wird
+  const [floorVC, floorColor] =
+    def.floor === 'wood' ? [b2.planksVC, '#a48a6c'] : def.floor === 'flagstone' ? [b2.flagVC, '#d0c8bc'] : def.floor === 'stone' ? [b2.cobbleVC, '#c8c0b4'] : [ctx.mats.vertexColor, '#5a4a3a'];
+  floorSheet(k, floorVC, W + 0.04, D + 0.04, floorColor, hole, def.furniture.filter((f) => !NO_FLOOR_SHADOW.has(f.type)).map((f) => ({ x: f.pos[0], z: f.pos[1], r: Math.min(1.3, (FURN_RADIUS[f.type] ?? 0.5) * 0.85) * (f.scale ?? 1) })), floorUv.uvScale);
+
+  // Unterbau
   if (!hole) k.boxB(floorMat, W + 2 * T, 0.2, D + 2 * T, 0, -0.2, 0, floorUv);
   else {
     // Boden um eine Aussparung herum (Treppenschacht): vier Streifen
@@ -137,11 +144,6 @@ function buildShell(def: InteriorDef, ctx: BuildContext, b2: B2Mats, temple: boo
     strip(fx0, hx0, hz0, hz1);
     strip(hx1, fx1, hz0, hz1);
   }
-
-  // sichtbare Bodenfläche: feines Netz mit Verschattung unter Möbeln
-  const [floorVC, floorColor] =
-    def.floor === 'wood' ? [b2.planksVC, '#a48a6c'] : def.floor === 'flagstone' ? [b2.flagVC, '#d0c8bc'] : def.floor === 'stone' ? [b2.cobbleVC, '#c8c0b4'] : [ctx.mats.vertexColor, '#5a4a3a'];
-  floorSheet(k, floorVC, W + 0.04, D + 0.04, floorColor, hole, def.furniture.filter((f) => !NO_FLOOR_SHADOW.has(f.type)).map((f) => ({ x: f.pos[0], z: f.pos[1], r: Math.min(1.3, (FURN_RADIUS[f.type] ?? 0.5) * 0.85) * (f.scale ?? 1) })), floorUv.uvScale);
 
   // ── Wandmaterial
   const wallMat = def.walls === 'plaster_timber' ? mats.plaster('#efe2c6') : def.walls === 'wood' ? mats.planks('#9a7a58') : temple ? mats.ashlar : def.walls === 'stone' ? mats.stoneWall : mats.stoneDark;

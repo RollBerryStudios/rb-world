@@ -515,3 +515,48 @@ export function dungeonZoneAt(layout: DungeonLayout, x: number, z: number): stri
   }
   return null;
 }
+
+/** Undurchsichtig-Karte im Viertelraster: Fels, der ringsum ≥ 0,3 Zellen tief ist (die Wände runden Ecken ab) */
+const opaqueCache = new WeakMap<DungeonGrid, Uint8Array>();
+function opaqueMap(grid: DungeonGrid): Uint8Array {
+  let m = opaqueCache.get(grid);
+  if (m) return m;
+  const w = grid.cols * 4, h = grid.rows * 4, rock = (x: number, y: number): boolean => grid.kind(Math.floor(x), Math.floor(y)) === 'rock';
+  m = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = (i + 0.5) / 4, y = (j + 0.5) / 4, d = 0.3;
+    if (rock(x, y) && rock(x - d, y) && rock(x + d, y) && rock(x, y - d) && rock(x, y + d) && rock(x - d, y - d) && rock(x + d, y - d) && rock(x - d, y + d) && rock(x + d, y + d)) m[j * w + i] = 1;
+  }
+  opaqueCache.set(grid, m);
+  return m;
+}
+
+/**
+ * Welche Zellen sind von (x, z) aus einsehbar? Strahlen über das Raster, Fels hält sie auf. Bewusst großzügig:
+ * Strahlen auch von vier Punkten 0,8 m um die Kamera (Bewegung bis zur nächsten Berechnung), abgerundete Ecken gelten
+ * als offen, und jede getroffene Zelle zählt samt Nachbarn. Rückgabe false: Kamera steckt im Fels, keine Aussage möglich.
+ */
+export function dungeonSight(grid: DungeonGrid, x: number, z: number, out: Uint8Array): boolean {
+  const { cols, rows } = grid, cell = grid.layout.cell, w = cols * 4, h = rows * 4, opaque = opaqueMap(grid), RAYS = 720;
+  const hit = new Uint8Array(cols * rows);
+  let any = false;
+  for (let k = 0; k < 5; k++) {
+    // Rasterkoordinaten in Viertelzellen
+    const px = ((x + (k ? Math.cos(k * 1.5708) * 0.8 : 0) + grid.width / 2) / cell) * 4, pz = ((z + (k ? Math.sin(k * 1.5708) * 0.8 : 0) + grid.depth / 2) / cell) * 4;
+    if (px < 0 || pz < 0 || px >= w || pz >= h || grid.kind(Math.floor(px / 4), Math.floor(pz / 4)) === 'rock') continue;
+    any = true;
+    for (let a = 0; a < RAYS; a++) {
+      const dx = Math.cos((a / RAYS) * Math.PI * 2) * 0.9, dz = Math.sin((a / RAYS) * Math.PI * 2) * 0.9;
+      for (let cx = px, cz = pz; cx >= 0 && cz >= 0 && cx < w && cz < h; cx += dx, cz += dz) {
+        const i = cx | 0, j = cz | 0;
+        if (opaque[j * w + i]) break;
+        hit[(j >> 2) * cols + (i >> 2)] = 1;
+      }
+    }
+  }
+  out.fill(0);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (hit[r * cols + c]) {
+    for (let j = Math.max(0, r - 1); j <= Math.min(rows - 1, r + 1); j++) for (let i = Math.max(0, c - 1); i <= Math.min(cols - 1, c + 1); i++) out[j * cols + i] = 1;
+  }
+  return any;
+}

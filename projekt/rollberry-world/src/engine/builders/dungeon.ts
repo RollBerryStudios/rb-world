@@ -8,6 +8,7 @@ import {
   cellsOf,
   dungeonColliders,
   dungeonContours,
+  dungeonSight,
   dungeonSupports,
   inwardNormal,
   parseDungeon,
@@ -109,12 +110,29 @@ export function buildDungeonArea(region: RegionDef, areaId: string, mats: Materi
   flushFx(ctx);
   flushRaw(e);
 
-  const built = finalizeBuildContext(ctx, cell);
+  // feinere Zellen als draußen: Hinter jeder Biegung liegt Unsichtbares, das gar nicht erst gezeichnet wird
+  const built = finalizeBuildContext(ctx, cell <= 16 ? 8 : cell);
   built.root.name = `dungeon:${def.id}`;
+  if (built.lod) built.lod.sight = lineOfSight(grid);
   return built;
 }
 
 // ───────────────────────────── Hilfen ─────────────────────────────
+
+/** Sichtlinien für die Detailsteuerung: Eine Zelle zählt, wenn ihre Hülle eine einsehbare Rasterzelle berührt */
+function lineOfSight(grid: DungeonGrid): (x: number, z: number, boxes: Float32Array, seen: Uint8Array) => void {
+  const tiles = new Uint8Array(grid.cols * grid.rows), cell = grid.layout.cell;
+  return (x, z, b, seen) => {
+    if (!dungeonSight(grid, x, z, tiles)) return void seen.fill(1);
+    for (let i = 0; i < seen.length; i++) {
+      const o = i * 6, idx = (v: number, half: number, n: number): number => Math.min(n - 1, Math.max(0, Math.floor((v + half) / cell)));
+      const c0 = idx(b[o], grid.width / 2, grid.cols), c1 = idx(b[o + 3], grid.width / 2, grid.cols), r0 = idx(b[o + 2], grid.depth / 2, grid.rows), r1 = idx(b[o + 5], grid.depth / 2, grid.rows);
+      let hit = 0;
+      for (let r = r0; r <= r1 && !hit; r++) for (let c = c0; c <= c1; c++) if (tiles[r * grid.cols + c]) { hit = 1; break; }
+      seen[i] = hit;
+    }
+  };
+}
 
 /** Chaikin-Glättung einer geschlossenen Schleife */
 function chaikinLoop(pts: Vec2[], iter: number): Vec2[] {
@@ -938,7 +956,7 @@ function mushrooms(e: Env, k: Kit, rnd: () => number): void {
   for (let i = 0; i < 3; i++) k.geo(rockGeo(955 + i, 1, 0.42), e.b2.rockVC, (rnd() - 0.5) * 0.6, 0.01, (rnd() - 0.5) * 0.6, 0.26 - i * 0.05, 0.12, 0.2, { color: '#5d6a58', ry: rnd() * 6 });
   for (let i = 0; i < n; i++) {
     const a = i * 2.4 + rnd() * 0.5, d = 0.1 + Math.sqrt(i / n) * 0.42, s = (i < 3 ? 2.1 : 1) * (0.9 + rnd() * 0.9);
-    k.geo(glowcapGeo(i % 3), mushroomGlow, Math.cos(a) * d, 0.0, Math.sin(a) * d, s, s * (0.85 + rnd() * 0.4), s, { keepColors: true, ry: rnd() * 6, rx: (rnd() - 0.5) * 0.4, rz: -Math.cos(a) * 0.22 });
+    k.geo(glowcapGeo(i % 3), mushroomGlow, Math.cos(a) * d, 0.0, Math.sin(a) * d, s, s * (0.85 + rnd() * 0.4), s, { keepColors: true, ry: rnd() * 6, rx: (rnd() - 0.5) * 0.4, rz: -Math.cos(a) * 0.22, cast: false });
   }
   k.geo(mossPatch(), e.b2.leaf, 0, 0.012, 0, 1, 1, 1, { keepColors: true, ry: rnd() * 6, cast: false });
 }

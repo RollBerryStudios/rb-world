@@ -230,7 +230,7 @@ export class GeometrySink {
     }
     for (const { mat, recv, items, atlas: inAtlas } of byMat.values()) {
       if (!items.length) continue;
-      items.sort((a, b) => order[itemCell.get(a)!] - order[itemCell.get(b)!] || a.cls - b.cls);
+      items.sort((a, b) => order[itemCell.get(a)!] - order[itemCell.get(b)!] || DRAW_RANK[a.cls] - DRAW_RANK[b.cls]);
       const hasColor = inAtlas || !!items[0].g.getAttribute('color');
       let verts = 0;
       for (const it of items) verts += it.g.getAttribute('position').count;
@@ -326,6 +326,12 @@ export class GeometrySink {
     return { group, lod };
   }
 }
+
+/**
+ * Zeichenfolge der Detailklassen innerhalb einer Zelle (Index = CLS_*): Aufgesetztes zuerst, der Kern zuletzt. Die
+ * Nahformen und Einrichtung verdecken den Kern dahinter, die Tiefenprüfung verwirft ihn dann ohne Pixelarbeit.
+ */
+const DRAW_RANK = [5, 6, 4, 3, 2, 1, 0, 7, 8];
 
 /** mittlere Dreiecksfläche (m²), ab der eine Charge als Verdecker gilt */
 const OCCLUDER_AREA = 0.35;
