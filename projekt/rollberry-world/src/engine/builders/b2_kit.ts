@@ -31,6 +31,8 @@ export interface PartOpts {
   keepColors?: boolean;
   /** Quader: scharfe Kanten und Box-Projektion (für aneinanderstoßende Wand- und Bodenflächen) */
   sharp?: boolean;
+  /** false: keine einfache Zweitform (Bogensteine: gröbere Kanten ließen Licht durch die Fugen) */
+  plain?: boolean;
 }
 
 // ───────────────────────────── Geometrie-Cache ─────────────────────────────
@@ -323,7 +325,7 @@ export class Kit {
     _q.setFromEuler(_e);
     _m.compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz));
     const full = this.m.clone().multiply(_m);
-    this.sink.add(geo, mat, full, { color: o.color, uv: o.uv, uvScale: o.uvScale, castShadow: o.cast, receiveShadow: o.recv, detail: o.detail ?? this.detail, anchor: this.anchor, keepColors: o.keepColors });
+    this.sink.add(geo, mat, full, { color: o.color, uv: o.uv, uvScale: o.uvScale, castShadow: o.cast, receiveShadow: o.recv, detail: o.detail ?? this.detail, anchor: this.anchor, keepColors: o.keepColors, plain: o.plain });
   }
 
   /** Quader, zentriert */

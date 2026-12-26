@@ -20,9 +20,9 @@ export const PLAIN_MAX_SIZE = 3.2;
 
 /** Zweitformen eines Teils; null = die alte Form (bzw. `near` auch in der Ferne) behalten */
 export interface PlainForms {
-  /** aus der Nähe nicht zu unterscheiden (Abweichung höchstens 2 cm) – für „Niedrig“ */
+  /** aus der Nähe nicht zu unterscheiden (Abweichung im Mittel höchstens 1,3 cm, bei Kleinem viel weniger) – für „Niedrig“ */
   near: THREE.BufferGeometry | null;
-  /** für Entfernung und Schattenbild (höchstens 4 cm) */
+  /** für Entfernung und Schattenbild (im Mittel höchstens 2,5 cm) */
   far: THREE.BufferGeometry | null;
 }
 
@@ -54,7 +54,7 @@ function simplify(geo: THREE.BufferGeometry, rx: number, ry: number, rz: number,
   const P = geo.getAttribute('position'), idx = geo.index, corners = idx ? idx.count : P.count, tris = Math.floor(corners / 3);
   if (!geo.getAttribute('normal')) return NONE;
   // erlaubte Abweichung in Metern, nach Größe
-  const strict = Math.max(0.006, Math.min(0.02, size * 0.05)), loose = Math.max(0.01, Math.min(0.04, size * 0.09));
+  const strict = Math.max(0.006, Math.min(0.025, size * 0.045)), loose = Math.max(0.01, Math.min(0.05, size * 0.09));
   let far: THREE.BufferGeometry | null = null;
   for (const n of STEPS) {
     if (n > 5 && tris < 600) break; // feinere Raster nur für große Netze (Liegefiguren, Haufen)
@@ -85,7 +85,7 @@ interface Coarse {
   fit: number;
   /** mittlere Farbabweichung zur alten Form */
   tone: number;
-  /** liegen die alten Eckpunkte (Stichprobe) höchstens `tol` m neben der neuen Fläche? */
+  /** liegen die alten Eckpunkte (Stichprobe) im Mittel höchstens `tol`/2 m, keiner mehr als 1,5 × `tol` neben der neuen Fläche? */
   near(tol: number, scale: number[]): boolean;
   build(): THREE.BufferGeometry;
 }

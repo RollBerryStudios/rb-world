@@ -214,7 +214,7 @@ function ruinArch(R: RC, p: PropDef): void {
   const g = R.ground(p.pos[0], p.pos[1]);
   const r = 1.7 * sc, pw = 1.1 * sc, dep = 1.25 * sc, spring = 2.7 * sc;
   const rnd = mulberry32(hashString('arch' + p.pos.join(',')));
-  const kit = new Kit(R.ctx.sink, undefined, undefined, { x: p.pos[0], z: p.pos[1] }).at(p.pos[0], g, p.pos[1], rot), S = env.b2.rockVC, KC = { keepColors: true, detail: 'core' } as const;
+  const kit = new Kit(R.ctx.sink, undefined, undefined, { x: p.pos[0], z: p.pos[1] }).at(p.pos[0], g, p.pos[1], rot), S = env.b2.rockVC, KC = { keepColors: true, detail: 'core', plain: false } as const;
   const tone = (f = 1): string => shade(['#dbd4c3', '#cdc6b5', '#e2dbca'][Math.floor(rnd() * 3)], f), ch = 0.386;
   const cy = spring + 0.2, ro = r + 0.62 * sc, hx = r + pw;
   for (const sx of [-1, 1]) {

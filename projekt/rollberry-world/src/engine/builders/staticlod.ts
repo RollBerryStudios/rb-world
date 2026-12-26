@@ -102,7 +102,7 @@ export interface LodRanges {
 const FINE_FACTOR: Partial<Record<GraphicsQuality, number>> = { high: 0.45, medium: 0.36, low: 0.34 };
 const DETAIL_SHADOW_FACTOR = 0.5;
 /** Reichweite der guten Form kleiner Teile (m, Abstand zur Zelle) */
-const FORM_RANGE: Partial<Record<GraphicsQuality, number>> = { high: 26, medium: 9, low: 7 };
+const FORM_RANGE: Partial<Record<GraphicsQuality, number>> = { high: 26, medium: 9, low: 5 };
 /**
  * Detail-Reichweite der Gebäude als Anteil von `detailDistance`. Seit 3.1.0 hängt daran die ausgearbeitete Nahform
  * (behauene Balken, gedeckte Dächer). Auf „Mittel“ und „Niedrig“ beginnt sie später – dort zählt jedes Dreieck, und in
