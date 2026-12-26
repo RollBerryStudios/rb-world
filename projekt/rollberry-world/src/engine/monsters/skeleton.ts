@@ -5,7 +5,7 @@ import { sectionAt, sectionPoint, torsoSkin, torsoStations } from '../character/
 import { createCharacterMaterials } from '../character/materials';
 import { G_SCALES, MeshBuilder, SURF, hash3, lerp, mix, rgb, scaleRGB, skin1, skin2, v3 } from '../character/meshBuilder';
 import type { VisualPart } from '../character/outfit';
-import { computeBody, type BodySpec } from '../character/proportions';
+import { computeBody, placeHandBones, type BodySpec } from '../character/proportions';
 import { buildMainItem, buildOffItem } from '../character/props';
 import { B } from '../character/rig';
 import { buildArrowProp } from '../character/weapons';
@@ -15,7 +15,7 @@ import { appendTranslated, buildQuiver, capGroups } from './goblin';
 import { buildHood, type HoodStyle } from './goblin_gear';
 import type { HumanoidBuild, HumanoidSetup } from './humanoid';
 import { createBoneMaterials } from './materials';
-import { BONE, buildBones, buildSkull, prepBones } from './skeleton_bones';
+import { BONE, RAYS, buildBones, buildSkull, prepBones } from './skeleton_bones';
 import { SPAULDER_RUST, buildBaldric, buildCaptainGear, buildHelm, buildLoincloth, buildMailRags, buildSpaulder } from './skeleton_gear';
 
 /**
@@ -42,7 +42,11 @@ function part(kind: string, c1: string, c2: string, c3: string, id = 'skel_' + k
 function skeletonBody(kind: SkelKind): BodySpec {
   const base = defaultAppearance('human', 'm');
   const app: Appearance = { ...base, bodyPreset: kind === 'skeleton_captain' ? 'athletic' : 'slender', height: kind === 'skeleton_captain' ? 0.75 : 0.5, hairStyle: 'bald', beardStyle: 'none', skin: '#d6cbb0' };
-  return computeBody(app);
+  const bs = computeBody(app);
+  bs.hand.digits = RAYS;
+  bs.hand.flesh = 0.68;
+  placeHandBones(bs.bones, bs.hand);
+  return bs;
 }
 
 /** Fernstufe: Rumpf als Hülle mit Rippenstreifen, Gliedmaßen als Stäbe (gleiche Masse wie die geformten Knochen) */
@@ -116,7 +120,7 @@ function buildSkeleton(kind: SkelKind, bs: BodySpec, tier: DetailTier): Humanoid
 
   const main = kind === 'skeleton_archer' ? part('bow_short', '#5a4a38', '#2a2018', '#c8c0a8') : captain ? part('longsword', '#9a9ca0', '#2a1a12', '#6a5a40') : part('sword', '#8a7a68', '#3a2a1a', '#5a4a3a');
   mb.surface = SURF.metal;
-  const { bowString, muzzle } = buildMainItem(mb, main, bs, bs.bones[B.PROP_R].clone(), skin1(B.PROP_R));
+  const { bowString, muzzle, grip: mainGrip } = buildMainItem(mb, main, bs, bs.bones[B.PROP_R].clone(), skin1(B.PROP_R));
 
   if (kind === 'skeleton') {
     buildLoincloth(mb, bs, tier, rgb('#6a563a'));
@@ -148,7 +152,7 @@ function buildSkeleton(kind: SkelKind, bs: BodySpec, tier: DetailTier): Humanoid
   const H = bs.H;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, H * 0.45, 0), H * 1.05 + 0.4);
   geo.boundingBox = new THREE.Box3(new THREE.Vector3(-H, -0.6, -H), new THREE.Vector3(H, H * 1.3, H));
-  return { geo, mouth: mouth.sub(bs.bones[B.HEAD]), headCenter: L.c.clone().sub(bs.bones[B.HEAD]), bowString, muzzle };
+  return { geo, mouth: mouth.sub(bs.bones[B.HEAD]), headCenter: L.c.clone().sub(bs.bones[B.HEAD]), bowString, muzzle, mainGrip };
 }
 
 /** Materialien der Skelette: Knochen (Poren-Relief), Metall der Figuren, Leuchten, Stoff/Leder (Gewebe-Relief) */

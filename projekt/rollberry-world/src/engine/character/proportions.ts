@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Appearance, BodyPresetDef, FacePresetDef, RaceDef, RaceId } from '../../data/types';
 import { BODY_PRESETS, RACE_MAP, sanitizeAppearance } from '../../data/races';
 import type { CharacterDims } from '../types';
-import { B, BONE_COUNT } from './rig';
+import { DIP_AT, FINGER_SHAPE, THUMB_DIR, THUMB_JOINT, THUMB_LEN, type FingerSpec } from './hand_shape';
+import { B, BONE_COUNT, fingerBone } from './rig';
 import { clamp, lerp, mix, rgb, scaleRGB, type RGB } from './meshBuilder';
 
 /**
@@ -70,6 +71,10 @@ export interface HandLayout {
   z0: number;
   /** Daumen-Sattelgelenk [in die Handfläche, nach oben (negativ = unten), nach vorn] */
   thumb: [number, number, number];
+  /** Finger (Anteile von Handlänge und -breite); Goblins und Skelette haben eigene */
+  digits: readonly FingerSpec[];
+  /** Fülle von Fingern und Handteller (Griffberechnung): 1 = Haut, kleiner = blanke Knochen */
+  flesh: number;
 }
 
 export function handLayout(s: number, ls: number, handLen: number, handW: number): HandLayout {
@@ -85,7 +90,28 @@ export function handLayout(s: number, ls: number, handLen: number, handW: number
     fr: hw * 0.105,
     z0: 0.002 * s,
     thumb: [th * 0.25, -hl * 0.12, hw * 0.34],
+    digits: FINGER_SHAPE,
+    flesh: 1,
   };
+}
+
+/** Fingerknochen beider Hände an die Gelenke setzen (nach dem Ändern von `hand.digits` erneut aufrufen) */
+export function placeHandBones(bones: THREE.Vector3[], hand: HandLayout): void {
+  const { hl, hw, mcp, pip, z0, thumb, digits } = hand;
+  for (const side of [1, -1]) {
+    const wr = bones[side > 0 ? B.L_HAND : B.R_HAND];
+    const set = (b: number, x: number, y: number, z: number): void => void bones[b].set(wr.x - side * x, wr.y + y, wr.z + z0 + z);
+    digits.forEach((f, i) => {
+      const yK = -mcp + f.up * hl, yD = -pip - (f.len * hl - (pip - mcp)) * DIP_AT;
+      const z = (y: number): number => f.z * hw + f.fan * (yK - y);
+      set(fingerBone(side, i, 0), 0, yK, z(yK));
+      set(fingerBone(side, i, 1), 0, -pip, z(-pip));
+      set(fingerBone(side, i, 2), 0, yD, z(yD));
+    });
+    const t = THUMB_LEN * THUMB_JOINT * hl;
+    set(fingerBone(side, 4, 0), thumb[0], thumb[1], thumb[2]);
+    set(fingerBone(side, 4, 1), thumb[0] + THUMB_DIR[0] * t, thumb[1] + THUMB_DIR[1] * t, thumb[2] + THUMB_DIR[2] * t);
+  }
 }
 
 export interface BodySpec {
@@ -298,14 +324,6 @@ export function computeBody(appIn: Appearance): BodySpec {
     bones[fa].set(side * shoulderX, shoulderY - uArm, -0.012 * s);
     bones[ha].set(side * shoulderX, shoulderY - uArm - fArm, -0.012 * s);
     bones[pr].set(side * (shoulderX - 0.018 * s), shoulderY - uArm - fArm - handLen * GRIP_Y, 0.004 * s);
-    // Finger: Grundgelenke und Mittelgelenke auf je einer Linie quer zur Hand (Drehachse z), Daumen-Sattelgelenk
-    const wr = bones[ha];
-    const fi = L ? B.L_FING : B.R_FING;
-    const f2 = L ? B.L_FING2 : B.R_FING2;
-    const tb = L ? B.L_THUMB : B.R_THUMB;
-    bones[fi].set(wr.x, wr.y - hand.mcp, wr.z + hand.z0);
-    bones[f2].set(wr.x, wr.y - hand.pip, wr.z + hand.z0);
-    bones[tb].set(wr.x - side * hand.thumb[0], wr.y + hand.thumb[1], wr.z + hand.z0 + hand.thumb[2]);
     const th = L ? B.L_THIGH : B.R_THIGH;
     const sh = L ? B.L_SHIN : B.R_SHIN;
     const ft = L ? B.L_FOOT : B.R_FOOT;
@@ -313,14 +331,13 @@ export function computeBody(appIn: Appearance): BodySpec {
     bones[sh].set(side * hipX, kneeY, 0.004 * s);
     bones[ft].set(side * hipX, ankleY, -0.004 * s);
   }
+  placeHandBones(bones, hand);
   bones[B.LANTERN].copy(bones[B.PROP_L]);
   bones[B.LINE].copy(bones[B.PROP_R]);
   const tailBaseZ = -dHipB * 0.85;
   bones[B.TAIL1].set(0, hipY + 0.04 * T, tailBaseZ);
   bones[B.TAIL2].set(0, hipY - 0.05 * H, tailBaseZ - 0.12 * H);
   bones[B.TAIL3].set(0, hipY - 0.13 * H, tailBaseZ - 0.22 * H);
-  bones[B.CLOAK1].set(0, shoulderY + 0.02 * s, -dChestB - 0.04 * s);
-  bones[B.CLOAK2].set(0, hipY + 0.1 * T, -dHipB - 0.07 * s);
 
   // Kollisionsradius aus der Schulterbreite vor der Stilisierung (Bewegung, Türen und Wege bleiben wie bisher)
   const radius = clamp((shoulderW / FIGURE_STYLE.shoulders) * 1.25 + 0.04, 0.25, 0.45);

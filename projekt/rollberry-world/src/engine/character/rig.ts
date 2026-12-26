@@ -25,38 +25,55 @@ export const B = {
   TAIL1: 22,
   TAIL2: 23,
   TAIL3: 24,
-  CLOAK1: 25,
-  CLOAK2: 26,
-  PROP_R: 27,
-  PROP_L: 28,
-  LANTERN: 29,
-  LINE: 30,
+  PROP_R: 25,
+  PROP_L: 26,
+  LANTERN: 27,
+  LINE: 28,
   // Gesicht (Mimik, Blick) – Kinder des Kopfes
-  BROW_L: 31,
-  BROW_R: 32,
-  MOUTH_L: 33,
-  MOUTH_R: 34,
-  EYE_L: 35,
-  EYE_R: 36,
-  // Finger (Handposen): Grundgelenke der vier Finger, Mittel-/Endglieder, Daumen – je Hand
-  L_FING: 37,
-  L_FING2: 38,
-  L_THUMB: 39,
-  R_FING: 40,
-  R_FING2: 41,
-  R_THUMB: 42,
+  BROW_L: 29,
+  BROW_R: 30,
+  MOUTH_L: 31,
+  MOUTH_R: 32,
+  EYE_L: 33,
+  EYE_R: 34,
+  // Finger (Handposen): je Hand Zeige-, Mittel-, Ring-, Kleinfinger mit drei Gliedern, Daumen mit zwei – fingerBone()
+  L_FING: 35,
+  L_FING2: 36,
+  L_FING3: 37,
+  L_THUMB: 47,
+  L_THUMB2: 48,
+  R_FING: 49,
+  R_FING2: 50,
+  R_FING3: 51,
+  R_THUMB: 61,
+  R_THUMB2: 62,
 } as const;
 
-export const BONE_COUNT = 43;
+/** Knochen, die in Posen (animator.ts) stehen; die Finger folgen dahinter und werden aus Handposen berechnet */
+export const POSE_BONES = 35;
+/** Fingerknochen je Hand: 4 × 3 Glieder + 2 Daumenglieder */
+export const HAND_BONES = 14;
+/** Festes Skelett; dahinter hängen je Figur die Knochen für Haar und Umhang (swing.ts) */
+export const BONE_COUNT = POSE_BONES + 2 * HAND_BONES;
+
+/** Fingerknochen: side 1 = links, −1 = rechts; finger 0 Zeige- … 3 Kleinfinger, 4 Daumen; joint 0 Grundglied … */
+export function fingerBone(side: number, finger: number, joint: number): number {
+  return (side > 0 ? B.L_FING : B.R_FING) + finger * 3 + joint;
+}
+
+const HAND_NAMES = ['index', 'middle', 'ring', 'little'].flatMap((n) => [1, 2, 3].map((k) => n + k)).concat('thumb1', 'thumb2');
 
 export const BONE_NAMES = [
   'root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lids',
   'shoulder.L', 'upperArm.L', 'forearm.L', 'hand.L', 'shoulder.R', 'upperArm.R', 'forearm.R', 'hand.R',
   'thigh.L', 'shin.L', 'foot.L', 'thigh.R', 'shin.R', 'foot.R',
-  'tail1', 'tail2', 'tail3', 'cloak1', 'cloak2', 'prop.R', 'prop.L', 'lantern', 'line',
+  'tail1', 'tail2', 'tail3', 'prop.R', 'prop.L', 'lantern', 'line',
   'brow.L', 'brow.R', 'mouth.L', 'mouth.R', 'eye.L', 'eye.R',
-  'fingers.L', 'fingers2.L', 'thumb.L', 'fingers.R', 'fingers2.R', 'thumb.R',
+  ...HAND_NAMES.map((n) => n + '.L'), ...HAND_NAMES.map((n) => n + '.R'),
 ];
+
+const handParents = (hand: number, first: number): number[] =>
+  Array.from({ length: HAND_BONES }, (_, i) => ((i < 12 ? i % 3 : i - 12) === 0 ? hand : first + i - 1));
 
 export const PARENT: number[] = [
   -1, // root
@@ -72,9 +89,7 @@ export const PARENT: number[] = [
   B.HIPS, B.L_THIGH, B.L_SHIN,
   B.HIPS, B.R_THIGH, B.R_SHIN,
   B.HIPS, B.TAIL1, B.TAIL2,
-  B.CHEST, B.CLOAK1,
   B.R_HAND, B.L_HAND, B.PROP_L, B.PROP_R,
   B.HEAD, B.HEAD, B.HEAD, B.HEAD, B.HEAD, B.HEAD,
-  B.L_HAND, B.L_FING, B.L_HAND,
-  B.R_HAND, B.R_FING, B.R_HAND,
+  ...handParents(B.L_HAND, B.L_FING), ...handParents(B.R_HAND, B.R_FING),
 ];

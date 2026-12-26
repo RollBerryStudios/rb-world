@@ -26,6 +26,8 @@ export interface HumanoidInfo {
   bowString?: number;
   /** Mündung der Haupthandwaffe relativ zum Griff */
   muzzle?: THREE.Vector3;
+  /** halber Durchmesser der Haupthandwaffe an der Griffstelle */
+  mainGrip?: number;
 }
 
 export interface HumanoidBuild extends HumanoidInfo {
@@ -136,6 +138,7 @@ export class HumanoidCreature implements CreatureModel {
         rodTip: null,
         mouth: this.info.mouth,
         bowString: this.info.bowString,
+        mainGrip: this.info.mainGrip,
         hunch: setup.hunch,
         face: setup.face,
       },
@@ -148,7 +151,7 @@ export class HumanoidCreature implements CreatureModel {
 
   private buildGeo(tier: DetailTier): THREE.BufferGeometry {
     const b = this.setup.build(tier);
-    const info: HumanoidInfo = { mouth: b.mouth, headCenter: b.headCenter, bowString: b.bowString, muzzle: b.muzzle };
+    const info: HumanoidInfo = { mouth: b.mouth, headCenter: b.headCenter, bowString: b.bowString, muzzle: b.muzzle, mainGrip: b.mainGrip };
     b.geo.userData.humanoid = info;
     return b.geo;
   }

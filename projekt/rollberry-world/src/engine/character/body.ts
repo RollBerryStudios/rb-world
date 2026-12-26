@@ -640,9 +640,9 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
   const skinFn = (i: number): SkinW => {
     const t = (yTop - ys[i]) / (yTop - yHem);
     if (t < 0.12) return skin1(B.CHEST);
-    if (t < 0.32) return skin2(B.CHEST, B.CLOAK1, smoothstep(0.12, 0.32, t));
-    if (t < 0.55) return skin1(B.CLOAK1);
-    return skin2(B.CLOAK1, B.CLOAK2, smoothstep(0.55, 0.95, t));
+    if (t < 0.32) return skin2(B.CHEST, B.CHEST, smoothstep(0.12, 0.32, t));
+    if (t < 0.55) return skin1(B.CHEST);
+    return skin2(B.CHEST, B.HIPS, smoothstep(0.55, 0.95, t));
   };
   const point = (i: number, j: number, inset: number, out: THREE.Vector3) => {
     const y = ys[i];

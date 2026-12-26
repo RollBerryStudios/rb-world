@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Eichenfurt – Bewegung von Fingern, Haar und Umhang</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #20242a; font-family: system-ui, sans-serif; }
+      #c { display: block; width: 100vw; height: 100vh; }
+      #labels { position: absolute; inset: 0; pointer-events: none; }
+      .lbl { position: absolute; color: #f4ead6; font-size: 11px; text-shadow: 0 1px 2px #000; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="labels"></div>
+    <script type="module" src="/dev/motion.ts"></script>
+  </body>
+</html>

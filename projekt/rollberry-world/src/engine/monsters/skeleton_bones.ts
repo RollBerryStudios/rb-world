@@ -3,7 +3,7 @@ import { Field, type Shape, type SkinData } from '../animals/implicit';
 import { sectionAt, sectionPoint, torsoSkin, torsoStations } from '../character/body';
 import { G_GLOW, G_MATTE, SURF, hash3, lerp, mix, rgb, scaleRGB, skin1, skin2, smoothstep, v3, type MeshBuilder, type RGB, type SkinW } from '../character/meshBuilder';
 import type { BodySpec } from '../character/proportions';
-import { B } from '../character/rig';
+import { B, HAND_BONES } from '../character/rig';
 import type { DetailTier } from './detail';
 import { setRGB } from './geom';
 import { stripe, world, type HeadSurface } from './head_tools';
@@ -225,12 +225,12 @@ function forearmShape(bs: BodySpec, minR: number): Shape {
   return L.shape({ ao: 0.016 * s });
 }
 
-const RAYS = [
-  { z: 0.36, len: 0.5, fan: 0.075, r: 1 },
-  { z: 0.12, len: 0.56, fan: 0.02, r: 1.04 },
-  { z: -0.13, len: 0.52, fan: -0.035, r: 0.98 },
-  { z: -0.37, len: 0.43, fan: -0.095, r: 0.88 },
-];
+export const RAYS = [
+  { z: 0.36, len: 0.5, fan: 0.075, r: 1, up: 0 },
+  { z: 0.12, len: 0.56, fan: 0.02, r: 1.04, up: 0 },
+  { z: -0.13, len: 0.52, fan: -0.035, r: 0.98, up: 0 },
+  { z: -0.37, len: 0.43, fan: -0.095, r: 0.88, up: 0 },
+] as const;
 /** Hand im Handraum (character/hands.ts): Handwurzel, Mittelhand, Fingerglieder an den Fingerknochen */
 function handShape(bs: BodySpec, minR: number): Shape {
   const { hl, hw, mcp, pip, thumb } = bs.hand;
@@ -238,7 +238,8 @@ function handShape(bs: BodySpec, minR: number): Shape {
   const H = B.L_HAND;
   const r = hw * 0.066;
   for (const [y, z, k] of [[-0.07, 0.2, 1.25], [-0.075, -0.02, 1.3], [-0.065, -0.22, 1.15], [-0.15, 0.26, 1.2], [-0.16, 0.05, 1.3], [-0.155, -0.18, 1.2]] as const) L.chain([[0, y * hl, z * hw, r * k]], H, 'bone', { k: 0.05 * hw });
-  for (const f of RAYS) {
+  for (const [i, f] of RAYS.entries()) {
+    const F = B.L_FING + i * 3;
     const z = (y: number): number => f.z * hw + f.fan * Math.max(0, -mcp - y);
     const q = r * f.r;
     const bone = (y0: number, y1: number, b: number, k0: number, k1: number, x0 = 0, x1 = 0): void => {
@@ -247,16 +248,16 @@ function handShape(bs: BodySpec, minR: number): Shape {
     };
     // Mittelhand läuft zur Handwurzel zusammen
     L.chain([[0, -0.19 * hl, f.z * hw * 0.72, q * 1.15], [-0.002 * bs.s, -0.32 * hl, f.z * hw * 0.88, q * 0.82], [0, -mcp + 0.01 * hl, f.z * hw, q * 1.28]], H, 'bone', { k: 0.025 * hw });
-    bone(-mcp - 0.035 * hl, -pip + 0.012 * hl, B.L_FING, 1.05, 0.98);
+    bone(-mcp - 0.035 * hl, -pip + 0.012 * hl, F, 1.05, 0.98);
     const yT = -mcp - hl * f.len, yD = lerp(-pip, yT, 0.55);
-    bone(-pip - 0.022 * hl, yD + 0.01 * hl, B.L_FING2, 0.95, 0.88, 0, 0.15 * q);
-    L.chain([[0.2 * q, yD - 0.02 * hl, z(yD), q * 0.82], [0.8 * q, yT, z(yT), q * 0.42]], B.L_FING2, 'bone', { k: 0.02 * hw });
+    bone(-pip - 0.022 * hl, yD + 0.01 * hl, F + 1, 0.95, 0.88, 0, 0.15 * q);
+    L.chain([[0.2 * q, yD - 0.02 * hl, z(yD), q * 0.82], [0.8 * q, yT, z(yT), q * 0.42]], F + 2, 'bone', { k: 0.02 * hw });
   }
   const d = v3(0.15, -0.9, 0.36).normalize(), tl = hl * 0.52;
   const T = (u: number, k: number): P4 => [thumb[0] * 0.5 + d.x * tl * u, thumb[1] + d.y * tl * u, thumb[2] * 0.85 + d.z * tl * u, r * k];
   L.chain([T(-0.08, 1.15), T(0.15, 0.84), T(0.3, 1.2)], [H, B.L_THUMB], 'bone', { k: 0.02 * hw });
   L.chain([T(0.37, 1.05), T(0.52, 0.76), T(0.63, 1.02)], B.L_THUMB, 'bone', { k: 0.02 * hw });
-  L.chain([T(0.7, 0.92), T(0.95, 0.42)], B.L_THUMB, 'bone', { k: 0.02 * hw });
+  L.chain([T(0.7, 0.92), T(0.95, 0.42)], B.L_THUMB2, 'bone', { k: 0.02 * hw });
   return L.shape({ ao: 0.012 * bs.s });
 }
 
@@ -378,7 +379,8 @@ function boneColor(p: SkinPoint, m: number, out: RGB): void {
 // ───────────────────────────── Aufbau ─────────────────────────────
 
 const RIGHT = new Map<number, number>([
-  [B.L_SHO, B.R_SHO], [B.L_UARM, B.R_UARM], [B.L_FARM, B.R_FARM], [B.L_HAND, B.R_HAND], [B.L_FING, B.R_FING], [B.L_FING2, B.R_FING2], [B.L_THUMB, B.R_THUMB],
+  [B.L_SHO, B.R_SHO], [B.L_UARM, B.R_UARM], [B.L_FARM, B.R_FARM], [B.L_HAND, B.R_HAND],
+  ...Array.from({ length: HAND_BONES }, (_, i): [number, number] => [B.L_FING + i, B.R_FING + i]),
   [B.L_THIGH, B.R_THIGH], [B.L_SHIN, B.R_SHIN], [B.L_FOOT, B.R_FOOT],
 ]);
 

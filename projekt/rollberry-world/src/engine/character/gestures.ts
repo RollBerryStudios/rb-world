@@ -181,16 +181,14 @@ export function evalGestureArms(a: Animator, pose: Pose, kind: GestureKind, u: n
     case 'open_palms': {
       const w = 0.5 + 0.5 * Math.sin(TAU * u * 0.9);
       for (const sd of [1, -1]) {
-        ik(sd, sd * (sx + 0.1 * s + 0.03 * s * w), bs.waistY + 0.03 * s + 0.02 * s * w, 0.3 * s, 0.9, -0.6, -0.2);
-        palm(sd, 1.25, -0.25);
+        a.placeHand(pose, sd, sd * (sx + 0.05 * s + 0.03 * s * w), bs.waistY + 0.06 * s + 0.02 * s * w, 0.3 * s, [0.4, 0.12, 1], [-0.25, 1, -0.05], [0.7, -0.8, -0.4]);
         fingers(sd, 'open', 'relaxed', 0.3 * (1 - w));
       }
       break;
     }
     case 'shrug':
       for (const sd of [1, -1]) {
-        ik(sd, sd * (sx + 0.15 * s), bs.waistY - 0.01 * s, 0.2 * s, 0.9, -0.5, -0.2);
-        palm(sd, 1.4, -0.35);
+        a.placeHand(pose, sd, sd * (sx + 0.17 * s), bs.waistY + 0.07 * s, 0.22 * s, [1, 0.12, 0.55], [-0.1, 1, 0.12], [0.6, -0.9, -0.3]);
         fingers(sd, 'open');
       }
       break;
@@ -202,21 +200,20 @@ export function evalGestureArms(a: Animator, pose: Pose, kind: GestureKind, u: n
       break;
     }
     case 'hand_chest':
-      ik(side, side * 0.05 * s, bs.chestY + 0.01 * s, bs.dChestF + 0.045 * s + bs.bust, 0.8, -0.6, -0.1, 0, -0.5);
-      palm(side, 0.9, 0);
+      // flach auf das Brustbein, Finger schräg nach oben zur anderen Schulter
+      a.placeHand(pose, side, side * 0.03 * s, bs.chestY + 0.015 * s, bs.dChestF + 0.024 * s + bs.bust * 0.55, [-1, 0.45, 0.1], [0, 0, -1], [0.75, -0.75, 0.05]);
       fingers(side, 'flat');
       break;
     case 'beat': {
       const b = Math.pow(Math.abs(Math.sin(TAU * 1.5 * u)), 1.5);
-      ik(side, side * (sx + 0.03 * s), bs.waistY + 0.12 * s - 0.07 * s * b, 0.3 * s, 0.8, -0.7, -0.2);
-      palm(side, 0.6, -0.2 - 0.25 * b);
-      fingers(side, 'relaxed', 'cup', b);
+      a.placeHand(pose, side, side * (sx - 0.01 * s), bs.waistY + 0.17 * s - 0.07 * s * b, 0.31 * s, [-0.1, 0.55 - 0.5 * b, 1], [-1, -0.2, 0.1], [0.6, -0.9, -0.2]);
+      // Aufzählen: Daumen und Zeigefinger bilden einen Ring, der im Takt aufgeht
+      fingers(side, 'ring', 'open', 0.55 * (1 - b));
       break;
     }
     case 'fist': {
       const sh = 0.012 * s * Math.sin(t * 38);
-      ik(side, side * sx * 0.8, bs.chestY + 0.06 * s + sh, 0.3 * s, 0.7, -0.8, -0.2, 0.5);
-      palm(side, 0.1, 0.5);
+      a.placeHand(pose, side, side * (sx * 0.85), bs.chestY + 0.09 * s + sh, 0.27 * s, [-0.05, 1, 0.25], [-0.75, 0.1, -0.7], [0.6, -0.85, 0.1]);
       fingers(side, 'fist');
       break;
     }
@@ -229,15 +226,15 @@ export function evalGestureArms(a: Animator, pose: Pose, kind: GestureKind, u: n
     }
     case 'arms_wide':
       for (const sd of [1, -1]) {
-        ik(sd, sd * (sx + 0.34 * s), bs.shoulderY - 0.14 * s, 0.17 * s, 0.9, -0.7, -0.3);
-        palm(sd, 1.0, -0.3);
+        a.placeHand(pose, sd, sd * (sx + 0.33 * s), bs.shoulderY - 0.13 * s, 0.2 * s, [1, 0.32, 0.4], [-0.3, 0.6, 0.75], [0.5, -0.85, -0.45]);
         fingers(sd, 'open');
       }
       break;
     case 'hands_hips':
       for (const sd of [1, -1]) {
-        ik(sd, sd * (bs.hipW + 0.07 * s), bs.waistY + 0.01 * s, -0.02 * s, 1, 0.1, -0.4);
-        fingers(sd, 'cup');
+        // Hand auf den Beckenkamm: Finger nach vorn unten, Daumen nach hinten, Ellbogen weit außen
+        a.placeHand(pose, sd, sd * (bs.hipW + 0.026 * s), bs.waistY - 0.045 * s, 0.01 * s, [-0.12, -0.42, 1], [-1, -0.12, 0], [1, -0.05, -0.55]);
+        fingers(sd, 'hip');
       }
       break;
     case 'arms_crossed': {
@@ -252,9 +249,9 @@ export function evalGestureArms(a: Animator, pose: Pose, kind: GestureKind, u: n
       // Hand am Kinn, der andere Arm stützt den Ellbogen
       const chinY = hd.c.y - hd.hh * 0.95;
       const tap = 0.004 * s * Math.sin(t * 5);
-      ik(side, side * 0.015 * s, chinY + tap, hd.c.z + hd.hd * 0.95 + 0.02 * s, 0.5, -1, 0.1, -0.6);
-      palm(side, 0.4, -0.5);
-      fingers(side, 'claw', 'cup', 0.5);
+      // Faust locker unter dem Kinn, der Zeigefinger liegt an der Wange
+      a.placeHand(pose, side, side * 0.022 * s, chinY - 0.052 * s + tap, hd.c.z + hd.hd * 0.8 + 0.016 * s, [-0.12, 1, -0.12], [-0.35, 0, -1], [0.45, -1, 0.2]);
+      fingers(side, 'think');
       fingers(-side, 'cup');
       const z = Math.max(bs.dChestF, bs.dWaistF) + bs.bust * 0.6;
       ik(-side, side * 0.07 * s, bs.chestY - 0.16 * s, z + 0.07 * s, 1, -0.4, 0.2, 0, -0.3);
@@ -283,11 +280,11 @@ export function evalGestureArms(a: Animator, pose: Pose, kind: GestureKind, u: n
   }
 }
 
-/** Maske der Armknochen (für das Überblenden) */
+/** Maske der Armknochen (für das Überblenden; die Finger folgen ihrer Hand) */
 export function armMask(count: number, sides: 'left' | 'right' | 'both', withShoulders = false): Float32Array {
   const m = new Float32Array(count);
-  const L = [B.L_UARM, B.L_FARM, B.L_HAND, B.L_FING, B.L_FING2, B.L_THUMB];
-  const R = [B.R_UARM, B.R_FARM, B.R_HAND, B.R_FING, B.R_FING2, B.R_THUMB];
+  const L = [B.L_UARM, B.L_FARM, B.L_HAND];
+  const R = [B.R_UARM, B.R_FARM, B.R_HAND];
   if (sides !== 'right') for (const b of L) m[b] = 1;
   if (sides !== 'left') for (const b of R) m[b] = 1;
   if (withShoulders) {

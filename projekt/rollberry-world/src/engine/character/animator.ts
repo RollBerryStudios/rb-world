@@ -1,8 +1,8 @@
 import { LID_CLOSE } from './head_eyes';
 import * as THREE from 'three';
 import type { AnimInput } from '../types';
-import { B, BONE_COUNT, PARENT } from './rig';
-import { GRIP_Y, type BodySpec } from './proportions';
+import { B, BONE_COUNT, PARENT, POSE_BONES } from './rig';
+import { GRIP_Y, type BodySpec, type HandLayout } from './proportions';
 import type { TempPropKind } from './props';
 import {
   actionTiming, blendPose, evalAction, evalCower, evalDown, evalStance, evalStruggle, gripOf, isThrowable, offGripOf, stanceArms,
@@ -13,9 +13,8 @@ import {
   GESTURES, LISTEN_GESTURES, SPEAK_GESTURES, armMask, evalGestureArms, gestureEnvelope, gestureHead, pickGesture,
   type GestureKind, type HeadOffset,
 } from './gestures';
-import {
-  FINGER_BONES, applyHandPreset, handPresetQ, itemHandPose, itemHasHandle, itemTwoHanded, resetHands, setHandPose, type HandPoseKind,
-} from './hands_pose';
+import { HAND_PARAMS, THUMB_AT, fingerPoint, gripCenter, gripGeo, solveGrip, thumbPoint } from './hands_grip';
+import { handPreset, itemGripRadius, itemHandPose, itemHasHandle, itemTwoHanded, writeHand, type HandPoseKind } from './hands_pose';
 
 /** Zustände der prozeduralen Animation */
 const S = {
@@ -32,10 +31,10 @@ const S = {
 const STATE_COUNT = 19;
 
 /** Unterkörper (wird bei Einmalanimationen während der Fortbewegung nicht überschrieben) */
-const LOWER_MASK = new Float32Array(BONE_COUNT).fill(1);
+const LOWER_MASK = new Float32Array(POSE_BONES).fill(1);
 for (const b of [B.HIPS, B.L_THIGH, B.L_SHIN, B.L_FOOT, B.R_THIGH, B.R_SHIN, B.R_FOOT]) LOWER_MASK[b] = 0;
 const UPPER_ONLY = LOWER_MASK;
-const LOWER_ONLY = new Float32Array(BONE_COUNT).map((_, i) => 1 - LOWER_MASK[i]);
+const LOWER_ONLY = new Float32Array(POSE_BONES).map((_, i) => 1 - LOWER_MASK[i]);
 const PI = Math.PI;
 const TAU = PI * 2;
 
@@ -53,15 +52,17 @@ export interface PropState {
   draw: number;
 }
 
-/** Knochenpose: Quaternionen + Hüftversatz */
+/** Knochenpose: Quaternionen, Hüftversatz und Fingerwinkel beider Hände (hands_grip.ts: HAND_PARAMS; links, rechts) */
 export class Pose {
-  q = new Float32Array(BONE_COUNT * 4);
+  q = new Float32Array(POSE_BONES * 4);
   p = new Float32Array(3);
+  h = new Float32Array(HAND_PARAMS * 2);
+  constructor(readonly hand0: HandLayout) {}
   props: PropState = { main: true, off: true, tempR: null, tempL: null, draw: 1 };
   eyesClosed = 0;
   reset(): void {
     const q = this.q;
-    for (let i = 0; i < BONE_COUNT; i++) {
+    for (let i = 0; i < POSE_BONES; i++) {
       q[i * 4] = 0;
       q[i * 4 + 1] = 0;
       q[i * 4 + 2] = 0;
@@ -75,13 +76,17 @@ export class Pose {
     this.props.draw = 1;
     this.eyesClosed = 0;
     // Finger: entspannte Grundhaltung (Ruhelage der Geometrie ist die gestreckte Hand)
-    resetHands(this);
+    this.hand(1, 'relaxed');
+    this.hand(-1, 'relaxed');
   }
   /** Handpose einer Seite setzen (1 = links, −1 = rechts); optional Mischung a → b */
   hand(side: number, a: HandPoseKind, b?: HandPoseKind, t = 0): void {
-    if (b === undefined || t <= 0) applyHandPreset(this, side, a);
-    else if (t >= 1) applyHandPreset(this, side, b);
-    else setHandPose(this, side, a, b, t);
+    const o = side > 0 ? 0 : HAND_PARAMS, pa = handPreset(a, this.hand0);
+    if (b === undefined || t <= 0) this.h.set(pa, o);
+    else {
+      const pb = handPreset(b, this.hand0), k = t > 1 ? 1 : t;
+      for (let i = 0; i < HAND_PARAMS; i++) this.h[o + i] = pa[i] + (pb[i] - pa[i]) * k;
+    }
   }
   setQ(b: number, q: THREE.Quaternion): void {
     const k = b * 4;
@@ -119,6 +124,7 @@ const _x = new THREE.Vector3();
 const _y = new THREE.Vector3();
 const _z = new THREE.Vector3();
 const SIDES: readonly number[] = [1, -1];
+const THIGH_F = [-0.3, -0.05, 1] as const, THIGH_P = [-0.12, -1, 0] as const, THIGH_E = [0.8, -0.3, -0.7] as const;
 /** Einhandwaffen, die Wachen aufrecht vor der Schulter halten */
 const GUARD_BLADES = new Set(['sword', 'longsword', 'axe', 'dagger', 'hammer', 'sickle', 'mace', 'rapier', 'scimitar', 'warhammer', 'battleaxe']);
 
@@ -148,6 +154,9 @@ export interface AnimConfig {
   mouth: THREE.Vector3;
   /** Bogen: Abstand Griff → Sehnenmitte (Ruhelage) */
   bowString?: number;
+  /** gemessener halber Durchmesser der Gegenstände an der Griffstelle (hands_grip.ts: measureGrip) */
+  mainGrip?: number;
+  offGrip?: number;
   /** Vorgebeugte Haltung (Kreaturen, 0..1) */
   hunch?: number;
   /** Gesichtsknochen für Mimik und Blick (nur Figuren mit Gesicht) */
@@ -172,10 +181,10 @@ interface ActiveGesture {
   side: 1 | -1;
 }
 
-const MASK_L = armMask(BONE_COUNT, 'left');
-const MASK_R = armMask(BONE_COUNT, 'right');
-const MASK_BOTH = armMask(BONE_COUNT, 'both');
-const MASK_SHRUG = armMask(BONE_COUNT, 'both', true);
+const MASK_L = armMask(POSE_BONES, 'left');
+const MASK_R = armMask(POSE_BONES, 'right');
+const MASK_BOTH = armMask(POSE_BONES, 'both');
+const MASK_SHRUG = armMask(POSE_BONES, 'both', true);
 const FACE_BONES = [B.BROW_L, B.BROW_R, B.MOUTH_L, B.MOUTH_R] as const;
 
 interface ActiveAction {
@@ -195,8 +204,9 @@ export class Animator {
   private bones: THREE.Bone[];
   private restLocal: THREE.Vector3[] = [];
   private chains: number[][] = [];
-  private pose = new Pose();
-  private acc = new Float32Array(BONE_COUNT * 4);
+  private pose: Pose;
+  private acc = new Float32Array(POSE_BONES * 4);
+  private accH = new Float32Array(HAND_PARAMS * 2);
   private accP = new Float32Array(3);
   private w = new Float32Array(STATE_COUNT);
   /** Animationszeit in Sekunden (intern) */
@@ -225,8 +235,8 @@ export class Animator {
   /** Zusätzliche Kieferöffnung von außen (Kreaturen, 0..1) */
   jawOpen = 0;
   private act: ActiveAction | null = null;
-  private actPose = new Pose();
-  private tmpPose = new Pose();
+  private actPose: Pose;
+  private tmpPose: Pose;
   private realTime = 0;
   // Sekundärbewegung
   private glanceTarget = 0;
@@ -235,12 +245,6 @@ export class Animator {
   private lookPitch = 0;
   private blinkT = 2;
   private blink = 0;
-  private cloakA = 0;
-  private cloakV = 0;
-  private cloak2A = 0;
-  private cloak2V = 0;
-  private cloakR = 0;
-  private cloakRV = 0;
   private tailA = 0;
   private tailV = 0;
   private lanX = 0;
@@ -269,7 +273,7 @@ export class Animator {
   private gestTimer = 1;
   private lastGesture: GestureKind | null = null;
   private gestAllow = 0;
-  private gestPose = new Pose();
+  private gestPose: Pose;
   private rnd = 0;
   private vis: Viseme = { open: 0, round: 0, wide: 0 };
   private headOff: HeadOffset = { pitch: 0, yaw: 0, roll: 0, sho: 0 };
@@ -293,6 +297,11 @@ export class Animator {
   constructor(cfg: AnimConfig, bones: THREE.Bone[]) {
     this.cfg = cfg;
     this.bones = bones;
+    const hand = cfg.bs.hand;
+    this.pose = new Pose(hand);
+    this.actPose = new Pose(hand);
+    this.tmpPose = new Pose(hand);
+    this.gestPose = new Pose(hand);
     const pos = cfg.bs.bones;
     for (let i = 0; i < BONE_COUNT; i++) {
       const p = PARENT[i];
@@ -304,6 +313,11 @@ export class Animator {
         k = PARENT[k];
       }
       this.chains.push(chain);
+    }
+    for (const b of [B.PROP_L, B.PROP_R]) {
+      this.palm.push(this.restLocal[b].clone());
+      this.hold.push(this.restLocal[b].clone());
+      this.holdTo.push(this.restLocal[b].clone());
     }
     this.seed = cfg.bs.seed;
     this.time = this.seed * 100;
@@ -802,8 +816,8 @@ export class Animator {
     pose.e(B.L_HAND, 0, -0.2, 0.05);
     pose.e(B.R_HAND, 0, 0.2, -0.05);
     if (r > 0.05) {
-      pose.hand(1, 'relaxed', 'cup', r);
-      pose.hand(-1, 'relaxed', 'cup', r);
+      pose.hand(1, 'relaxed', 'loose', r);
+      pose.hand(-1, 'relaxed', 'loose', r);
     }
     this.carryMain(pose, -sR * (1 - r));
     this.carryOff(pose);
@@ -1118,16 +1132,46 @@ export class Animator {
     }
   }
 
+  /**
+   * Hand frei im Raum stellen: Mitte des Handtellers bei (x, y, z), Finger zeigen nach f, die Handfläche nach p (beides
+   * Figurenraum), der Ellbogen nach e (x jeweils zur Seite der Hand hin gespiegelt).
+   */
+  placeHand(pose: Pose, side: number, x: number, y: number, z: number, f: readonly [number, number, number], p: readonly [number, number, number], e: readonly [number, number, number]): void {
+    const bs = this.cfg.bs, g = this._g;
+    // Handraum: −y zu den Fingerspitzen, x (rechts) bzw. −x (links) in die Handfläche
+    _y.set(side * f[0], f[1], f[2]).normalize().negate();
+    _z.set(side * p[0], p[1], p[2]).multiplyScalar(-side);
+    _x.copy(_z).addScaledVector(_y, -_z.dot(_y)).normalize();
+    _z.crossVectors(_x, _y);
+    _m1.makeBasis(_x, _y, _z);
+    g.qh2.setFromRotationMatrix(_m1);
+    g.P.set(0, -this.palm[0].y, 0).applyQuaternion(g.qh2);
+    g.P.x += x;
+    g.P.y += y;
+    g.P.z += z;
+    g.E.set(side * e[0], e[1], e[2]);
+    this.ik(pose, side > 0 ? B.L_UARM : B.R_UARM, side > 0 ? B.L_FARM : B.R_FARM, bs.uArm, bs.fArm, g.P, g.E, false, g.qf);
+    g.q.copy(g.qf).invert().multiply(g.qh2);
+    pose.setQ(side > 0 ? B.L_HAND : B.R_HAND, g.q);
+  }
+
+  /** Hand flach auf den Oberschenkel legen (k = Anteil der Strecke Hüfte → Knie); Finger zeigen leicht nach innen */
+  private handOnThigh(pose: Pose, side: number, k: number): void {
+    const bs = this.cfg.bs, s = bs.s;
+    // Oberfläche des Oberschenkels: Achse im Figurenraum plus Radius (zum Knie hin schlanker) plus Hose
+    this.fk(pose, side > 0 ? B.L_THIGH : B.R_THIGH, _v0, _q1);
+    this.fk(pose, side > 0 ? B.L_SHIN : B.R_SHIN, _v1, _q1);
+    const top = bs.rThigh * lerp(1.04, 0.78, k) + 0.008 * s + bs.hand.th * 0.95;
+    this.placeHand(pose, side, lerp(_v0.x, _v1.x, k) + side * 0.012 * s, lerp(_v0.y, _v1.y, k) + top, lerp(_v0.z, _v1.z, k), THIGH_F, THIGH_P, THIGH_E);
+    pose.hand(side, 'rest');
+  }
+
   private evalSit(pose: Pose): void {
     const bs = this.cfg.bs;
     const s = bs.s;
     this.sitBase(pose);
-    const ty = 0.085 * s + bs.rThigh * 1.6;
-    const tz = -0.06 * s + bs.thigh * 0.62;
-    this.armIK(pose, 1, bs.hipX * 1.15 + 0.01 * s, ty, tz, 0.8, -0.3, -0.6, 0.2, 0);
-    this.armIK(pose, -1, -bs.hipX * 1.15 - 0.01 * s, ty, tz, -0.8, -0.3, -0.6, 0.2, 0);
-    pose.hand(1, 'flat', 'relaxed', 0.4);
-    pose.hand(-1, 'flat', 'relaxed', 0.4);
+    this.handOnThigh(pose, 1, 0.62);
+    this.handOnThigh(pose, -1, 0.6);
     pose.props.main = false;
     pose.props.off = false;
   }
@@ -1155,9 +1199,7 @@ export class Animator {
     const hq = this.armIK(pose, -1, hx, hy, hz, -0.9, -0.6, -0.3 + sip * 0.5, 0, 0);
     const tilt = sip * 1.1;
     this.aimProp(pose, B.PROP_R, hq, 0, Math.cos(tilt), -Math.sin(tilt), 0, Math.sin(tilt), Math.cos(tilt));
-    const ty = 0.085 * s + bs.rThigh * 1.6;
-    this.armIK(pose, 1, bs.hipX * 1.15 + 0.01 * s, ty, -0.06 * s + bs.thigh * 0.62, 0.8, -0.3, -0.6, 0.2, 0);
-    pose.hand(1, 'flat', 'relaxed', 0.4);
+    this.handOnThigh(pose, 1, 0.6);
     pose.props.main = false;
     pose.props.off = false;
     pose.props.tempR = 'mug';
@@ -1313,6 +1355,11 @@ export class Animator {
     const acc = this.acc;
     acc.fill(0);
     this.accP.fill(0);
+    const accH = this.accH;
+    accH.fill(0);
+    // Posen rechnen mit der Mitte des Handtellers; wohin der Griff wirklich rutscht, entscheidet handsFinal
+    this.restLocal[B.PROP_L].copy(this.palm[0]);
+    this.restLocal[B.PROP_R].copy(this.palm[1]);
     let domW = -1;
     let dom: number = S.IDLE;
     let eyes = 0;
@@ -1321,8 +1368,9 @@ export class Animator {
       const w = this.w[st];
       if (w <= 0) continue;
       this.evalState(st, this.pose);
-      const q = this.pose.q;
-      for (let b = 0; b < BONE_COUNT; b++) {
+      const q = this.pose.q, h = this.pose.h;
+      for (let i = 0; i < accH.length; i++) accH[i] += h[i] * w;
+      for (let b = 0; b < POSE_BONES; b++) {
         const k = b * 4;
         let sgn = 1;
         if (!first) {
@@ -1350,7 +1398,8 @@ export class Animator {
     }
     // Ergebnis in Pose zurückschreiben (für FK der Sekundärbewegung)
     const pose = this.pose;
-    for (let b = 0; b < BONE_COUNT; b++) {
+    pose.h.set(accH);
+    for (let b = 0; b < POSE_BONES; b++) {
       const k = b * 4;
       // Math.sqrt statt Math.hypot (mehrstellige hypot-Aufrufe erzeugen Garbage)
       const l = Math.sqrt(acc[k] * acc[k] + acc[k + 1] * acc[k + 1] + acc[k + 2] * acc[k + 2] + acc[k + 3] * acc[k + 3]) || 1;
@@ -1378,7 +1427,7 @@ export class Animator {
 
     // Auf Knochen anwenden
     const bones = this.bones;
-    for (let b = 0; b < BONE_COUNT; b++) {
+    for (let b = 0; b < POSE_BONES; b++) {
       const k = b * 4;
       bones[b].quaternion.set(pose.q[k], pose.q[k + 1], pose.q[k + 2], pose.q[k + 3]);
     }
@@ -1445,9 +1494,17 @@ export class Animator {
   private gripW = [0, 0];
   /** Nebenhand am Zweihandstiel */
   private snapW = 0;
-  /** geglättete Fingerknochen (6 × Quaternion) */
-  private fingerQ = new Float32Array(24);
+  /** gemessener halber Durchmesser der temporären Requisiten an der Griffstelle (setzt das Figurenmodell) */
+  readonly tempGrip = new Map<string, number>();
+  /** Lage des Gegenstands an der Hand je Seite [links, rechts]: Mitte des Handtellers, jetzt, Ziel */
+  private readonly palm: THREE.Vector3[] = [];
+  private readonly hold: THREE.Vector3[] = [];
+  private readonly holdTo: THREE.Vector3[] = [];
+  /** geglättete und zuletzt übertragene Fingerwinkel beider Hände */
+  private fingerH = new Float32Array(HAND_PARAMS * 2);
+  private fingerOut = new Float32Array(HAND_PARAMS * 2).fill(NaN);
   private fingerInit = false;
+  private readonly putFinger = (b: number, q: THREE.Quaternion): void => void this.bones[b].quaternion.copy(q);
   private readonly _g = {
     C: new THREE.Vector3(),
     W: new THREE.Vector3(),
@@ -1471,111 +1528,107 @@ export class Animator {
     qi: new THREE.Quaternion(),
   };
 
+  /** Winkelsatz und Griffstelle für einen Gegenstand in Hand `side`; r = halber Durchmesser (null: Haltung aus der Tabelle) */
+  private holdFor(side: number, kind: HandPoseKind, r: number | null): Float32Array {
+    const H = this.cfg.bs.hand, i = side > 0 ? 0 : 1, to = this.holdTo[i], g = gripGeo(H);
+    if (r !== null) {
+      const c = gripCenter(g, r / H.hl);
+      to.set(-side * c[0] * H.hl, c[1] * H.hl, H.z0 + c[2] * H.hl);
+      return solveGrip(H, r);
+    }
+    const p = handPreset(kind, H);
+    if (kind === 'pinch') {
+      // zwischen den Kuppen von Daumen und Zeigefinger
+      const a = fingerPoint(g, p, 0, 2, 0.75), b = thumbPoint(g, p, 1, 1);
+      to.set((-side * (a[0] + b[0]) * H.hl) / 2, ((a[1] + b[1]) * H.hl) / 2, H.z0 + ((a[2] + b[2]) * H.hl) / 2);
+    } else to.copy(this.palm[i]);
+    return p;
+  }
+
   /**
-   * Gehaltene Gegenstände: Hand so drehen, dass die Finger den Stiel umschließen, Nebenhand an Zweihandstielen
-   * einrasten lassen, Griffposen der Finger einblenden und alle Fingerbewegungen zeitlich glätten.
+   * Gehaltene Gegenstände: Hand so drehen und rücken, dass der Stiel am Handteller anliegt, Nebenhand an
+   * Zweihandstielen einrasten lassen, die Finger bis zur Berührung schließen und alle Fingerbewegungen glätten.
    */
   private handsFinal(dt: number): void {
     const pose = this.pose;
     const pr = this.props;
     const cfg = this.cfg;
     const g = this._g;
+    const ws = Math.pow(cfg.bs.s, 0.6);
     const rKind = pr.tempR ?? (pr.main ? cfg.mainKind : null);
     const lKind = pr.tempL ?? (pr.off ? cfg.offKind : null);
     const rPose = itemHandPose(rKind);
     const lPose = itemHandPose(lKind);
-    this.gripW[1] = damp(this.gripW[1], rPose ? 1 : 0, 14, dt);
-    this.gripW[0] = damp(this.gripW[0], lPose ? 1 : 0, 14, dt);
-    if (!this.fingerInit) {
-      this.gripW[1] = rPose ? 1 : 0;
-      this.gripW[0] = lPose ? 1 : 0;
-    }
+    const init = !this.fingerInit;
+    this.gripW[1] = init ? (rPose ? 1 : 0) : damp(this.gripW[1], rPose ? 1 : 0, 14, dt);
+    this.gripW[0] = init ? (lPose ? 1 : 0) : damp(this.gripW[0], lPose ? 1 : 0, 14, dt);
+    const rR = itemGripRadius(rKind, (pr.tempR ? this.tempGrip.get(pr.tempR) : cfg.mainGrip) ?? 0, ws);
+    const lR = itemGripRadius(lKind, (pr.tempL ? this.tempGrip.get(pr.tempL) : cfg.offGrip) ?? 0, ws);
+    const kH = init ? 1 : 1 - Math.exp(-14 * Math.max(dt, 0));
+    const rGrip = rPose ? this.holdFor(-1, rPose, rR) : null;
+    if (!rGrip) this.holdTo[1].copy(this.palm[1]);
+    this.hold[1].lerp(this.holdTo[1], kH);
     // Haupthand um den Stiel
-    if (rKind && itemHasHandle(rKind)) this.alignGrip(pose, -1, null, null, this.gripW[1]);
-    // Nebenhand: Fackel aufrecht in der Faust
-    if (lKind === 'torch') this.alignGrip(pose, 1, g.up, null, this.gripW[0]);
+    if (rPose) this.alignGrip(pose, -1, null, null, this.gripW[1], !!rKind && itemHasHandle(rKind));
     // Nebenhand am Zweihandstiel der Haupthand (wenn sie ohnehin in der Nähe ist)
     let snap = 0;
     let snapValid = false;
     if (!lKind && rKind && itemTwoHanded(rKind) && this.status === 'none') {
       const s = cfg.bs.s;
+      this.restLocal[B.PROP_R].copy(this.hold[1]);
       this.fk(pose, B.PROP_R, g.sC, g.qp);
       g.sD.set(0, 1, 0).applyQuaternion(g.qp);
       this.fk(pose, B.PROP_L, g.sP, g.q);
       const t = g.sT.subVectors(g.sP, g.sC).dot(g.sD);
       // nicht in die Haupthand greifen
-      const along = Math.abs(t) < 0.085 * s ? Math.sign(t || 1) * 0.085 * s : t;
+      const along = Math.abs(t) < 0.095 * s ? Math.sign(t || 1) * 0.095 * s : t;
       g.sT.copy(g.sC).addScaledVector(g.sD, along);
       const dist = g.sP.distanceTo(g.sT);
       snap = smooth01((0.16 * s - dist) / (0.09 * s));
       snapValid = true;
     }
-    this.snapW = damp(this.snapW, snap, 12, dt);
-    if (!this.fingerInit) this.snapW = snap;
-    if (snapValid && this.snapW > 0.01) this.alignGrip(pose, 1, g.sD, g.sT, this.snapW);
-    else if (!snapValid) this.snapW = 0;
-    // Fingerposen der Griffe
-    if (rPose && this.gripW[1] > 0.001) this.blendHand(-1, rPose, this.gripW[1]);
-    if (lPose && this.gripW[0] > 0.001) this.blendHand(1, lPose, this.gripW[0]);
-    else if (snapValid && this.snapW > 0.001) this.blendHand(1, 'grip', this.snapW);
-    // zeitlich glätten
-    const fq = this.fingerQ;
-    const q = pose.q;
-    const k = this.fingerInit ? 1 - Math.exp(-16 * Math.max(dt, 0)) : 1;
-    for (let i = 0; i < 6; i++) {
-      const b = FINGER_BONES[i] * 4;
-      const o = i * 4;
-      const d = fq[o] * q[b] + fq[o + 1] * q[b + 1] + fq[o + 2] * q[b + 2] + fq[o + 3] * q[b + 3];
-      const sg = d < 0 ? -1 : 1;
-      let x = fq[o] + (q[b] * sg - fq[o]) * k;
-      let y = fq[o + 1] + (q[b + 1] * sg - fq[o + 1]) * k;
-      let z = fq[o + 2] + (q[b + 2] * sg - fq[o + 2]) * k;
-      let w = fq[o + 3] + (q[b + 3] * sg - fq[o + 3]) * k;
-      const l = Math.sqrt(x * x + y * y + z * z + w * w) || 1;
-      x /= l;
-      y /= l;
-      z /= l;
-      w /= l;
-      fq[o] = q[b] = x;
-      fq[o + 1] = q[b + 1] = y;
-      fq[o + 2] = q[b + 2] = z;
-      fq[o + 3] = q[b + 3] = w;
-    }
+    this.snapW = init ? snap : damp(this.snapW, snap, 12, dt);
+    if (!snapValid) this.snapW = 0;
+    const lGrip = lPose ? this.holdFor(1, lPose, lR) : snapValid && this.snapW > 0.01 ? this.holdFor(1, 'grip', rR) : null;
+    if (!lGrip) this.holdTo[0].copy(this.palm[0]);
+    this.hold[0].lerp(this.holdTo[0], kH);
+    if (lPose) this.alignGrip(pose, 1, lKind === 'torch' ? g.up : null, null, this.gripW[0], lKind === 'torch');
+    else if (lGrip) this.alignGrip(pose, 1, g.sD, g.sT, this.snapW, true);
+    this.restLocal[B.PROP_R].copy(this.hold[1]);
+    this.restLocal[B.PROP_L].copy(this.hold[0]);
+    this.bones[B.PROP_R].position.copy(this.hold[1]);
+    this.bones[B.PROP_L].position.copy(this.hold[0]);
+    // Finger: Haltung der Pose, kleines Eigenleben, Griff darüber, zeitlich geglättet
+    this.fingersFinal(0, lGrip, lPose ? this.gripW[0] : this.snapW, dt, init);
+    this.fingersFinal(1, rGrip, this.gripW[1], dt, init);
     this.fingerInit = true;
   }
 
-  /** Fingerknochen einer Hand Richtung Handpose mischen (Gewicht w) */
-  private blendHand(side: number, kind: HandPoseKind, w: number): void {
-    const src = handPresetQ(kind);
-    const q = this.pose.q;
-    const o0 = side > 0 ? 0 : 12;
-    for (let i = 0; i < 3; i++) {
-      const b = FINGER_BONES[(side > 0 ? 0 : 3) + i] * 4;
-      const o = o0 + i * 4;
-      const d = q[b] * src[o] + q[b + 1] * src[o + 1] + q[b + 2] * src[o + 2] + q[b + 3] * src[o + 3];
-      const sg = d < 0 ? -1 : 1;
-      let x = q[b] + (src[o] * sg - q[b]) * w;
-      let y = q[b + 1] + (src[o + 1] * sg - q[b + 1]) * w;
-      let z = q[b + 2] + (src[o + 2] * sg - q[b + 2]) * w;
-      let ww = q[b + 3] + (src[o + 3] * sg - q[b + 3]) * w;
-      const l = Math.sqrt(x * x + y * y + z * z + ww * ww) || 1;
-      x /= l;
-      y /= l;
-      z /= l;
-      ww /= l;
-      q[b] = x;
-      q[b + 1] = y;
-      q[b + 2] = z;
-      q[b + 3] = ww;
+  private fingersFinal(i: number, grip: Float32Array | null, w: number, dt: number, init: boolean): void {
+    const o = i * HAND_PARAMS, h = this.pose.h, cur = this.fingerH, out = this.fingerOut, t = this.time;
+    const free = grip ? 1 - w : 1, live = this.faceDetail ? 0.045 * free * (1 - this.w[S.DOWN]) : 0;
+    let moved = false;
+    for (let k = 0; k < HAND_PARAMS; k++) {
+      let v = h[o + k];
+      if (grip) v += (grip[k] - v) * w;
+      const f = k >> 2, j = k & 3;
+      if (live > 0 && k < THUMB_AT && j < 3) v += live * (Math.sin(t * (0.9 + 0.13 * f) + f * 1.1 + i * 2.7 + this.seed * 9) + 0.6 * Math.sin(t * 0.37 + f * 2.1 + i)) * (j === 0 ? 0.7 : 1);
+      // Zeigefinger zuerst, Kleinfinger zuletzt
+      const c = init ? v : cur[o + k] + (v - cur[o + k]) * (1 - Math.exp(-(k >= THUMB_AT ? 15 : 19 - 2.2 * f) * Math.max(dt, 0)));
+      cur[o + k] = c;
+      if (!(Math.abs(c - out[o + k]) < 4e-4)) moved = true;
     }
+    if (!moved) return;
+    for (let k = 0; k < HAND_PARAMS; k++) out[o + k] = cur[o + k];
+    writeHand(i === 0 ? 1 : -1, cur, o, this.putFinger);
   }
 
   /**
-   * Hand `side` so drehen, dass ihr Faustkanal (z-Achse der Hand) entlang der Griffachse liegt; der Handteller
-   * (Requisitenknochen) bleibt an seiner Stelle bzw. wandert zu `target`, der Arm folgt per IK, das Requisit behält
-   * seine Lage. axis: Griffachse im Figurenraum (Standard: +Y des Requisitenknochens). w: Gewicht 0..1.
+   * Hand `side` so drehen, dass ihr Faustkanal (z-Achse der Hand) entlang der Griffachse liegt; der Gegenstand
+   * bleibt an seiner Stelle bzw. wandert zu `target`, und die Hand rückt so, dass er in `hold` liegt; der Arm folgt per
+   * IK. axis: Griffachse im Figurenraum (Standard: +Y des Requisitenknochens), turn = false: nur rücken. w: 0..1.
    */
-  private alignGrip(pose: Pose, side: number, axis: THREE.Vector3 | null, target: THREE.Vector3 | null, w: number): void {
+  private alignGrip(pose: Pose, side: number, axis: THREE.Vector3 | null, target: THREE.Vector3 | null, w: number, turn: boolean): void {
     if (w <= 0.001) return;
     const g = this._g;
     const HA = side > 0 ? B.L_HAND : B.R_HAND;
@@ -1585,20 +1638,22 @@ export class Animator {
     const bs = this.cfg.bs;
     this.fk(pose, PR, g.C, g.qp);
     this.fk(pose, HA, g.W, g.qh);
-    // Griffachse; Richtung so wählen, dass die Hand sich möglichst wenig dreht
-    const D = g.D;
-    if (axis) D.copy(axis).normalize();
-    else D.set(0, 1, 0).applyQuaternion(g.qp);
-    g.Z.set(0, 0, 1).applyQuaternion(g.qh);
-    const sgn = g.Z.dot(D) < 0 ? -1 : 1;
-    g.T.copy(D).multiplyScalar(sgn);
-    g.qr.setFromUnitVectors(g.Z, g.T);
-    if (w < 0.999) g.qr.slerp(g.qi, 1 - w);
+    g.qr.identity();
+    if (turn) {
+      // Griffachse; Richtung so wählen, dass die Hand sich möglichst wenig dreht
+      const D = g.D;
+      if (axis) D.copy(axis).normalize();
+      else D.set(0, 1, 0).applyQuaternion(g.qp);
+      g.Z.set(0, 0, 1).applyQuaternion(g.qh);
+      g.T.copy(D).multiplyScalar(g.Z.dot(D) < 0 ? -1 : 1);
+      g.qr.setFromUnitVectors(g.Z, g.T);
+      if (w < 0.999) g.qr.slerp(g.qi, 1 - w);
+    }
     g.qh2.copy(g.qr).multiply(g.qh);
     // Ziel des Handtellers
     if (target) g.C.lerp(target, w);
     // neues Handgelenk = Handteller − Drehung · Versatz des Requisitenknochens
-    g.P.copy(this.restLocal[PR]).applyQuaternion(g.qh2);
+    g.P.copy(this.hold[side > 0 ? 0 : 1]).applyQuaternion(g.qh2);
     g.P.subVectors(g.C, g.P);
     // Ellbogen-Pol aus der bisherigen Lage
     this.fk(pose, FA, g.E, g.qf);
@@ -1688,29 +1743,6 @@ export class Animator {
 
     // Stimmung, Kopfgesten, Blick, Lider, Kiefer, Brauen, Mundwinkel
     this.faceSecondary(dt, lookAt, eyes, awake);
-
-    // Umhang
-    if (this.cfg.hasCloak) {
-      this.fk(pose, B.CHEST, _v0, _q1);
-      _v1.set(0, 1, 0).applyQuaternion(_q1);
-      const chestPitch = Math.atan2(_v1.z, _v1.y);
-      const v = this.speed;
-      const moveW = this.w[S.LOCO] + this.w[S.AIR];
-      let tgt = 0.06 + (0.1 * Math.min(v / 2.5, 1) + 0.28 * this.runB) * moveW + 0.35 * this.w[S.AIR] - chestPitch * 0.85;
-      tgt += 0.03 * Math.sin(t * 1.3 + this.seed) * (1 - sleepW);
-      tgt *= 1 - sleepW;
-      tgt += (this.w[S.SIT] + this.w[S.DRINK] + (this.seatHeight >= 0.2 ? this.w[S.READ] : 0)) * 0.12;
-      this.cloakV += (60 * (tgt - this.cloakA) - 9 * this.cloakV) * dt;
-      this.cloakA += this.cloakV * dt;
-      const tgt2 = (0.08 * Math.sin(TAU * this.phase * 2) * moveW * Math.min(1, v / 2) + 0.15 * this.runB * moveW) * awake;
-      this.cloak2V += (45 * (tgt2 + (tgt - this.cloakA) * 0.6 - this.cloak2A) - 7 * this.cloak2V) * dt;
-      this.cloak2A += this.cloak2V * dt;
-      const tgtR = clamp(-this.yawRate * 0.12, -0.35, 0.35) * awake + pose.p[0] * 2;
-      this.cloakRV += (40 * (tgtR - this.cloakR) - 8 * this.cloakRV) * dt;
-      this.cloakR += this.cloakRV * dt;
-      pose.e(B.CLOAK1, clamp(this.cloakA, -0.25, 1.1), 0, clamp(this.cloakR, -0.4, 0.4));
-      pose.e(B.CLOAK2, clamp(this.cloak2A, -0.3, 0.7), 0, 0);
-    }
 
     // Schwanz
     if (this.cfg.hasTail) {

@@ -1,7 +1,7 @@
 import { skinShape, type SkinData } from '../animals/implicit';
 import { SURF, mix, rgb, scaleRGB, v3, type MeshBuilder, type RGB } from '../character/meshBuilder';
 import type { BodySpec } from '../character/proportions';
-import { B } from '../character/rig';
+import { B, HAND_BONES } from '../character/rig';
 import type { DetailTier } from './detail';
 import { LimbSet, addSkin, type P4 } from './sculpt';
 
@@ -12,17 +12,18 @@ import { LimbSet, addSkin, type P4 } from './sculpt';
  */
 const cache = new Map<string, SkinData>();
 
-const FINGERS = [
-  { z: 0.36, r: 1.02, len: 0.5, fan: 0.1 },
-  { z: 0.12, r: 1.06, len: 0.56, fan: 0.02 },
-  { z: -0.13, r: 1, len: 0.51, fan: -0.05 },
-  { z: -0.37, r: 0.9, len: 0.42, fan: -0.13 },
-];
+/** Fingermaße der Goblins (hand.digits: Knochen und Griffe richten sich danach) */
+export const GOBLIN_FINGERS = [
+  { z: 0.36, r: 1.02, len: 0.5, fan: 0.1, up: 0 },
+  { z: 0.12, r: 1.06, len: 0.56, fan: 0.02, up: 0 },
+  { z: -0.13, r: 1, len: 0.51, fan: -0.05, up: 0 },
+  { z: -0.37, r: 0.9, len: 0.42, fan: -0.13, up: 0 },
+] as const;
 
 function geometryOf(bs: BodySpec): { fingers: P4[][]; thumb: P4[] } {
   const { hl, hw, mcp, pip, fr, thumb } = bs.hand;
   const r0 = fr * 1.12;
-  const fingers = FINGERS.map((f) => {
+  const fingers = GOBLIN_FINGERS.map((f) => {
     const r = r0 * f.r;
     const z = (y: number): number => f.z * hw + f.fan * Math.max(0, -mcp - y);
     const yT = -mcp - hl * f.len, yD = -pip - (hl * f.len - (pip - mcp)) * 0.52;
@@ -46,11 +47,14 @@ function handSkin(bs: BodySpec, tier: DetailTier): SkinData {
   const rw = bs.rWrist * 0.98;
   // Handgelenk, Handteller (flach: mehrere Stränge nebeneinander), Ballen
   L.chain([[0, 0.012 * bs.s, 0, rw], [0, -0.1 * hl, 0, rw * 0.96]], HB, 'palm', { k: 0.2 * hw });
-  for (const f of FINGERS) L.chain([[0, -0.08 * hl, f.z * hw * 0.5, th * 0.86], [-0.1 * th, -mcp + 0.02 * hl, f.z * hw * 0.92, th * 0.9]], HB, 'palm', { k: 0.12 * hw });
+  for (const f of GOBLIN_FINGERS) L.chain([[0, -0.08 * hl, f.z * hw * 0.5, th * 0.86], [-0.1 * th, -mcp + 0.02 * hl, f.z * hw * 0.92, th * 0.9]], HB, 'palm', { k: 0.12 * hw });
   L.chain([[th * 0.55, -0.16 * hl, 0.22 * hw, th * 0.8], [th * 0.5, -0.32 * hl, 0.3 * hw, th * 0.7]], HB, 'palm', { k: 0.12 * hw });
   L.chain([[th * 0.45, -0.18 * hl, -0.24 * hw, th * 0.62], [th * 0.35, -0.36 * hl, -0.32 * hw, th * 0.55]], HB, 'palm', { k: 0.12 * hw });
-  for (const p of fingers) L.chain(p, [HB, B.L_FING, B.L_FING, B.L_FING2, B.L_FING2, B.L_FING2], 'finger', { k: 0.045 * hw });
-  L.chain(thumb, [B.L_THUMB], 'finger', { k: 0.07 * hw });
+  fingers.forEach((p, i) => {
+    const f = B.L_FING + i * 3;
+    L.chain(p, [HB, f, f, f + 1, f + 1, f + 2], 'finger', { k: 0.045 * hw });
+  });
+  L.chain(thumb, [B.L_THUMB, B.L_THUMB, B.L_THUMB, B.L_THUMB2], 'finger', { k: 0.07 * hw });
   d = skinShape(L.shape(), (tier === 2 ? 0.088 : 0.15) * hw, 0.035 * hw);
   cache.set(key, d);
   return d;
@@ -59,13 +63,12 @@ function handSkin(bs: BodySpec, tier: DetailTier): SkinData {
 export function buildGoblinHands(mb: MeshBuilder, bs: BodySpec, tier: DetailTier): void {
   const d = handSkin(bs, tier);
   const { fingers, thumb } = geometryOf(bs);
-  const right = new Map<number, number>([[B.L_HAND, B.R_HAND], [B.L_FING, B.R_FING], [B.L_FING2, B.R_FING2], [B.L_THUMB, B.R_THUMB]]);
   const palm = mix(bs.skin, rgb('#a8764c'), 0.4), knob = mix(scaleRGB(bs.skin, 0.7), rgb('#5a4a2a'), 0.3);
   const prev = mb.surface;
   for (const side of [1, -1]) {
     const W = bs.bones[side > 0 ? B.L_HAND : B.R_HAND];
     const o = v3(W.x, W.y, W.z + bs.hand.z0);
-    const bone = (b: number): number => (side > 0 ? b : (right.get(b) ?? b));
+    const bone = (b: number): number => (side > 0 ? b : b === B.L_HAND ? B.R_HAND : b >= B.L_FING && b < B.L_FING + HAND_BONES ? b + HAND_BONES : b);
     addSkin(mb, d, {
       group: 0,
       surface: () => SURF.skin,
@@ -92,8 +95,8 @@ export function buildGoblinHands(mb: MeshBuilder, bs: BodySpec, tier: DetailTier
       const at = (u: number, back: number): THREE_V => P(x + dir.x * r * u - back * r, y + dir.y * r * u, z + dir.z * r * u);
       mb.sweep([at(-0.2, 0.42), at(0.95, 0.35), at(2.3, -0.25)], [[r * 0.62, r * 0.5], [r * 0.52, r * 0.42], [r * 0.05, r * 0.05]], tier === 2 ? 6 : 4, { cols, skin: { b0: bone(b), b1: 0, w1: 0, b2: 0, w2: 0, b3: 0, w3: 0 }, capStart: true, up: v3(0, 0, 1) });
     };
-    for (const f of fingers) claw(f[f.length - 1], f[f.length - 2], B.L_FING2);
-    claw(thumb[thumb.length - 1], thumb[thumb.length - 2], B.L_THUMB);
+    fingers.forEach((f, i) => claw(f[f.length - 1], f[f.length - 2], B.L_FING3 + i * 3));
+    claw(thumb[thumb.length - 1], thumb[thumb.length - 2], B.L_THUMB2);
   }
   mb.surface = prev;
 }

@@ -13,9 +13,9 @@ import { MeshBuilder, SURF, skin1 } from '../src/engine/character/meshBuilder';
 import { resolveOutfit } from '../src/engine/character/outfit';
 import { computeBody, GRIP_Y } from '../src/engine/character/proportions';
 import { buildMainItem, buildOffItem } from '../src/engine/character/props';
-import { B, BONE_COUNT, BONE_NAMES, PARENT } from '../src/engine/character/rig';
+import { B, BONE_COUNT, BONE_NAMES, PARENT, fingerBone } from '../src/engine/character/rig';
 import {
-  FINGER_BONES, HAND_POSES, handPresetQ, itemHandPose, itemHasHandle, setHandPose, type HandPoseKind,
+  FINGER_BONES, HAND_POSE_KINDS, handPreset, handQuats, itemHandPose, itemHasHandle, type HandPoseKind,
 } from '../src/engine/character/hands_pose';
 import { CharacterModel } from '../src/engine/character';
 
@@ -231,7 +231,7 @@ function weightsAndSurf(geo: THREE.BufferGeometry): { finger: number; surf: Map<
 }
 
 describe('Hände', () => {
-  it('Fingerknochen: je Hand Grundgelenke, Mittelgelenke, Daumen – Eltern stimmen, Skelett unabhängig von der Stufe', () => {
+  it('Fingerknochen: je Finger drei Glieder, Daumen zwei – Eltern stimmen, Skelett unabhängig von der Stufe', () => {
     expect(BONE_COUNT).toBe(BONE_NAMES.length);
     expect(PARENT.length).toBe(BONE_COUNT);
     expect(PARENT[B.L_FING]).toBe(B.L_HAND);
@@ -240,8 +240,14 @@ describe('Hände', () => {
     expect(PARENT[B.R_FING]).toBe(B.R_HAND);
     expect(PARENT[B.R_FING2]).toBe(B.R_FING);
     expect(PARENT[B.R_THUMB]).toBe(B.R_HAND);
-    // höchstens drei Fingerknochen je Hand
-    expect(FINGER_BONES.length).toBe(6);
+    // je Hand 4 × 3 Fingerglieder + 2 Daumenglieder, jedes am vorigen
+    expect(FINGER_BONES.length).toBe(28);
+    for (const side of [1, -1]) for (let f = 0; f < 5; f++) for (let j = 0; j < (f === 4 ? 2 : 3); j++) {
+      expect(FINGER_BONES).toContain(fingerBone(side, f, j));
+      expect(PARENT[fingerBone(side, f, j)]).toBe(j === 0 ? (side > 0 ? B.L_HAND : B.R_HAND) : fingerBone(side, f, j - 1));
+    }
+    // das feste Skelett passt samt Haar- und Umhangknochen (swing.ts) in kleine Knochentexturen
+    expect(BONE_COUNT).toBeLessThanOrEqual(64);
     const bs = computeBody(app('human', 'm'));
     for (const side of [1, -1]) {
       const HA = side > 0 ? B.L_HAND : B.R_HAND;
@@ -275,11 +281,10 @@ describe('Hände', () => {
   it('Handposen: Beugen schließt die Finger zur Handfläche, Griff ist geschlossener als entspannt', () => {
     const tip = new THREE.Vector3();
     const q = new THREE.Quaternion();
+    const hand = computeBody(app('human', 'm')).hand;
     const curlX = (side: number, kind: HandPoseKind) => {
-      const pose = { q: new Float32Array(BONE_COUNT * 4) };
-      setHandPose(pose, side, kind);
       const b = side > 0 ? B.L_FING : B.R_FING;
-      q.fromArray(pose.q, b * 4);
+      q.fromArray(handQuats(side, handPreset(kind, hand)), b * 4);
       expect(Math.abs(q.length() - 1)).toBeLessThan(1e-5);
       // Fingerspitze (hängt in Ruhe nach −Y) um das Grundgelenk drehen; Handfläche zeigt zur Körpermitte (−side·X)
       tip.set(0, -1, 0).applyQuaternion(q);
@@ -291,13 +296,18 @@ describe('Hände', () => {
       expect(curlX(side, 'grip')).toBeGreaterThan(curlX(side, 'relaxed'));
       expect(curlX(side, 'fist')).toBeGreaterThan(0.9);
     }
-    // Vorrat: gleiche Quaternionen wie direkt gesetzt, je Hand drei Knochen
-    for (const k of Object.keys(HAND_POSES) as HandPoseKind[]) {
-      const pre = handPresetQ(k);
-      expect(pre.length).toBe(24);
-      const pose = { q: new Float32Array(BONE_COUNT * 4) };
-      setHandPose(pose, -1, k);
-      for (let i = 0; i < 4; i++) expect(pre[12 + i]).toBeCloseTo(pose.q[B.R_FING * 4 + i], 6);
+    // alle Haltungen: gültige Drehungen für jeden Fingerknochen, links das Spiegelbild von rechts
+    for (const k of HAND_POSE_KINDS) {
+      const p = handPreset(k, hand), L = handQuats(1, p), R = handQuats(-1, p);
+      expect(handPreset(k, hand)).toBe(p);
+      for (let i = 0; i < 14; i++) {
+        const l = (B.L_FING + i) * 4, r = (B.R_FING + i) * 4;
+        expect(Math.hypot(R[r], R[r + 1], R[r + 2], R[r + 3])).toBeCloseTo(1, 5);
+        expect(L[l]).toBeCloseTo(R[r], 6);
+        expect(L[l + 1]).toBeCloseTo(-R[r + 1], 6);
+        expect(L[l + 2]).toBeCloseTo(-R[r + 2], 6);
+        expect(L[l + 3]).toBeCloseTo(R[r + 3], 6);
+      }
     }
   });
 
@@ -369,7 +379,8 @@ describe('Animator: Griff um gehaltene Gegenstände', () => {
       bare.update(1 / 30, input);
     }
     expect(bend(armed, B.R_FING)).toBeGreaterThan(1.0);
-    expect(bend(armed, B.R_FING2)).toBeGreaterThan(1.5);
+    // Mittel- und Endgelenk zusammen (seit 3.3 zwei Knochen)
+    expect(bend(armed, B.R_FING2) + bend(armed, B.R_FING3)).toBeGreaterThan(1.5);
     expect(bend(armed, B.L_FING)).toBeLessThan(0.7);
     expect(bend(bare, B.R_FING)).toBeLessThan(0.7);
     expect(bend(bare, B.L_FING)).toBeLessThan(0.7);

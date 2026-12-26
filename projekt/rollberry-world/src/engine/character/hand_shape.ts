@@ -27,7 +27,8 @@ export interface HandMesh {
   nor: number[];
   /** je Punkt: Handfläche 0…1, Röte 0…1, Helligkeit, Nagel (0 Haut, 1 Bett, 2 Halbmond, 3 freier Rand) */
   tint: number[];
-  /** je Punkt: Gewicht Grundglied, Mittelglied, Daumen (Rest: Hand) */
+  /** je Punkt drei Fingerknochen (Finger × 3 + Glied, 12/13 Daumen) und ihre Gewichte; der Rest gehört der Hand */
+  bone: number[];
   w: number[];
   idx: number[];
   /** ab diesem Punkt: Nägel */
@@ -58,12 +59,25 @@ function coneD(c: Cone, x: number, y: number, z: number): number {
 }
 
 /** Finger: Lage quer (Anteil der Handbreite), Radius, Länge ab Grundgelenk, Spreizung, Versatz des Knöchels */
-export const FINGER_SHAPE: readonly { z: number; r: number; len: number; fan: number; up: number }[] = [
+export interface FingerSpec { z: number; r: number; len: number; fan: number; up: number }
+export const FINGER_SHAPE: readonly FingerSpec[] = [
   { z: 0.35, r: 0.98, len: 0.44, fan: 0.06, up: 0.0 },
   { z: 0.12, r: 1.02, len: 0.485, fan: 0.015, up: -0.012 },
   { z: -0.12, r: 0.97, len: 0.45, fan: -0.03, up: 0.0 },
   { z: -0.345, r: 0.85, len: 0.365, fan: -0.075, up: 0.022 },
 ];
+
+/** Endgelenk: Anteil des Fingers unterhalb des Mittelgelenks */
+export const DIP_AT = 0.53;
+/** Daumen: Richtung und Länge ab Sattelgelenk (Handlängen), Endgelenk als Anteil */
+export const THUMB_LEN = 0.46;
+export const THUMB_JOINT = 0.66;
+export const THUMB_DIR: readonly [number, number, number] = ((): [number, number, number] => { const l = hypot(0.14, 0.93, 0.3); return [0.14 / l, -0.93 / l, 0.3 / l]; })();
+/** Rückseite des Daumens (Nagelseite); er beugt sich zur Gegenseite */
+export const THUMB_BACK: readonly [number, number, number] = ((): [number, number, number] => {
+  const dot = -0.72 * THUMB_DIR[0] + 0.69 * THUMB_DIR[2], v = [-0.72 - THUMB_DIR[0] * dot, -THUMB_DIR[1] * dot, 0.69 - THUMB_DIR[2] * dot], l = hypot(v[0], v[1], v[2]);
+  return [v[0] / l, v[1] / l, v[2] / l];
+})();
 
 type Sdf = (x: number, y: number, z: number) => number;
 
@@ -121,23 +135,21 @@ export function handShape(h: HandRatios): HandShape {
   const fingers = FINGER_SHAPE.map((f): Digit => {
     const r = fr * f.r, prox = pip - mcp, dist = f.len - prox, y0 = -mcp + f.up, L = f.len + f.up;
     // Mittelgelenk auf der gemeinsamen Beugeachse
-    const sP = y0 + pip, sD = sP + dist * 0.53;
+    const sP = y0 + pip, sD = sP + dist * DIP_AT;
     const at = (s: number): V => {
       const below = max(0, s - sD);
       return [-0.05 * r + 0.12 * below, y0 - s, f.z * hw + f.fan * max(0, s)];
     };
-    return digit(at, L, r, [-1, 0, 0], [sP, sD], [[-0.06, 1.02], [0, 1.03], [sP * 0.5, 0.95], [sP, 0.97], [(sP + sD) / 2, 0.89], [sD, 0.87], [L - r * 0.8, 0.76]]);
+    return digit(at, L, r, [-1, 0, 0], [sP, sD], [[-0.06, 1.1], [0, 1.16], [sP * 0.28, 1.05], [sP * 0.55, 0.95], [sP, 0.97], [(sP + sD) / 2, 0.89], [sD, 0.87], [L - r * 0.8, 0.76]]);
   });
   // Daumen: Mittelhand, Grund- und Endglied
-  const T0 = h.thumb, td = norm([0.14, -0.93, 0.3]), tl = 0.46, rt = fr * 1.16;
+  const T0 = h.thumb, td: V = [...THUMB_DIR], tl = THUMB_LEN, rt = fr * 1.16;
   const tAt = (s: number): V => {
     const p = mad([T0[0], T0[1], T0[2]], td, s), a = max(0, s - 0.62 * tl);
     // Endglied leicht überstreckt nach außen, wie ein entspannter Daumen
     return [p[0] + 0.1 * a, p[1], p[2] - 0.06 * a];
   };
-  const b0: V = [-0.72, 0, 0.69], dot = b0[0] * td[0] + b0[2] * td[2];
-  const tBack = norm(mad(b0, td, -dot));
-  const thumb = digit(tAt, tl, rt, tBack, [0.36 * tl, 0.66 * tl], [[0, 1.08], [0.2 * tl, 1.02], [0.36 * tl, 1.04], [0.52 * tl, 0.92], [0.66 * tl, 0.98], [tl - rt * 0.84, 0.8]]);
+  const thumb = digit(tAt, tl, rt, [...THUMB_BACK], [0.36 * tl, THUMB_JOINT * tl], [[0, 1.08], [0.2 * tl, 1.02], [0.36 * tl, 1.04], [0.52 * tl, 0.92], [0.66 * tl, 0.98], [tl - rt * 0.84, 0.8]]);
 
   // Handteller: Mittelhandknochen, Ballen, Schwimmhaut zum Daumen, Strecksehnen, Knöchel
   const prims: [Cone, number][] = [];
@@ -164,7 +176,7 @@ export function handShape(h: HandRatios): HandShape {
   const full: Sdf = (x, y, z) => {
     const p = smin(palm(x, y, z), thumb.sdf(x, y, z), fr * 1.1);
     let d = p;
-    if (y < -mcp * 0.72) for (const f of fingers) d = min(d, smin(p, f.sdf(x, y, z), fr * 0.7));
+    if (y < -mcp * 0.72) for (const f of fingers) d = min(d, smin(p, f.sdf(x, y, z), fr * 1.15));
     return d;
   };
   return { full, palm, fingers, thumb };
@@ -196,17 +208,34 @@ export function handMesh(h: HandRatios, fine: boolean, cols: number): HandMesh {
   const hit = cache.get(key);
   if (hit) return hit;
   const S = handShape(h), { hw, th, fr, mcp, pip } = h;
-  const m: HandMesh = { pos: [], nor: [], tint: [], w: [], idx: [], nailFrom: 0 };
+  const m: HandMesh = { pos: [], nor: [], tint: [], bone: [], w: [], idx: [], nailFrom: 0 };
   const e = fr * 0.12;
 
-  const skinAt = (p: V, onThumb: number): [number, number, number] => {
-    const g = smooth(-mcp + 0.045, -mcp - 0.035, p[1]), mid = smooth(-pip + 0.016, -pip - 0.018, p[1]);
-    if (onThumb > 0) return [0, 0, onThumb];
-    return [g * (1 - mid), g * mid, 0];
+  type Skin = [number, number, number, number, number, number];
+  const RIGID: Skin = [0, 0, 0, 0, 0, 0];
+  const thumbFollow = (s: number): number => 0.12 + 0.88 * smooth(-0.03 * S.thumb.L, 0.36 * S.thumb.L, s);
+  /** Handteller: unten folgt er anteilig den beiden nächsten Grundgliedern, seitlich dem Daumen */
+  const palmSkin = (p: V, onThumb: number): Skin => {
+    if (onThumb > 0) return [12, 0, 0, onThumb, 0, 0];
+    // der Knöchel selbst gehört der Hand: auf dem Handrücken setzt die Beugung tiefer an als in der Handfläche
+    const low = 0.055 * smooth(0.3 * th, -0.7 * th, p[0]), g = smooth(-mcp + 0.045 - low, -mcp - 0.035 - low, p[1]), z = p[2] / hw;
+    let i = 0;
+    while (i < FINGER_SHAPE.length - 2 && z < FINGER_SHAPE[i + 1].z) i++;
+    const k = smooth(0.3, 0.7, (z - FINGER_SHAPE[i + 1].z) / (FINGER_SHAPE[i].z - FINGER_SHAPE[i + 1].z));
+    return [i * 3, i * 3 + 3, 0, g * k, g * (1 - k), 0];
   };
-  const thumbFollow = (s: number): number => 0.45 + 0.55 * smooth(0, 0.3 * S.thumb.L, s);
-  const put = (p: V, n: V, tint: [number, number, number, number], w: [number, number, number]): number => {
-    m.pos.push(...p); m.nor.push(...n); m.tint.push(...tint); m.w.push(...w);
+  /** Finger f (4 = Daumen) an der Stelle s ab dem Grundgelenk */
+  const digitSkin = (f: number, dg: Digit, s: number, bk = 0): Skin => {
+    if (f === 4) {
+      const g = thumbFollow(s), t = smooth(dg.joints[1] - 0.034, dg.joints[1] + 0.034, s);
+      return [12, 13, 0, g * (1 - t), g * t, 0];
+    }
+    const [a, b] = dg.joints, o = smooth(-0.4, 0.8, bk), g = smooth(-0.045 + 0.055 * o, 0.035 + 0.055 * o, s);
+    const mid = smooth(a - 0.036 + 0.02 * o, a + 0.026 + 0.012 * o, s), end = smooth(b - 0.03 + 0.016 * o, b + 0.022 + 0.01 * o, s);
+    return [f * 3, f * 3 + 1, f * 3 + 2, g * (1 - mid), g * mid * (1 - end), g * mid * end];
+  };
+  const put = (p: V, n: V, tint: [number, number, number, number], k: Skin): number => {
+    m.pos.push(...p); m.nor.push(...n); m.tint.push(...tint); m.bone.push(k[0], k[1], k[2]); m.w.push(k[3], k[4], k[5]);
     return m.pos.length / 3 - 1;
   };
   /** Färbung aus Lage und Normale */
@@ -262,7 +291,7 @@ export function handMesh(h: HandRatios, fine: boolean, cols: number): HandMesh {
   // ── Handteller
   {
     const ring = (j: number, y: number, n: number): V => { const a = (j / n) * 2 * PI; return [-cos(a) * h.rw, y, sin(a) * h.rz - h.z0]; };
-    const ys = fine ? [0, 0.045, 0.11, 0.18, 0.25, 0.32, 0.37, 0.405, 0.43, 0.455, mcp] : [0, 0.07, 0.2, 0.36, mcp - 0.01];
+    const ys = fine ? [0, 0.07, 0.155, 0.235, 0.31, 0.37, 0.41, 0.45, mcp] : [0, 0.07, 0.2, 0.36, mcp - 0.01];
     const tilt = fine ? [30, 60, 90] : [42, 90];
     // ab der zweiten Reihe weniger Spalten (der Handgelenkring muss auf den Unterarm passen)
     const inner = fine ? 20 : cols;
@@ -283,9 +312,9 @@ export function handMesh(h: HandRatios, fine: boolean, cols: number): HandMesh {
           const g = gradient(S.full, q, e);
           n = norm([n[0] * (1 - t) + g[0] * t, g[1] * t, n[2] * (1 - t) + g[2] * t]);
         }
-        const sT = -(p[1] - h.thumb[1]) / 0.93, near = 1 - smooth(0, 0.75 * S.thumb.r, S.thumb.sdf(p[0], p[1], p[2]));
-        const w = near > 0.01 && y0 > 0.04 ? skinAt(p, near * thumbFollow(max(0, sT))) : skinAt(p, 0);
-        row.push(put(p, n, tintAt(p, n, null, 0, 0), y0 === 0 ? [0, 0, 0] : w));
+        const sT = -(p[1] - h.thumb[1]) / 0.93, near = 1 - smooth(-0.25 * S.thumb.r, 1.5 * S.thumb.r, S.thumb.sdf(p[0], p[1], p[2]));
+        const w = palmSkin(p, near > 0.01 && y0 > 0.04 ? near * thumbFollow(max(0, sT)) : 0);
+        row.push(put(p, n, tintAt(p, n, null, 0, 0), y0 === 0 ? RIGID : w));
       }
       rows.push(row);
     }
@@ -294,8 +323,9 @@ export function handMesh(h: HandRatios, fine: boolean, cols: number): HandMesh {
       for (let j = 0; j < (deg === 90 ? 1 : inner); j++) {
         // Abschluss zwischen den Fingern: Strahlen neigen sich nach unten; Mitte entlang der Knöchelreihe verteilt
         const a = (j / inner) * 2 * PI, c: V = [0, -mcp + 0.02, sin(a) * hw * 0.34 * cos(ph)], d = norm([-cos(a) * cos(ph), -sin(ph), sin(a) * cos(ph) * 0.5]);
-        const k = cast(S.palm, c, d, th * 3), p = settle(mad(c, d, k), fr * 0.4), n = gradient(S.full, p, e);
-        row.push(put(p, n, tintAt(p, n, null, 0, 0), skinAt(p, 0)));
+        // unterhalb der Knöchel übernehmen die Fingernetze die Oberfläche; der Abschluss liegt knapp darunter
+        const k = cast(S.palm, c, d, th * 3), q = settle(mad(c, d, k), fr * 0.75), n = gradient(S.full, q, e), p = mad(q, n, -fr * (deg < 45 ? 0.12 : 0.55));
+        row.push(put(p, n, tintAt(p, n, null, 0, 0), palmSkin(p, 0)));
       }
       rows.push(row);
     }
@@ -304,13 +334,14 @@ export function handMesh(h: HandRatios, fine: boolean, cols: number): HandMesh {
 
   // ── Finger und Daumen
   const nc = fine ? 10 : 6;
-  const limb = (dg: Digit, isThumb: boolean): void => {
+  const limb = (dg: Digit, f: number): void => {
+    const isThumb = f === 4;
     const [j0, j1] = dg.joints, r = dg.r, end = dg.L - r * 0.8;
     const ss = fine
       ? isThumb
-        ? [0.03, 0.2 * dg.L, j0, (j0 + j1) / 2, j1 - 0.35 * r, j1, j1 + 0.35 * r, (j1 + end) / 2, end]
-        : [-0.03, j0 * 0.35, j0 - 0.42 * r, j0, j0 + 0.42 * r, (j0 + j1) / 2, j1 - 0.36 * r, j1, j1 + 0.36 * r, end]
-      : isThumb ? [0.04, j0, j1, end] : [-0.02, j0, j1, end];
+        ? [0.02, 0.15 * dg.L, j0, (j0 + j1) / 2, j1 - 0.35 * r, j1, j1 + 0.35 * r, (j1 + end) / 2, end]
+        : [-0.03, 0.03, 0.075, j0 - 0.42 * r, j0, j0 + 0.42 * r, (j0 + j1) / 2, j1 - 0.36 * r, j1, j1 + 0.36 * r, end]
+      : isThumb ? [0.02, 0.15 * dg.L, j0, j1, end] : [-0.03, j0, j1, end];
     const rows: number[][] = [];
     const side = (s: number): V => cross(dg.dir(s), dg.back);
     const add = (s: number, ph: number, single = false): void => {
@@ -319,9 +350,10 @@ export function handMesh(h: HandRatios, fine: boolean, cols: number): HandMesh {
         const a = (j / nc) * 2 * PI, ca = cos(a), sa = sin(a);
         let d: V = [dg.back[0] * ca + v[0] * sa, dg.back[1] * ca + v[1] * sa, dg.back[2] * ca + v[2] * sa];
         d = norm([d[0] * cos(ph) + t[0] * sin(ph), d[1] * cos(ph) + t[1] * sin(ph), d[2] * cos(ph) + t[2] * sin(ph)]);
-        const k = cast(dg.sdf, c, d, 2 * r), p = settle(mad(c, d, k), 0.35 * r), n = gradient(S.full, p, e);
+        // Ansatzring im Fleisch versenken: sein offener Rand bleibt in jeder Beugung verdeckt
+        const root = rows.length === 0, k = cast(dg.sdf, c, d, 2 * r) * (root ? 0.55 : 1), p = root ? mad(c, d, k) : settle(mad(c, d, k), (!isThumb && s > -0.01 && s < 0.08 ? 0.75 : 0.35) * r), n = gradient(S.full, p, e);
         const sp = s + k * sin(ph), bk = n[0] * dg.back[0] + n[1] * dg.back[1] + n[2] * dg.back[2];
-        row.push(put(p, n, tintAt(p, n, dg, sp, bk), isThumb ? skinAt(p, thumbFollow(s)) : skinAt(p, 0)));
+        row.push(put(p, n, tintAt(p, n, dg, sp, bk), digitSkin(f, dg, s, bk)));
       }
       rows.push(row);
     };
@@ -330,13 +362,13 @@ export function handMesh(h: HandRatios, fine: boolean, cols: number): HandMesh {
     add(end, PI / 2, true);
     stitch(rows, true);
   };
-  S.fingers.forEach((f) => limb(f, false));
-  limb(S.thumb, true);
+  S.fingers.forEach(limb);
+  limb(S.thumb, 4);
 
   // ── Nägel: gewölbte Plättchen, an den Seiten und an der Wurzel in die Haut versenkt, vorn knapp frei
   m.nailFrom = m.pos.length / 3;
-  if (fine && !h.claws) for (const dg of [...S.fingers, S.thumb]) {
-    const r = dg.r, isThumb = dg === S.thumb, t = dg.dir(dg.L), v = cross(t, dg.back), rows: number[][] = [];
+  if (fine && !h.claws) for (const [f, dg] of [...S.fingers, S.thumb].entries()) {
+    const r = dg.r, isThumb = f === 4, t = dg.dir(dg.L), v = cross(t, dg.back), rows: number[][] = [];
     const c = dg.at(dg.L - 0.8 * r), len = (isThumb ? 1.5 : 1.38) * r, wid = (isThumb ? 0.82 : 0.76) * r;
     const NR = 4, NC = 6;
     for (let i = 0; i <= NR + 1; i++) {
@@ -351,12 +383,12 @@ export function handMesh(h: HandRatios, fine: boolean, cols: number): HandMesh {
         // Rand unter die Haut, Mitte knapp darüber; vorn hebt sich die Platte von der Kuppe ab
         const rim = smooth(0, 0.33, 1 - abs(q)) * smooth(0, 0.2, u);
         let up = -0.2 * r + (isThumb ? 0.27 : 0.24) * r * rim;
-        if (u > 0.6) up += (u - 0.6) * (u - 0.6) * 1.15 * r * (1 - 0.5 * q * q);
+        if (u > 0.6) up += (u - 0.6) * (u - 0.6) * 0.55 * r * (1 - 0.5 * q * q);
         let p = mad(foot, dg.back, up);
         if (i === NR + 1) p = mad(mad(p, dg.back, -0.1 * r), t, -0.05 * r);
         const n = norm([g[0] * 0.5 + dg.back[0] * 0.6 + v[0] * q * 0.25, g[1] * 0.5 + dg.back[1] * 0.6 + v[1] * q * 0.25, g[2] * 0.5 + dg.back[2] * 0.6 + v[2] * q * 0.25]);
         const kind = u > 0.9 ? 3 : u < 0.24 && abs(q) < 0.62 ? 2 : 1;
-        row.push(put(p, i === NR + 1 ? norm(mad(t, dg.back, 0.2)) : n, [0, 0, 0.8 + 0.2 * rim, kind], isThumb ? [0, 0, 1] : [0, 1, 0]));
+        row.push(put(p, i === NR + 1 ? norm(mad(t, dg.back, 0.2)) : n, [0, 0, 0.8 + 0.2 * rim, kind], [isThumb ? 13 : f * 3 + 2, 0, 0, 1, 0, 0]));
       }
       rows.push(row);
     }

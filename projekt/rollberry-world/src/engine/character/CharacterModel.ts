@@ -70,6 +70,9 @@ interface TierBuild extends TierGeometry {
   bowString: number | undefined;
   muzzle: THREE.Vector3 | null;
   flame: THREE.Vector3 | null;
+  /** halber Durchmesser der Gegenstände an der Griffstelle */
+  mainGrip: number;
+  offGrip: number;
 }
 
 function geometryBytes(g: THREE.BufferGeometry): number {
@@ -82,15 +85,15 @@ function geometryBytes(g: THREE.BufferGeometry): number {
 export type CharacterAction = Exclude<AnimAction, 'roar'>;
 export type { AnimStatus };
 
-const tempCache = new Map<string, { geo: THREE.BufferGeometry; rodTip?: THREE.Vector3 }>();
+const tempCache = new Map<string, { geo: THREE.BufferGeometry; rodTip?: THREE.Vector3; grip: number }>();
 
 /** Geometrie einer temporären Requisite je Größe und Detailstufe (von allen Figuren geteilt) */
-function tempGeometry(kind: TempPropKind, bs: BodySpec, detail: CharacterDetailTier): { geo: THREE.BufferGeometry; rodTip?: THREE.Vector3 } {
+function tempGeometry(kind: TempPropKind, bs: BodySpec, detail: CharacterDetailTier): { geo: THREE.BufferGeometry; rodTip?: THREE.Vector3; grip: number } {
   const key = kind + ':' + bs.s.toFixed(2) + ':' + detail;
   let g = tempCache.get(key);
   if (!g) {
     const r = buildTempProp(kind, bs, detail);
-    g = { geo: r.geo, rodTip: r.info.rodTip };
+    g = { geo: r.geo, rodTip: r.info.rodTip, grip: r.info.grip ?? 0 };
     tempCache.set(key, g);
   }
   return g;
@@ -509,10 +512,12 @@ export class CharacterModel {
     let bowString: number | undefined;
     let muzzle: THREE.Vector3 | null = null;
     let flame: THREE.Vector3 | null = null;
+    let mainGrip = 0, offGrip = 0;
     if (outfit.main) {
       const info = buildMainItem(mb, outfit.main, bs, bs.bones[B.PROP_R].clone(), skin1(B.PROP_R));
       bowString = info.bowString;
       muzzle = info.muzzle ?? null;
+      mainGrip = info.grip ?? 0;
       if (info.rodTip) {
         rodTip = info.rodTip;
         if (primary) bs.bones[B.LINE].copy(bs.bones[B.PROP_R]).add(info.rodTip);
@@ -529,6 +534,7 @@ export class CharacterModel {
     if (outfit.off) {
       const info = buildOffItem(mb, outfit.off, bs, bs.bones[B.PROP_L].clone(), skin1(B.PROP_L), skin1(B.LANTERN));
       if (info.flame) flame = info.flame;
+      offGrip = info.grip ?? 0;
       if (outfit.off.kind === 'lute') shoulderStrap(mb, ctx, rgb('#6a4026'));
     }
     mark('items');
@@ -549,7 +555,7 @@ export class CharacterModel {
       buildMs: busy + (performance.now() - t0),
       bytes: geometryBytes(geo),
     };
-    return { geo, stats, head, rodTip, bowString, muzzle, flame };
+    return { geo, stats, head, rodTip, bowString, muzzle, flame, mainGrip, offGrip };
   }
 
   private build(): void {
@@ -652,6 +658,8 @@ export class CharacterModel {
         rodTip,
         mouth: mouthLocal,
         bowString,
+        mainGrip: prim.mainGrip,
+        offGrip: prim.offGrip,
         face: { k: fa.k, eyeDirL: fa.eyeDirL.clone(), eyeDirR: fa.eyeDirR.clone(), hasBrows: fa.hasBrows, hasLips: fa.hasLips },
       },
       bones,
@@ -690,10 +698,14 @@ export class CharacterModel {
     if (p.tempR !== this.curTempR) this.swapTemp('R', p.tempR);
     if (p.tempL !== this.curTempL) this.swapTemp('L', p.tempL);
     if (this.curTempR && this.tempR) {
+      this.tempR.position.copy(bones[B.PROP_R].position);
       this.tempR.quaternion.copy(bones[B.PROP_R].quaternion);
       if (this.tempLine) this.tempLine.quaternion.copy(bones[B.LINE].quaternion);
     }
-    if (this.curTempL && this.tempL) this.tempL.quaternion.copy(bones[B.PROP_L].quaternion);
+    if (this.curTempL && this.tempL) {
+      this.tempL.position.copy(bones[B.PROP_L].position);
+      this.tempL.quaternion.copy(bones[B.PROP_L].quaternion);
+    }
     this.freeze.dirty = true;
   }
 
@@ -732,6 +744,7 @@ export class CharacterModel {
     let m = this.tempMeshes.get(key);
     if (!m) {
       const g = tempGeometry(kind, this.bs, this.tier);
+      this.anim?.tempGrip.set(kind, g.grip);
       const pm = this.propMaterialsFor(this.tier);
       m = new THREE.Mesh(g.geo, pm);
       m.castShadow = this.castsShadow;

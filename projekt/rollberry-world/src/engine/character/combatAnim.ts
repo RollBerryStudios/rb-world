@@ -806,6 +806,12 @@ export function blendPose(pose: Pose, other: Pose, w: number, withP: boolean, ma
     q[k + 2] = z;
     q[k + 3] = wq;
   }
+  // Fingerwinkel folgen dem Gewicht ihrer Hand
+  const h = pose.h, oh = other.h, m = h.length / 2;
+  for (let side = 0; side < 2; side++) {
+    const ww = mask ? w * mask[side === 0 ? B.L_HAND : B.R_HAND] : w;
+    if (ww > 0) for (let i = side * m; i < (side + 1) * m; i++) h[i] += (oh[i] - h[i]) * ww;
+  }
   if (withP) {
     pose.p[0] += (other.p[0] - pose.p[0]) * w;
     pose.p[1] += (other.p[1] - pose.p[1]) * w;

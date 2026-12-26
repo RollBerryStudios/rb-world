@@ -3,7 +3,7 @@ import { polyK } from './body_detail';
 import { MeshBuilder, SURF, mix, rgb, scaleRGB, skin1, type RGB, type SkinW } from './meshBuilder';
 import { handMesh, handShape } from './hand_shape';
 import type { BodyBuildCtx } from './body';
-import { B } from './rig';
+import { B, fingerBone } from './rig';
 
 /**
  * Hände je Detailstufe (mb.detail):
@@ -11,8 +11,8 @@ import { B } from './rig';
  *  1 Mittel – durchgehend modellierte Hand mit vier Fingern und Daumen an den Fingerknochen, ≈ 350 Dreiecke je Hand
  *  2 Fein  – dazu Gelenkfalten, Ballen, Handlinien, Nägel (Drachenblütige: Krallen), ≈ 2 k Dreiecke je Hand
  * Form und Netz: hand_shape.ts (einmal je Handverhältnis berechnet, dann je Figur nur noch übertragen).
- * Finger beugen sich über zwei Knochen (Grundgelenke, Mittelgelenke – Drehachse z quer zur Hand), der Daumen über
- * einen eigenen Knochen; die Ruhelage ist die gestreckte Hand (Posen: hands_pose.ts).
+ * Jeder Finger hat drei Knochen (Grund-, Mittel-, Endglied – Drehachse z quer zur Hand), der Daumen zwei; die Ruhelage
+ * ist die gestreckte Hand (Posen: hands_pose.ts, Griffe: hands_grip.ts).
  * Handraum: Ursprung Handgelenk, x in die Handfläche, y nach oben (Finger hängen nach −y), z nach vorn (Daumenseite).
  */
 
@@ -67,9 +67,7 @@ function hand(mb: MeshBuilder, c: BodyBuildCtx, side: number, fine: boolean): vo
   const { bs } = c;
   const H = bs.hand;
   const HB = side === 1 ? B.L_HAND : B.R_HAND;
-  const FI = side === 1 ? B.L_FING : B.R_FING;
-  const F2 = side === 1 ? B.L_FING2 : B.R_FING2;
-  const TB = side === 1 ? B.L_THUMB : B.R_THUMB;
+  const F0 = side === 1 ? B.L_FING : B.R_FING;
   const FA = side === 1 ? B.L_FARM : B.R_FARM;
   const HP = makeHP(bs, side);
   const dragon = bs.scaled;
@@ -97,11 +95,12 @@ function hand(mb: MeshBuilder, c: BodyBuildCtx, side: number, fine: boolean): vo
     HP(m.pos[i3] * hl, m.pos[i3 + 1] * hl, m.pos[i3 + 2] * hl, p);
     let col: RGB;
     if (i >= m.nailFrom) {
-      mb.surface = SURF.horn;
+      // Nagelplatte glatt und feucht glänzend, nur der freie Rand ist Horn
+      mb.surface = m.tint[i4 + 3] === 3 ? SURF.horn : SURF.lip;
       col = nails[m.tint[i4 + 3]];
     } else col = mix(mix(backCol, palmCol, m.tint[i4]), rose, m.tint[i4 + 1]);
     const w1 = m.w[i3], w2 = m.w[i3 + 1], w3 = m.w[i3 + 2];
-    const sk: SkinW = i < cols ? skin1(FA) : { b0: HB, b1: FI, b2: F2, b3: TB, w1, w2, w3 };
+    const sk: SkinW = i < cols ? skin1(FA) : { b0: HB, b1: F0 + m.bone[i3], b2: F0 + m.bone[i3 + 1], b3: F0 + m.bone[i3 + 2], w1, w2, w3 };
     // Texturlage quer/längs in Metern wie bei den Netzen des Rumpfes
     const u = (m.pos[i3 + 2] + m.pos[i3] * 0.7) * hl, v = -m.pos[i3 + 1] * hl;
     mb.vertex(p.x, p.y, p.z, -side * m.nor[i3], m.nor[i3 + 1], m.nor[i3 + 2], scaleRGB(col, m.tint[i4 + 2]), u / c.skinTile, v / c.skinTile, sk);
@@ -123,11 +122,11 @@ function claws(mb: MeshBuilder, bs: BodyBuildCtx['bs'], side: number, HP: Return
   const col = rgb('#2c2520'), root = rgb('#5a4a3a');
   const prev = mb.surface;
   mb.surface = SURF.horn;
-  for (const d of [...S.fingers, S.thumb]) {
+  for (const [f, d] of [...S.fingers, S.thumb].entries()) {
     const r = d.r, t = d.dir(d.L), at = (s: number, back: number): THREE.Vector3 => { const p = d.at(d.L); return HP((p[0] + t[0] * s * r + d.back[0] * back * r) * hl, (p[1] + t[1] * s * r + d.back[1] * back * r) * hl, (p[2] + t[2] * s * r + d.back[2] * back * r) * hl); };
     const R = r * hl;
     mb.sweep([at(-1.0, 0.42), at(-0.75, 0.62), at(-0.1, 0.6), at(0.65, 0.3), at(1.25, -0.25)], [[R * 0.42, R * 0.2], [R * 0.56, R * 0.36], [R * 0.48, R * 0.36], [R * 0.28, R * 0.24], [R * 0.02, R * 0.02]], 7, {
-      cols: [root, root, col, col, scaleRGB(col, 1.5)], skin: skin1(d === S.thumb ? (side === 1 ? B.L_THUMB : B.R_THUMB) : side === 1 ? B.L_FING2 : B.R_FING2), up: new THREE.Vector3(0, 0, 1), capStart: true,
+      cols: [root, root, col, col, scaleRGB(col, 1.5)], skin: skin1(fingerBone(side, f, f === 4 ? 1 : 2)), up: new THREE.Vector3(0, 0, 1), capStart: true,
     });
   }
   mb.surface = prev;

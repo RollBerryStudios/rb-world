@@ -3,6 +3,7 @@ import { G_GLOW, G_MATTE, G_METAL, MeshBuilder, SURF, bezier, hash3, mix, rgb, s
 import type { BodySpec } from './proportions';
 import type { VisualPart } from './outfit';
 import { boundGrip, ferrule, lathe, relief } from './forge';
+import { measureGrip } from './hands_grip';
 import { buildArrowProp, buildFlaskProp, buildLute, buildWeapon } from './weapons';
 
 const PI = Math.PI;
@@ -16,6 +17,8 @@ export interface ItemBuildInfo {
   bowString?: number;
   /** Mündung/Spitze relativ zum Griff (Requisitenraum) */
   muzzle?: THREE.Vector3;
+  /** halber Durchmesser an der Griffstelle (hands_grip.ts) */
+  grip?: number;
 }
 
 /** Segmentzahl je Stufe (Mittel = Vorgabe) */
@@ -87,6 +90,13 @@ function rivetsAt(mb: MeshBuilder, pts: THREE.Vector3[], n: THREE.Vector3, r: nu
 }
 
 export function buildMainItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THREE.Vector3, sk: SkinW): ItemBuildInfo {
+  const from = mb.idx.map((l) => l.length);
+  const info = buildMainItemInner(mb, it, bs, o, sk);
+  info.grip = measureGrip(mb.pos, mb.idx, o, 1, from);
+  return info;
+}
+
+function buildMainItemInner(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THREE.Vector3, sk: SkinW): ItemBuildInfo {
   const ws = Math.pow(bs.s, 0.6);
   const info: ItemBuildInfo = {};
   const fine = mb.detail === 2;
@@ -173,8 +183,9 @@ export function buildMainItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: 
  * Schild bleibt; Schilde an der Wand und im Ständer stehen gerade (0).
  */
 export function buildOffItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THREE.Vector3, sk: SkinW, skLantern: SkinW, lean = 0.24): ItemBuildInfo {
-  const first = mb.pos.length;
+  const first = mb.pos.length, from = mb.idx.map((l) => l.length);
   const info = buildOffItemInner(mb, it, bs, o, sk, skLantern);
+  info.grip = measureGrip(mb.pos, mb.idx, o, 1, from);
   if (lean && it.kind.startsWith('shield')) for (let i = first; i < mb.pos.length; i += 3) {
     mb.pos[i] += (mb.pos[i + 1] - o.y) * lean;
     const nx = mb.nrm[i], ny = mb.nrm[i + 1] - nx * lean, l = Math.hypot(nx, ny, mb.nrm[i + 2]) || 1;
@@ -183,6 +194,17 @@ export function buildOffItem(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: T
     mb.nrm[i + 2] /= l;
   }
   return info;
+}
+
+/** Schildfessel: Griffholz durch die Faust (Griffpunkt o), an beiden Enden zum Schildbrett (x = back) abgekröpft */
+function shieldHandle(mb: MeshBuilder, o: THREE.Vector3, back: number, half: number, ws: number, sk: SkinW): void {
+  const prev = mb.surface, fine = mb.detail === 2, g = 0.052 * ws;
+  mb.surface = SURF.wood;
+  const pt = (x: number, z: number): THREE.Vector3 => v3(o.x + (back - o.x) * x, o.y, o.z + z);
+  mb.sweep([pt(0.96, -half), pt(0.9, -g * 1.75), pt(0.12, -g * 1.12), pt(0, -g * 0.8), pt(-0.04, 0), pt(0, g * 0.8), pt(0.12, g * 1.12), pt(0.9, g * 1.75), pt(0.96, half)],
+    [[0.006 * ws, 0.012 * ws], [0.008 * ws, 0.013 * ws], [0.0105 * ws, 0.0125 * ws], [0.0112 * ws, 0.0118 * ws], [0.0118 * ws, 0.0118 * ws], [0.0112 * ws, 0.0118 * ws], [0.0105 * ws, 0.0125 * ws], [0.008 * ws, 0.013 * ws], [0.006 * ws, 0.012 * ws]],
+    fine ? 10 : 5, { color: rgb('#4a3020'), skin: sk, up: v3(1, 0, 0), capStart: true, capEnd: true });
+  mb.surface = prev;
 }
 
 function buildOffItemInner(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THREE.Vector3, sk: SkinW, skLantern: SkinW): ItemBuildInfo {
@@ -221,7 +243,7 @@ function buildOffItemInner(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THR
       // Rückseite mit Griffstange, Querleisten und Armriemen
       mb.grid(2, n * 4, true, (i, j2, out) => { const a = (j2 / (n * 4)) * PI * 2; out.set(c.x - side * th / 2, c.y + Math.cos(a) * R * i, c.z + Math.sin(a) * R * i); }, { color: rgb('#6a4a2e'), skin: sk, facing: v3(-side, 0, 0) });
       if (d > 0) {
-        mb.sweep([v3(c.x - side * (th / 2 + 0.014 * ws), c.y - 0.02 * ws, c.z - R * 0.82), v3(c.x - side * (th / 2 + 0.018 * ws), c.y - 0.02 * ws, c.z), v3(c.x - side * (th / 2 + 0.014 * ws), c.y - 0.02 * ws, c.z + R * 0.82)], [[0.007 * ws, 0.014 * ws], [0.011 * ws, 0.0125 * ws], [0.007 * ws, 0.014 * ws]], fine ? 8 : 5, { color: rgb('#4a3020'), skin: sk, up: v3(1, 0, 0), capStart: true, capEnd: true });
+        shieldHandle(mb, o, c.x - side * th / 2, R * 0.82, ws, sk);
         mb.surface = SURF.leather;
         mb.sweep([v3(c.x - side * th / 2, c.y + 0.12 * ws, c.z - 0.1 * ws), v3(c.x - side * (th / 2 + 0.03 * ws), c.y + 0.12 * ws, c.z), v3(c.x - side * th / 2, c.y + 0.12 * ws, c.z + 0.1 * ws)], [[0.003 * ws, 0.017 * ws]], 4, { color: rgb('#3a2414'), skin: sk, up: v3(1, 0, 0) });
       }
@@ -261,8 +283,9 @@ function buildOffItemInner(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THR
       mb.grid(hb, hb, false, (i, j, out) => void P((j / (hb - 1)) * 2 - 1, i / (hb - 1), -1, out), { color: rgb('#5a4028'), skin: sk, facing: v3(-side, 0, 0) });
       if (fine) {
         mb.surface = SURF.leather;
-        for (const y of [0.09, -0.07]) mb.sweep([v3(c.x, c.y + y * ws, c.z - 0.11 * ws), v3(c.x - side * 0.03 * ws, c.y + y * ws, c.z), v3(c.x, c.y + y * ws, c.z + 0.11 * ws)], [[0.003 * ws, 0.016 * ws]], 5, { color: rgb('#3a2414'), skin: sk, up: X });
+        mb.sweep([v3(c.x, c.y + 0.06 * ws, c.z - 0.11 * ws), v3(c.x - side * 0.03 * ws, c.y + 0.06 * ws, c.z), v3(c.x, c.y + 0.06 * ws, c.z + 0.11 * ws)], [[0.003 * ws, 0.016 * ws]], 5, { color: rgb('#3a2414'), skin: sk, up: X });
       }
+      if (d > 0) shieldHandle(mb, o, c.x + side * 0.008 * ws, Wd * 0.72, ws, sk);
       // Wappen: Eiche mit gebuckelter Krone, Stamm und Wurzeln – erhaben
       if (d > 0) {
         mb.surface = SURF.trim;
@@ -601,5 +624,6 @@ export function buildTempProp(kind: TempPropKind, bs: BodySpec, detail: 0 | 1 | 
       break;
     }
   }
+  info.grip ??= measureGrip(mb.pos, mb.idx, o, 1);
   return { geo: mb.build(), info };
 }

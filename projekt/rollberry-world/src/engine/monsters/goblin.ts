@@ -9,7 +9,7 @@ import { FOOT_GOBLIN } from '../character/foot_bare';
 import { createCharacterMaterials } from '../character/materials';
 import { G_GLOW, G_MATTE, G_METAL, G_SCALES, MeshBuilder, SURF, clamp, hash3, mix, rgb, scaleRGB, skin1, skin2, smoothstep, v3, type RGB, type SkinW } from '../character/meshBuilder';
 import type { Outfit, VisualPart } from '../character/outfit';
-import { computeBody, type BodySpec } from '../character/proportions';
+import { computeBody, placeHandBones, type BodySpec } from '../character/proportions';
 import { buildMainItem, buildOffItem } from '../character/props';
 import { B } from '../character/rig';
 import { buildArrowProp } from '../character/weapons';
@@ -17,7 +17,7 @@ import type { HumanoidBuild, HumanoidSetup } from './humanoid';
 import { CREATURE_GROUP_LIMIT, type DetailTier } from './detail';
 import { mergeFarGroups, tuft } from './geom';
 import { buildCrown, buildHair, buildHood, buildSkullTrophy } from './goblin_gear';
-import { buildGoblinHands } from './goblin_limbs';
+import { GOBLIN_FINGERS, buildGoblinHands } from './goblin_limbs';
 import { prepGoblinHead, buildGoblinHead, goblinHead, goblinLook, placeFaceBones, type GoblinKind } from './goblin_head';
 
 /**
@@ -56,6 +56,9 @@ function goblinBody(kind: GoblinKind, seed: number): BodySpec {
   const bs = computeBody(app);
   // kräftigerer Hals für den großen Kopf; Lid-, Augen- und Mimikknochen an das Goblingesicht setzen
   bs.rNeck *= 1.45;
+  bs.hand.digits = GOBLIN_FINGERS;
+  bs.hand.flesh = 1.12;
+  placeHandBones(bs.bones, bs.hand);
   placeFaceBones(bs, goblinHead(bs, kind));
   return bs;
 }
@@ -466,6 +469,7 @@ function buildGoblin(kind: GoblinKind, bs: BodySpec, tier: DetailTier): Humanoid
   else buildHood(mb, bs, L, tier);
   let bowString: number | undefined;
   let muzzle: THREE.Vector3 | undefined;
+  let mainGrip: number | undefined;
   if (tier === 0) {
     buildFarBody(mb, bs, {
       skin: bs.skin,
@@ -508,6 +512,7 @@ function buildGoblin(kind: GoblinKind, bs: BodySpec, tier: DetailTier): Humanoid
     const info = buildMainItem(mb, outfit.main, bs, bs.bones[B.PROP_R].clone(), skin1(B.PROP_R));
     bowString = info.bowString;
     muzzle = info.muzzle;
+    mainGrip = info.grip;
   }
   mb.surface = SURF.wood;
   if (outfit.off) buildOffItem(mb, outfit.off, bs, bs.bones[B.PROP_L].clone(), skin1(B.PROP_L), skin1(B.LANTERN));
@@ -527,7 +532,7 @@ function buildGoblin(kind: GoblinKind, bs: BodySpec, tier: DetailTier): Humanoid
   const H = bs.H;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, H * 0.45, 0), H * 1.1 + 0.4);
   geo.boundingBox = new THREE.Box3(new THREE.Vector3(-H, -0.6, -H), new THREE.Vector3(H, H * 1.3, H));
-  return { geo, mouth: mouth.sub(bs.bones[B.HEAD]), headCenter: L.c.clone().sub(bs.bones[B.HEAD]), bowString, muzzle };
+  return { geo, mouth: mouth.sub(bs.bones[B.HEAD]), headCenter: L.c.clone().sub(bs.bones[B.HEAD]), bowString, muzzle, mainGrip };
 }
 
 /** Teilgeometrie (aus einem eigenen MeshBuilder) verschoben anhängen */
