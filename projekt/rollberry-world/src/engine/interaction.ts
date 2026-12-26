@@ -54,6 +54,28 @@ interface LosEntry {
   coll: CollisionWorld | null;
 }
 
+/** Geschliffener Bernstein als Zielmarke: sechseckige Doppelspitze mit Gürtel, Licht je Schlifffläche eingerechnet */
+function gemMarkerGeo(): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], N = 6, R = 0.062, rings: [number, number][] = [[0, 0.125], [R, 0.022], [R, -0.012], [0, -0.13]];
+  const L = new THREE.Vector3(-0.45, 0.8, 0.5).normalize(), lo = new THREE.Color('#b8641a'), hi = new THREE.Color('#fff2c4'), mid = new THREE.Color('#ffc24e'), c = new THREE.Color();
+  const p = (i: number, k: number): THREE.Vector3 => { const a = (i / N) * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * rings[k][0], rings[k][1], Math.sin(a) * rings[k][0]); };
+  const tri = (a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, spark: number): void => {
+    const t = Math.max(0, Math.min(1, 0.45 + 0.5 * new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a)).normalize().dot(L) + spark));
+    if (t < 0.5) c.copy(lo).lerp(mid, t * 2); else c.copy(mid).lerp(hi, t * 2 - 1);
+    for (const v of [a, b, d]) { pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+  };
+  for (let i = 0; i < N; i++) {
+    const s = i % 2 ? 0.1 : -0.08;
+    tri(p(i, 0), p(i + 1, 1), p(i, 1), s);
+    tri(p(i, 1), p(i + 1, 1), p(i + 1, 2), 0.3); tri(p(i, 1), p(i + 1, 2), p(i, 2), 0.3);
+    tri(p(i, 2), p(i + 1, 2), p(i, 3), -s);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
 export class InteractionSystem {
   private raycaster = new THREE.Raycaster();
   private marker: THREE.Mesh;
@@ -65,10 +87,12 @@ export class InteractionSystem {
   private clock = 0;
 
   constructor(scene: THREE.Scene) {
-    const geo = new THREE.OctahedronGeometry(0.09, 0);
-    geo.scale(1, 1.6, 1);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, depthTest: false });
-    this.marker = new THREE.Mesh(geo, mat);
+    this.marker = new THREE.Mesh(gemMarkerGeo(), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.08, 1.02, 0.9), vertexColors: true, transparent: true, depthTest: false, depthWrite: false }));
+    // dunkle Fassung dahinter: hebt den Stein von hellem Putz ebenso ab wie von dunklem Fels
+    const rim = new THREE.Mesh(this.marker.geometry, new THREE.MeshBasicMaterial({ color: 0x2a1606, side: THREE.BackSide, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false }));
+    rim.scale.set(1.32, 1.2, 1.32);
+    rim.renderOrder = 998;
+    this.marker.add(rim);
     this.marker.renderOrder = 999;
     this.marker.visible = false;
     scene.add(this.marker);
@@ -144,6 +168,8 @@ export class InteractionSystem {
       this.marker.position.copy(sel.target.pos);
       this.marker.position.y += sel.target.radius + 0.25 + Math.sin(this.markerTime * 3) * 0.05;
       this.marker.rotation.y = this.markerTime * 1.5;
+      // nah an der Kamera verkleinern: bleibt auf dem Bild höchstens so groß wie aus 4 m Abstand
+      this.marker.scale.setScalar(Math.min(1, Math.max(0.15, this.marker.position.distanceTo(camera.position) / 4)));
     } else this.marker.visible = false;
     return sel;
   }

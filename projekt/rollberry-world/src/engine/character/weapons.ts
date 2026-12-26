@@ -358,7 +358,7 @@ function buildWeaponInner(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THRE
         pts.push(p);
         skins.push(skin2(sk.b0, B.LINE, 1 - Math.abs(t * 2 - 1)));
       }
-      mb.sweep(pts, pts.map((_, q) => { const r = (q === N / 2 ? 0.0034 : 0.0021) * ws; return [r, r] as [number, number]; }), fine ? 5 : 3, { color: STRING, skins });
+      mb.sweep(pts, pts.map((_, q) => { const r = (q === N / 2 ? 0.0036 : 0.0027) * ws; return [r, r] as [number, number]; }), fine ? 5 : 3, { color: scaleRGB(STRING, 0.62), skins });
       info.bowString = brace - 0.002 * ws;
       info.muzzle = v3(0, 0.03 * ws, 0.03 * ws);
       return info;

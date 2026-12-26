@@ -99,6 +99,7 @@ export class SkySystem {
   private fog: THREE.Fog;
   private interior = false;
   private interiorAmbient = new THREE.Color(0xffd8a8);
+  private interiorDaylight = 1;
   private savedBackground: THREE.Scene['background'] = null;
   private quality: Quality = 'high';
   private cloudDrift = 0;
@@ -122,7 +123,10 @@ export class SkySystem {
   private tEye = new THREE.Vector3();
   private static readonly ORIGIN = new THREE.Vector3();
   private static readonly UP = new THREE.Vector3(0, 1, 0);
-  private static readonly C_INTERIOR = new THREE.Color('#d8cdbd');
+  private static readonly C_INTERIOR = new THREE.Color('#efe4d4');
+  private static readonly C_INTERIOR_KEY_DAY = new THREE.Color('#fff3e0');
+  private static readonly C_INTERIOR_KEY_NIGHT = new THREE.Color('#ffd9a8');
+  private static readonly INTERIOR_KEY_DIR = new THREE.Vector3(0.45, 0.8, 0.4).normalize();
   private static readonly C_NIGHT = new THREE.Color('#3b4766');
   private static readonly C_SHADE_DAY = new THREE.Color('#a6b6cc');
   private static readonly C_SHADE_DUSK = new THREE.Color('#8a6a80');
@@ -210,8 +214,10 @@ export class SkySystem {
     c.updateProjectionMatrix();
   }
 
-  setInterior(on: boolean, ambientColor?: number): void {
+  /** `daylight`: Tageslichtanteil des Raums (1 = Fenster, 0 = unter Tage) */
+  setInterior(on: boolean, ambientColor?: number, daylight = 1): void {
     if (ambientColor !== undefined) this.interiorAmbient.set(ambientColor);
+    this.interiorDaylight = daylight;
     if (on === this.interior) {
       if (on) this.applyInterior();
       return;
@@ -222,6 +228,7 @@ export class SkySystem {
       this.applyInterior();
     } else {
       this.object.visible = true;
+      this.sun.shadow.intensity = 1;
       this.scene.background = this.savedBackground;
       this.update(this.lastMinute, 0, this.sun.target.position.clone(), new THREE.PerspectiveCamera());
     }
@@ -229,18 +236,30 @@ export class SkySystem {
 
   private applyInterior() {
     this.object.visible = false;
-    // Sonne bleibt sichtbar (Intensität 0): gleiche Lichterzahl innen wie außen → keine Shader-Neukompilierung
-    // beim Betreten/Verlassen von Räumen. Die Schattenkarte wird innen nicht neu gezeichnet (ShadowScheduler).
-    this.sun.intensity = 0;
-    // Grundlicht der Räume: hell genug, dass Balken und Möbel Farbe behalten; die Stimmung machen Lampen und Feuer
-    this.hemi.color.copy(this.interiorAmbient).lerp(SkySystem.C_INTERIOR, 0.22);
-    this.hemi.groundColor.copy(this.hemi.color).multiplyScalar(0.62);
-    this.hemi.intensity = 2.1;
+    this.interiorLight();
     this.fog.near = 1e5;
     this.fog.far = 2e5;
     this.fog.color.set(0x0b0907);
     this.scene.background = new THREE.Color(0x0b0907);
     this.renderer.toneMappingExposure = 1.12;
+  }
+
+  /**
+   * Licht der Räume (seit 3.2.0 nach Uhrzeit): Grundlicht nahe Weiß, damit Holz, Stoff und Stein ihre Farbe behalten
+   * (vorher kippte Holz ins Dunkelrote), dazu die Sonne als weiches Führungslicht von schräg oben – sie zeichnet
+   * Kanten und Rundungen. Ohne Schatten: Die Schattenkarte wird innen nicht neu gezeichnet. Die Lichterzahl bleibt
+   * innen wie außen gleich → keine Shader-Neukompilierung beim Betreten und Verlassen.
+   */
+  private interiorLight(): void {
+    const day = (1 - this.nightFactor) * this.interiorDaylight, roomy = this.interiorDaylight > 0;
+    this.hemi.color.copy(this.interiorAmbient).lerp(SkySystem.C_INTERIOR, roomy ? 0.34 + 0.4 * day : 0.1);
+    this.hemi.groundColor.copy(this.hemi.color).multiplyScalar(0.55);
+    this.hemi.intensity = roomy ? 2.2 + 1 * day : 2.7;
+    if (roomy) this.sun.color.copy(SkySystem.C_INTERIOR_KEY_NIGHT).lerp(SkySystem.C_INTERIOR_KEY_DAY, day);
+    else this.sun.color.copy(this.interiorAmbient).multiplyScalar(2);
+    this.sun.intensity = roomy ? 0.4 + 0.75 * day : 0.28;
+    this.sun.position.copy(this.sun.target.position).addScaledVector(SkySystem.INTERIOR_KEY_DIR, 40);
+    this.sun.shadow.intensity = 0;
   }
 
   update(minuteOfDay: number, dt: number, focus: THREE.Vector3, camera: THREE.Camera): void {
@@ -260,7 +279,10 @@ export class SkySystem {
     const mt = theta - Math.PI;
     this.moonDirection.set(Math.cos(mt) * 0.97, Math.sin(mt) * Math.cos(0.42), Math.sin(mt) * Math.sin(0.42) + 0.05).normalize();
     const e = this.sunDirection.y;
-    if (this.interior) return;
+    if (this.interior) {
+      this.interiorLight();
+      return;
+    }
 
     const morning = m < 720 ? 1 : 0;
     const zen = keyColor(morning ? ZENITH_AM : ZENITH_PM, e, this.tZen);

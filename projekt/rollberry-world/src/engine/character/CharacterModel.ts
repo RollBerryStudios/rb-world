@@ -24,6 +24,7 @@ import type { Expression } from './face';
 import type { GestureKind } from './gestures';
 import { B, BONE_COUNT, BONE_NAMES, PARENT } from './rig';
 import { FreezeState, gateSkeleton, installFreeze } from './freeze';
+import { attachFadeDepth, FADE_ORDER, fadeDepthMaterial } from './fadeDepth';
 import { attachShadowProxy } from './shadowProxy';
 
 export interface CharacterModelOptions {
@@ -171,23 +172,27 @@ export class CharacterModel {
 
   // ───────────── Ausblenden bei naher Kamera ─────────────
 
-  /** Deckkraft 0–1 (1 = normal). Unter 1 zeichnet die Figur gerastert durchscheinend (Alpha-Hash, kein Sortieren) */
+  /** Deckkraft 0–1 (1 = normal). Unter 1 zeichnet die Figur durchscheinend: erst nur Tiefe, dann Farbe darüber */
   private fade = 1;
   private fadeOwn: OwnCharacterMaterials | null = null;
 
-  /** eigener Satz mit Alpha-Hash (eigene Programme, einmal vorkompiliert – siehe fadeWarmupMeshes) */
+  /** Tiefen-Vorlauf beim Ausblenden (`attachFadeDepth`): nur die vorderste Fläche der Figur mischt sich mit dem Bild */
+  private fadeDepth: THREE.SkinnedMesh | null = null;
+
+  /** eigener Satz mit Transparenz (eigene Programme, einmal vorkompiliert – siehe fadeWarmupMeshes) */
   private fadeSets(): OwnCharacterMaterials {
     if (!this.fadeOwn) {
       this.fadeOwn = createOwnCharacterMaterials();
-      for (const m of allSetMaterials(this.fadeOwn)) m.alphaHash = true;
+      for (const m of allSetMaterials(this.fadeOwn)) m.transparent = true;
     }
     return this.fadeOwn;
   }
 
   /**
    * Spielfigur durchscheinend zeichnen, wenn die Kamera sehr nah ist (Innenräume, Wände) – sie verdeckt sonst die
-   * halbe Sicht. Gängige Praxis in Third-Person-Spielen: gerasterte Transparenz statt echter Mischung (kein Sortieren,
-   * keine Löcher im eigenen Körper). Schatten bleibt (eigener Stellvertreter).
+   * halbe Sicht. Seit 3.2.0 echte Mischung statt eines Punktrasters (das rauschte grob): Ein Vorlauf schreibt nur die
+   * Tiefe, danach besteht je Bildpunkt genau die vorderste Fläche – kein Sortieren, kein Durchblick ins Innere.
+   * Schatten bleibt (eigener Stellvertreter).
    */
   setFade(k: number): void {
     const q = Math.round(Math.max(0, Math.min(1, k)) * 20) / 20;
@@ -196,6 +201,20 @@ export class CharacterModel {
     this.fade = q;
     if (q < 1) for (const m of allSetMaterials(this.fadeSets())) m.opacity = q;
     if (was !== q < 1) this.assignMaterials();
+    this.syncFadeDepth();
+  }
+
+  /** Tiefen-Vorlauf anlegen, der gezeigten Geometrie angleichen oder verbergen */
+  private syncFadeDepth(): void {
+    const mesh = this.mesh;
+    if (!mesh) return;
+    const on = this.fade < 1;
+    mesh.renderOrder = on ? FADE_ORDER : 0;
+    if (on && !this.fadeDepth) this.fadeDepth = attachFadeDepth(mesh);
+    const d = this.fadeDepth;
+    if (!d) return;
+    d.visible = on && this.fade > 0;
+    if (d.geometry !== mesh.geometry) d.geometry = mesh.geometry;
   }
 
   get fadeLevel(): number {
@@ -207,7 +226,7 @@ export class CharacterModel {
     const mesh = this.mesh;
     if (!mesh) return [];
     const set = this.fadeSets();
-    return [set.fine.list, set.simple.list].map((list) => {
+    return [set.fine.list, set.simple.list, fadeDepthMaterial()].map((list) => {
       const w = new THREE.SkinnedMesh(mesh.geometry, list);
       w.name = 'character-fade-warmup';
       w.bind(mesh.skeleton, mesh.bindMatrix);
@@ -319,6 +338,7 @@ export class CharacterModel {
     if (!mesh) return;
     mesh.geometry = this.ensureTier(t).geo;
     if (this.shadowMesh) this.shadowMesh.geometry = this.shadowGeometry();
+    this.syncFadeDepth();
     if (t === 0) this.dropTier(2);
     // gehaltene temporäre Requisiten (Besen, Krug …) in der passenden Stufe
     if (this.curTempR) this.swapTemp('R', this.curTempR);
@@ -596,6 +616,7 @@ export class CharacterModel {
     mesh.castShadow = !!this.opts.castShadow && this.shadowOn;
     this.shadowMesh = this.opts.castShadow && this.opts.shadowProxy ? attachShadowProxy(mesh, this.shadowOn) : null;
     if (this.shadowMesh) this.shadowMesh.geometry = this.shadowGeometry();
+    this.syncFadeDepth();
     this.bones = bones;
 
     // Halter für temporäre Requisiten
@@ -877,6 +898,8 @@ export class CharacterModel {
       this.root.remove(this.mesh);
       if (this.shadowMesh) this.root.remove(this.shadowMesh);
       this.shadowMesh = null;
+      if (this.fadeDepth) this.root.remove(this.fadeDepth);
+      this.fadeDepth = null;
       this.mesh.skeleton.dispose();
       this.mesh = null;
     }

@@ -27,12 +27,12 @@ export function compassLocations(
 }
 
 /**
- * Deckkraft der Spielfigur nach Kameraabstand: ausgeblendet ≤ 0,7 m, dazwischen 0,3 … 1. Voll sichtbar ab 1,35 m
+ * Deckkraft der Spielfigur nach Kameraabstand: ausgeblendet ≤ 0,7 m, dazwischen 0,42 … 1. Voll sichtbar ab 1,35 m
  * (kleinster frei wählbarer Abstand) – zieht eine Wand die Kamera heran (`constrained`), schon bis 1,9 m durchscheinend.
  */
 export function nearFade(dist: number, constrained = false): number {
   const full = constrained ? 1.9 : 1.35;
   if (dist >= full) return 1;
   if (dist <= 0.7) return 0;
-  return 0.3 + 0.7 * ((dist - 0.7) / (full - 0.7));
+  return 0.42 + 0.58 * ((dist - 0.7) / (full - 0.7));
 }

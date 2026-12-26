@@ -284,8 +284,9 @@ describe('Sammler (Acc): Stufen und Bezugspunkt', () => {
     expect(lod.count).toBe(1);
     const b = group.children[0] as StaticBatch;
     const cls = Array.from(b.entries.cls);
-    expect(cls).toEqual([CLS_CORE, CLS_NEAR_CAST, CLS_DETAIL, CLS_FINE]);
-    expect(b.entries.count[2] / 3).toBe(24);
+    // Zeichenfolge seit 3.2.0: Aufgesetztes zuerst, Kern zuletzt (Verdecktes fällt durch die Tiefenprüfung)
+    expect(cls).toEqual([CLS_FINE, CLS_DETAIL, CLS_NEAR_CAST, CLS_CORE]);
+    expect(b.entries.count[1] / 3).toBe(24);
     expect(b.castShadow).toBe(true);
     void P;
   });

@@ -466,10 +466,11 @@ export function planksTexture(): TexturePair {
         dj = Math.min(dj, d, S - d);
         if (y >= B.joints[j]) seg++;
       }
-      if (B.joints.length === 2 && seg === 2) seg = 0;
+      // nur eine Stoßfuge: ein durchgehendes Brett über den Kachelrand (sonst sprang der Farbton quer durch den Raum)
+      if (B.joints.length === 1 || seg === 2) seg = 0;
       const tone = B.tone * (seg ? 0.94 : 1.03);
       // Maserung: verzogene Jahresringe + Äste
-      let d = lx / bw + (warp[i] - 0.5) * 0.9 + Math.sin(y * 0.012 + B.phase) * 0.06;
+      let d = lx / bw + (warp[i] - 0.5) * 0.9 + Math.sin((y / S) * Math.PI * 2 + B.phase) * 0.06;
       let knot = 0;
       for (const [kx, ky, kr] of B.knots) {
         let dy = Math.abs(y - ky);

@@ -296,7 +296,8 @@ export class World {
     }
     this.activeId = areaId;
     if (target.kind === 'interior') {
-      this.sky.setInterior(true, INTERIOR_AMBIENT[target.interior!.ambient]);
+      const kind = target.interior!.ambient;
+      this.sky.setInterior(true, INTERIOR_AMBIENT[kind], kind === 'crypt' || kind === 'mine' ? 0 : 1);
     } else {
       this.sky.setInterior(false);
     }
