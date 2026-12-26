@@ -1,10 +1,11 @@
 # Prüfbericht – RollBerry World
 
 Dieser Bericht listet ausschließlich Prüfungen, die tatsächlich durchgeführt wurden (Stand: 26. Dezember 2026,
-Version 3.3.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
+Version 3.5.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
 Prüfungen mit Ergebnis und ausdrücklich das, was **nicht** geprüft oder gemessen wurde. Die Abschnitte ab „Statische Prüfung“ am
 Ende beschreiben den Übergabestand 2.1.0 (10. November 2026) mit seinen Messungen auf echter Hardware. Alle
-automatischen Browser-Prüfungen liefen in Chromium mit Software-Rendering; Firefox und Safari sind ungetestet.
+automatischen Browser-Prüfungen bis 3.3.0 liefen in Chromium mit Software-Rendering, seit 3.4.0 kommen Bilder und Messung auf einer
+echten Grafikkarte dazu; Firefox und Safari sind bis auf Einzelproben ungetestet.
 
 ## Übergabeprüfung (Paket, 10. November 2026)
 
@@ -12,6 +13,142 @@ Das Übergabepaket `rollberry-world.zip` wurde in einem leeren Ordner entpackt u
 Abhängigkeiten geprüft: `npm ci` (48 Pakete, exakt nach `package-lock.json`), `npm run typecheck` ohne Fehler,
 `npm test` 852 von 852 bestanden, `npm run build` erzeugt `dist/` und die Einzeldatei; `dist/index.html` ist
 identisch mit dem mitgelieferten Build.
+
+## Neue Oberfläche (Version 3.5.0, 26. Dezember 2026)
+
+Anlass: Philips Urteil, die gesamte Oberfläche sei qualitativ nicht annehmbar; verlangt war deutlich besser, einfacher und
+minimaler. Welt, Figuren, Texte der Gespräche, Aufträge und Spielstände sind unverändert, bis auf zwei Sätze und einen Tipp, die
+vom Stern auf dem Kompass sprachen. Bild: `docs/bilder/oberflaeche_350.jpg` (links 3.4.0, rechts 3.5.0).
+
+**Unterwegs gefunden und behoben**
+
+| Befund | Ursache | Behoben durch |
+|---|---|---|
+| Controller: Tasten in Menüs und Fenstern ohne Wirkung | in Fenstern zeichnet das Spiel nur fünfmal je Sekunde und fragte den Controller nur dabei ab; kurze Drücke fielen dazwischen | Abfrage bei jedem Bildschirmtakt; nachgestellt mit 160 ms Druck |
+| heller Hof um die Figur im Inventar | Hintergrund der Studiobühne im Bild | Figur aus zwei Aufnahmen (schwarz und grau) freigestellt; Test |
+| Heldenerschaffung mit dem Controller nicht bedienbar | die Auswahl kam nie in das Fenster; Regler und Auswahllisten schluckten die Tasten | Pfeiltasten bewegen die Auswahl, Regler und Listen reagieren auf links und rechts; mit vorgetäuschtem Controller bis ins Spiel geführt |
+| Karte und Entfernung im Silberstollen falsch (auch in 3.4.0) | für Räume ohne eigenes Haus galt der Mittelpunkt des Tals als Standort | Standort ist der Ausgang ins Freie; für alle 15 Innenräume abgefragt |
+| Ausrufezeichen über Ratten füllte im Stollen das Bild | feste Größe auch dicht an der Kamera | unter 5 m Abstand kleiner |
+| zwei Stapel desselben Gegenstands gleichzeitig markiert | Vergleich nur nach Art des Gegenstands | es wird genau ein Stapel markiert |
+| Bei 960×540 lagen „Kaufen“ und „Benutzen“ unter dem Rand | Beschreibung und Knöpfe rollten gemeinsam | nur die Beschreibung rollt, die Knöpfe bleiben stehen; Bild |
+
+**Prüfungen**
+
+| Prüfung | Ergebnis |
+|---|---|
+| TypeScript strict | ohne Fehler |
+| Unit-Tests | 1253 von 1253 in 72 Suites, in drei gleichzeitigen Teilen mit `--testTimeout=20000`. Mit der üblichen Grenze von 5 s fiel in zwei Läufen je ein Test wegen der ausgelasteten Maschine durch (`mechanics`, `umhang`); der erste wartet jetzt auf das Ereignis statt auf eine feste Zeit |
+| Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32, ohne Konsolenfehler, ohne Netzwerkzugriff |
+| Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31 |
+| Einzeldatei per `file://` auf allen vier Stufen | startet als 3.5.0, ohne Konsolenfehler, ohne Netzwerkzugriff |
+| Bilder aller Ansichten im Spiel, 1920×1080 | Hauptmenü, Erschaffung, Anzeige, Inventar, Held, Tagebuch, Karte, Pause, Spielstände, Einstellungen, Rückfrage, Steuerung, Gespräche mit Berthold und Oswin, Handel, Truhe, Schriftstück, Stufenaufstieg, Ortsbanner, Auftragsmeldung: angesehen |
+| Fenstergrößen auf dem Prüfstand `dev/ui.html` | 960×540, 1024×640, 2560×1440: angesehen, bei 960×540 neun Ansichten; lange Listen rollen |
+| Suche nach abgeschnittenem Text und Knöpfen außerhalb des Fensters | 23 Ansichten bei 960×540, 1024×600 und 1280×720: ohne Befund |
+| Tastatur | Menüs, Wechsel mit I, C, J und M, Pause, Gespräch mit Pfeiltasten, Ziffern, V und Esc |
+| Controller, vorgetäuscht | Heldenerschaffung von Volk bis Spielstart, Pause, Held mit Stufenaufstieg, Tagebuch, Karte, Einstellungen (Regler, Schalter), Gespräch; Werkzeug `oberflaeche/controller.mjs` |
+| CSS-Variablen | keine verwendete Variable ohne Festlegung |
+
+In den ersten Läufen des Browser-Tests fielen drei Prüfungen durch, alle wegen des Tests: Eine suchte die Fähigkeitenliste in der
+ausgeblendeten Heldenerschaffung statt im offenen Fenster. Die andere vertrieb das Rudel, bevor die zweimal je Sekunde laufende
+Ortsprüfung den Wolfsbau vermerkt hatte; der Test wartet jetzt darauf.
+Die dritte maß die ersten Schritte der Figur nach fester Zeit; mit Software-Rendering auf „Hoch“ kam sie darin nur 0,21 bis 0,28 m weit,
+verlangt waren 0,2 m. Jetzt hält der Test die Taste, bis 0,4 m erreicht sind.
+
+**Aufgefallen, nicht geändert:** Im Gespräch fasst sich die eigene Figur manchmal ans Kinn, auch wenn sie ein Schwert hält; die Klinge
+ragt dann senkrecht nach oben.
+
+**Nicht geprüft:** echter Controller, Firefox und Safari, Grafikzeit (Licht, Modelle und Nachbearbeitung sind unverändert), Bedienung mit
+einem Vorleseprogramm.
+
+## Licht und Material (Version 3.4.0, 26. Dezember 2026)
+
+Anlass: Etappen 1 und 2 aus `docs/PLAN_AAA.md`. Modelle, Inhalt, Spielregeln, Hindernisse und Wege sind unverändert.
+Bild: `docs/bilder/licht_340.jpg` (links 3.3.0 auf „Hoch“, rechts 3.4.0 auf „Ultra“).
+
+**Prüfumgebung:** Erstmals liefen Bilder und Messung auf einer echten Grafikkarte (RTX 5060 Ti, 8 GB, Direct3D 11, installiertes
+Chrome 159). Der Browser-Test läuft weiter mit Software-Rendering.
+
+**Befunde an der alten Fassung**
+
+| Befund | Ursache | Behoben durch |
+|---|---|---|
+| Runensteine an der Alten Warte pechschwarz | Chromium 147 und 151 (Fassungen von Playwright) gaben beim Spiegeln einer Textur eine leere Fläche zurück; Chrome 159, Edge 159 und Firefox 153 sind nicht betroffen | anderer Weg beim Auslesen (`texWorker.ts`); Test |
+| Gesichter überstrahlen in Innenräumen | das Gesichtslicht hatte eine feste Stärke und kam zum Lampenlicht hinzu | es füllt nur auf, was am Gesicht fehlt (`faceLight.ts`); Test |
+| Lichtschlitze im Regal hinter Berthold | Fugen zwischen den Brettern der Rückwand | dunkle Lage hinter den Brettern (`furniture.ts`); Test |
+| waagrechte Kante auf der goldenen Sonne im Tempel | die Unterseite der Lichtbahn aus dem Altarfenster schnitt durch die Scheibe | Lichtbahn dort ohne Unterseite; Test |
+| weißes Rechteck unter der Decke der Taverne | freies Ende einer Trennwand zeigte Putz | Pfosten an den Wandenden; Bildvergleich |
+| Bierschaum leuchtet | fast weiße Farbe über der Schwelle des Leuchteffekts | dunkleres Cremeweiß; Bildvergleich |
+
+**Unterwegs gefunden und behoben**
+
+| Befund | Ursache | Behoben durch |
+|---|---|---|
+| Kreuzmuster auf Haut und Putz in den Schatten („Hoch“, auch in 3.3.0) | das Drehmuster der Umgebungsverdeckung passte nicht zum 4 × 4-Glätten | 16 feste Drehungen, jede genau einmal je Fenster (`post/ao.ts`); Test |
+| weißer, flimmernder Streifen an der Tür zum Nebenraum im Goldenen Krug (auch in 3.3.0) | Türrahmen und Wandende lagen in derselben Ebene | Rahmen 1 cm vorgesetzt (`interior.ts`); Bildvergleich |
+| weißer Spalt über dem Regal hinter Berthold auf „Niedrig“ (seit 3.2.0) | vereinfachte Balken waren um die Fase zu kurz | volle Länge (`plainform.ts`); Test |
+| Ecken und Böden auf „Ultra“ falsch verdunkelt | Vorzeichenfehler in der Verdeckung; ebene Böden verdeckten sich selbst | Vorzeichen berichtigt (`post/ultra.ts`); Bildvergleich |
+| Stufenwechsel hielt das Bild 3 bis 5 Sekunden an | Shader entstanden vor dem Einschalten der Umgebungsspiegelung und danach ein zweites Mal | Umgebung steht vor dem Übersetzen fest (`world.ts`, `envLight.ts`); Messung unten |
+| Nach Start auf „Niedrig“ blieb der Boden auch auf höheren Stufen grob | Bodentexturen entstanden nur einmal beim Start | je Stufe die passende Fassung (`groundTex.ts`); Test |
+| Spiegelung in Räumen ohne Lampenlicht, wenn die ersten Bilder ruckelten | Wartezeit bis zur zweiten Aufnahme zählte in Spielzeit | echte Zeit (`envLight.ts`); zwei Bildläufe stimmen auf 0,7 Helligkeitsstufen überein |
+| Vögel verschmierten auf „Ultra“ | die Kantenglättung über mehrere Bilder kannte ihre Bewegung nicht | Vögel, Fledermäuse und Falter fast ohne Verlauf (`ambient/materials.ts`); Bildvergleich |
+| Halme am Pflasterrand halb durchsichtig | ihre Füße lagen unter der Pflasterfläche | Halme stehen auf den Steinen (`grass.ts`); Test |
+| Kettenhemd erst wie Blech, im ersten Anlauf wie Stoff | die Ringe mittelten sich zu einer glatten Fläche | Ringe einzeln mit dunklen Lücken (`character/materials.ts`); Bildvergleich |
+
+Zwei Fehler steckten im Browser-Test selbst, nicht im Spiel: Ein Tastendruck war für schnelle Rechner zu kurz, und die Treppenprüfung lief
+in die Sperrzeit des vorigen Raumwechsels. Beide Prüfungen warten jetzt richtig (`e2e/run-e2e.mjs`).
+
+**Prüfungen**
+
+| Prüfung | Ergebnis |
+|---|---|
+| TypeScript strict | ohne Fehler |
+| Unit-Tests | 1251 von 1251 in 71 Suites, davon 25 neu (`tests/licht_3_4.test.ts`, `tests/look_3_3_1_bildfehler.test.ts`) |
+| Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32 bestanden |
+| Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31 bestanden |
+| Einzeldatei per `file://` auf allen vier Stufen | startet als 3.4.0, keine Konsolenfehler, keine Netzwerkanfrage |
+| Zwölf Referenzbilder alt und neu | „Hoch“ und „Ultra“ vollständig, „Mittel“ und „Niedrig“ je sechs; gleicher Standpunkt, gleiche Uhrzeit, gleiches Wetter |
+| Bilder in Bewegung („Ultra“) | Laufen, schnelles Drehen, Regen: keine Nachzieher an Figur, Laternen und Häusern |
+| Unabhängige Prüfung | ein zweiter Agent, der nichts gebaut hat, sah zuerst die Bilder und danach den Quelltext; er fand zehn Punkte, darunter den Vorzeichenfehler, den Stillstand beim Stufenwechsel und den groben Boden; neun sind behoben oder verbessert, der zehnte (Kleinigkeiten) steht in Teilen unter „Bekannte Grenzen“. Die Behebungen hat er nicht noch einmal gesehen; sie sind an neuen Bildern und Messungen geprüft |
+| Materialien ohne Farbe | in Graustufen klar zu trennen sind Holz, Stein, Plattenmetall, Haar, Fell und dunkler Stoff. Schwach bleiben Haut gegen helle Hemden (Bertholds Arm) und Kettenhemd ab etwa vier Metern |
+
+**Messung** (Grafikzeit je Bild in ms, 2560×1440, eingebauter Leistungstest, Bildratengrenze und dynamische Auflösung aus,
+3.3.0 → 3.4.0 abwechselnd im selben Lauf, je Szene der kleinere Median aus zwei Runden)
+
+| Szene | Niedrig | Mittel | Hoch | Ultra (neu) |
+|---|---|---|---|---|
+| Markt, Mittag | 1,7 → 1,6 | 2,9 → 3,0 | 4,3 → 4,2 | 4,9 |
+| Markt, Rundblick | 1,4 → 1,4 | 2,7 → 2,8 | 3,9 → 4,0 | 4,4 |
+| Markt, Nacht mit Gewitter | 1,4 → 1,4 | 2,7 → 2,7 | 3,7 → 3,6 | 4,6 |
+| Wolfsbau | 0,6 → 0,6 | 1,5 → 1,6 | 2,9 → 3,1 | 3,9 |
+| Taverne, abends | 0,7 → 0,7 | 1,4 → 1,4 | 2,0 → 2,0 | 2,9 |
+| Silberstollen | 1,9 → 1,8 | 2,4 → 2,4 | 2,7 → 2,9 | 2,8 |
+
+„Ultra“ braucht in diesen Szenen höchstens 4,9 ms. Im Gespräch mit Porträtlicht sind es in Räumen 2,7 bis 3,5 ms, im Freien (Allanon) bis
+7,1 ms. Die Vorgabe von 11 ms ist damit in allen gemessenen Fällen eingehalten; auf „Hoch“ kosten Gespräche mit 2,0 bis 3,1 ms so viel wie in 3.3.0.
+
+| Ladezeit und Stufenwechsel (Start auf „Hoch“, Median aus drei Läufen) | 3.3.0 | 3.4.0 |
+|---|---|---|
+| Seitenaufruf bis Hauptmenü | 8,4 s | 9,0 s |
+| „Neues Spiel“ bis spielbar | 4,0 s | 4,0 s |
+| längstes Bild beim Wechsel auf „Mittel“ | 0,24 s | 0,26 s |
+| längstes Bild beim Wechsel auf „Niedrig“ | 0,16 s | 0,17 s |
+
+Die Karte regelt ihren Takt je nach Last, deshalb liegen 1080p und 1440p fast gleichauf. Vergleichbar sind nur Werte aus demselben Lauf.
+Die Grafikzeit wird in Schritten von 0,1 ms gemeldet; Unterschiede in dieser Größe sind Messschwankung.
+
+**Nicht geprüft**
+
+- Andere Grafikkarten als die RTX 5060 Ti, Firefox und Safari, Akkulaufzeit, „Ultra“ mit dynamischer Auflösung.
+- Kampf- und Zaubereffekte sowie Kreaturen aus der Nähe auf „Ultra“.
+
+**Bekannte Grenzen**
+
+- Laternen werfen keine Schatten. Ihr Licht scheint deshalb durch Marktstände; auf nassem Pflaster sieht man es auf „Ultra“ am gelben Stand.
+- Kettenhemden nehmen aus nächster Nähe die Farbe des Raums an und wirken in holzgetäfelten Räumen bräunlich.
+- Ohne Farbe sind Haut und helle Hemden schwer zu unterscheiden (siehe oben). Das gehört zu Etappe 4 (Figuren).
+- „Ultra“ meldet beim Übersetzen der Shader rund 40 Warnungen von Direct3D (X3595). Sichtbare Folgen haben sie nicht, die Konsole zeigt keine Fehler.
+- Auf „Ultra“ wirkt der Feldweg am Markt grauer als auf „Hoch“, und die Fenster des Tempels leuchten nachts rund 20 % heller.
+- Das Gesichtslicht misst die Raumhelligkeit an seinem eigenen Standort, knapp einen Meter vor dem Gesicht.
 
 ## Finger, Haare und Umhänge in Bewegung (Version 3.3.0, 26. Dezember 2026)
 

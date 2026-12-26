@@ -162,7 +162,7 @@ export class AbilityVisuals {
   private meatMat = new THREE.MeshStandardMaterial({ color: '#8a2e26', roughness: 0.7, emissive: new THREE.Color('#200606') });
   private lastMove = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, quality: 'low' | 'medium' | 'high' = 'medium') {
+  constructor(scene: THREE.Scene, quality: 'low' | 'medium' | 'high' | 'ultra' = 'medium') {
     this.q = quality === 'low' ? 0.5 : quality === 'medium' ? 0.75 : 1;
     this.group.name = 'ability-fx';
     this.glow = new ParticleSystem(Math.round(700 * this.q) + 120, true);

@@ -102,6 +102,20 @@ function cluster(geo: THREE.BufferGeometry, nx: number, ny: number, nz: number, 
     const d = (x - 0.5) ** 2 + (y - 0.5) ** 2 + (z - 0.5) ** 2;
     if (d > far[c]) { far[c] = d; rep[c] = i; }
   }
+  // Lage des bleibenden Punkts je Zelle. Beim gröbsten Raster (acht Ecken) zählt je Achse der äußerste Wert: Ein gefaster
+  // Balken wird so zum Quader voller Länge. Mit einem Punkt der Fase wäre er bis 2 cm zu kurz, und am Stoß zweier Hölzer
+  // blitzte die Wand dahinter durch.
+  const at = new Float32Array(total * 3);
+  for (let c = 0; c < total; c++) if (rep[c] >= 0) for (let k = 0; k < 3; k++) at[c * 3 + k] = P[rep[c] * 3 + k];
+  if (total === 8) {
+    for (let i = 0; i < vc; i++) {
+      const c = cellOf[i];
+      for (let k = 0; k < 3; k++) {
+        const v = P[i * 3 + k], hi = (c >> k) & 1;
+        if (hi ? v > at[c * 3 + k] : v < at[c * 3 + k]) at[c * 3 + k] = v;
+      }
+    }
+  }
   // je Zelle Gruppen ähnlicher Normalen: Kanten bleiben hart, Rundungen weich
   const groupOf = new Int32Array(vc), gCell: number[] = [], acc: number[][] = [], pick: number[] = [], ofCell: number[][] = [];
   for (let i = 0; i < vc; i++) {
@@ -123,22 +137,22 @@ function cluster(geo: THREE.BufferGeometry, nx: number, ny: number, nz: number, 
   }
   const seen = new Set<number>(), out: number[] = [];
   let before = 0, after = 0;
-  const cross = (a: number, b: number, c: number, r: Float64Array): number => {
+  const cross = (S: Float32Array, a: number, b: number, c: number, r: Float64Array): number => {
     a *= 3; b *= 3; c *= 3;
-    const x = P[a], y = P[a + 1], z = P[a + 2], ux = P[b] - x, uy = P[b + 1] - y, uz = P[b + 2] - z, vx = P[c] - x, vy = P[c + 1] - y, vz = P[c + 2] - z;
+    const x = S[a], y = S[a + 1], z = S[a + 2], ux = S[b] - x, uy = S[b + 1] - y, uz = S[b + 2] - z, vx = S[c] - x, vy = S[c + 1] - y, vz = S[c + 2] - z;
     r[0] = uy * vz - uz * vy; r[1] = uz * vx - ux * vz; r[2] = ux * vy - uy * vx;
     return Math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]) / 2;
   };
   const r0 = new Float64Array(3), r1 = new Float64Array(3);
   for (let t = 0; t + 2 < corners; t += 3) {
     const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
-    before += cross(a, b, c, r0);
+    before += cross(P, a, b, c, r0);
     const A = cellOf[a], B = cellOf[b], K = cellOf[c];
     if (A === B || B === K || A === K) continue;
     // gleiche Zellen in gleicher Umlaufrichtung nur einmal
     const s = A < B && A < K ? [A, B, K] : B < K ? [B, K, A] : [K, A, B], key = (s[0] * total + s[1]) * total + s[2];
     if (seen.has(key)) continue;
-    const area = cross(rep[A], rep[B], rep[K], r1);
+    const area = cross(at, A, B, K, r1);
     if (area < 1e-9 || r0[0] * r1[0] + r0[1] * r1[1] + r0[2] * r1[2] <= 0) continue; // umgeklappt oder entartet
     seen.add(key);
     after += area;
@@ -150,7 +164,7 @@ function cluster(geo: THREE.BufferGeometry, nx: number, ny: number, nz: number, 
     tone,
     near: (tol, [kx, ky, kz]) => {
       const t: number[] = [];
-      for (let i = 0; i < out.length; i++) { const v = rep[gCell[out[i]]] * 3; t.push(P[v] * kx, P[v + 1] * ky, P[v + 2] * kz); }
+      for (let i = 0; i < out.length; i++) { const v = gCell[out[i]] * 3; t.push(at[v] * kx, at[v + 1] * ky, at[v + 2] * kz); }
       const step = Math.max(1, Math.floor(vc / 48));
       let sum = 0, count = 0;
       for (let i = 0; i < vc; i += step, count++) {
@@ -163,8 +177,8 @@ function cluster(geo: THREE.BufferGeometry, nx: number, ny: number, nz: number, 
     build: () => {
       const n = out.length, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = C ? new Float32Array(n * 3) : null;
       for (let i = 0; i < n; i++) {
-        const g = out[i], a = acc[g], v = rep[gCell[g]], l = Math.hypot(a[0], a[1], a[2]) || 1;
-        pos[i * 3] = P[v * 3]; pos[i * 3 + 1] = P[v * 3 + 1]; pos[i * 3 + 2] = P[v * 3 + 2];
+        const g = out[i], a = acc[g], v = gCell[g], l = Math.hypot(a[0], a[1], a[2]) || 1;
+        pos[i * 3] = at[v * 3]; pos[i * 3 + 1] = at[v * 3 + 1]; pos[i * 3 + 2] = at[v * 3 + 2];
         nor[i * 3] = a[0] / l; nor[i * 3 + 1] = a[1] / l; nor[i * 3 + 2] = a[2] / l;
         if (U) { uv[i * 2] = U[pick[g] * 2]; uv[i * 2 + 1] = U[pick[g] * 2 + 1]; }
         if (col && C) { col[i * 3] = C[pick[g] * 3]; col[i * 3 + 1] = C[pick[g] * 3 + 1]; col[i * 3 + 2] = C[pick[g] * 3 + 2]; }

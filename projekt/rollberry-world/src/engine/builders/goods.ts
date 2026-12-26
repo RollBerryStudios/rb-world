@@ -291,7 +291,7 @@ export function tankard(kind: 'wood' | 'pewter'): THREE.BufferGeometry {
       handle(m, 0.044, 0.105, 0.049, 0.03, 0.034, 0.0075, mul(W, 0.75));
     }
     // Schaum: unregelmäßige Kuppe
-    m.grid(12, 3, true, (u, v) => { const a = u * TAU, r = 0.0405 * (1 - v * v) ; return [r * Math.sin(a), 0.112 + v * 0.016 + 0.003 * Math.sin(a * 3 + v * 5), r * Math.cos(a)]; }, (u, v) => rgb('#f4ecd8', 0.92 + 0.08 * Math.sin(u * 40 + v * 9)));
+    m.grid(12, 3, true, (u, v) => { const a = u * TAU, r = 0.0405 * (1 - v * v) ; return [r * Math.sin(a), 0.112 + v * 0.016 + 0.003 * Math.sin(a * 3 + v * 5), r * Math.cos(a)]; }, (u, v) => rgb('#c9bc9c', 0.9 + 0.1 * Math.sin(u * 40 + v * 9)));
     return m.build();
   });
 }

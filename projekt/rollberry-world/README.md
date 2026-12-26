@@ -17,7 +17,7 @@ externen Assets. Nach dem Build läuft das Spiel **vollständig ohne Netzwerk**,
 | ![Gespräch](docs/bilder/dialog.jpg) | ![Gefahr am Wolfsbau](docs/bilder/woelfe.jpg) |
 | ![Silberstollen](docs/bilder/stollen.jpg) | ![Heldenbogen](docs/bilder/heldenbogen.jpg) |
 
-**Version 3.3.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
+**Version 3.5.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
 [`docs/UEBERGABE.md`](docs/UEBERGABE.md) · Versionsgeschichte: [`CHANGELOG.md`](CHANGELOG.md) · Erweitern:
 [`docs/ERWEITERN.md`](docs/ERWEITERN.md) · Prüfungen: [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md)
 
@@ -48,7 +48,7 @@ npm run preview      # liefert dist/ lokal aus: http://localhost:4173
 ### Tests
 
 ```bash
-npm test             # Vitest: 69 Suites, 1226 Tests (Heldensystem, Kreaturen, Dialoge, Quests, Handel, Speichern, Leistung, Robustheit, Bedienung …)
+npm test             # Vitest: 71 Suites, 1251 Tests (Heldensystem, Kreaturen, Dialoge, Quests, Handel, Speichern, Leistung, Robustheit, Bedienung …)
 npm run typecheck    # TypeScript strict
 npm i -D playwright && npx playwright install chromium   # einmalig für den Browser-Test
 npm run build && npm run e2e                             # Ende-zu-Ende im echten Browser
@@ -81,13 +81,13 @@ Ohne Angabe wählt „Automatisch“ die Stufe passend zur Grafikkarte; unter So
 | Klassenfähigkeiten | **1 – 4** (oder Klick auf die Fähigkeitenleiste) |
 | Fähigkeits-Gegenstände (Weihwasser, Funkenpulver, Köder, Rauchkugel) | **5 – 8** |
 | Heiltrank | **Q** |
-| Inventar / Heldenbogen / Tagebuch / Karte | **I** / **C** / **J** / **M** |
+| Inventar / Held / Tagebuch / Karte | **I** / **C** / **J** / **M** (im offenen Fenster wechseln dieselben Tasten die Seite) |
 | Stufenaufstieg (wenn bereit) | **L** |
 | Im Gespräch: Antwort / weiter / Verlauf | **1 – 9** / **Leertaste** / **V** |
 | Menü, Fenster schließen / Hilfe | **Esc** / **F1** oder **H** |
 | Schnellspeichern / Schnellladen | **F5** / **F9** |
 
-Die Tasten für Bewegung, Handlungen und Fenster lassen sich unter **Einstellungen → Tastenbelegung** ändern; die
+Die Tasten für Bewegung, Handlungen und Fenster lassen sich unter **Einstellungen → Steuerung** ändern; die
 Tabelle zeigt die Standardbelegung. Pfeiltasten, Eingabe, 1–8, Esc und die F-Tasten bleiben fest.
 
 ---
@@ -222,6 +222,11 @@ Details gibt es nur aus der Nähe, im Gespräch und in der Heldenerschaffung (si
   Bartringen. Hörner mit Rillen, Ork-Hauer, Drachenköpfe mit Schuppenplatten.
 - **Bewegung (3.3):** Jeder Finger bewegt sich für sich und schließt sich um den gehaltenen Gegenstand; Umhänge
   verhalten sich wie Stoff, lange Haare, Zöpfe und Bärte schwingen mit, im Freien auch im Wind.
+- **Licht und Oberflächen (3.4):** Auf „Hoch“ und „Ultra“ spiegeln Metall, Glas, poliertes Holz, Haut und Augen ihre Umgebung,
+  im Freien den Himmel, in Räumen den Raum. Holz, Stein, Putz und Gewebe haben eine feine Struktur für Relief und Glanz. Das
+  Pflaster besteht aus einzelnen Steinen und läuft in der Wiese aus.
+- **Stufe „Ultra“ (3.4):** zusätzlich feine Schatten nahe der Figur, Licht, das von Wänden und Böden zurückkommt, Dunst mit
+  Lichtbahnen, ruhigere Kanten und seitliches Gesichtslicht mit Schatten im Gespräch. Nur von Hand wählbar.
 - **Körper und Kleidung:** Hände mit Daumen und Fingern, die Werkzeuge und Waffen greifen; weichere Körperformen;
   Kleidung mit Säumen, Nähten, Kragen, Gürteln mit Schnalle, Taschen und Schnürung; Stiefel mit Sohle und Schaft;
   Rüstung mit Platten, Nieten und Kettenhemd. Waffen mit umwickelten Griffen und Hohlkehlen.
@@ -344,22 +349,24 @@ Automatik gewählt), GPU-Zeit per Zeitmessung der Grafikkarte, CPU-Zeit = Spiel-
 
 ## Bedienung und Komfort
 
-Ergebnis eines UX-Rundgangs durch alle Fenster (1280×720, 1024×600, 960×540) mit Bildern vorher und nachher:
+Seit 3.5 folgt die ganze Oberfläche einer Gestaltung: dunkler Schiefer, helle Schrift, keine Rahmen und Zierleisten. Ausgewähltes ist ein heller
+Balken; Gelb steht für Ziele, Aufträge und besondere Antworten.
 
 | Bereich | Verhalten |
 |---|---|
-| **Einstieg** | Ein neues Spiel beginnt mit dem Auftrag **„Ankunft in Eichenfurt“**: Stern auf Kompass und Karte führt zu Berthold im Goldenen Krug, das erste Gespräch schließt ihn ab. Danach kennt man Wirt, Aushang, Tagebuch und Karte. |
-| **Tipps beim ersten Mal** | Kurze, grün markierte Hinweise genau dann, wenn sie gebraucht werden: Steuerung, erstes Ansprechen, gesperrte Hürde, bemerkt werden, wenig Leben (mit oder ohne Heiltrank), Stufenaufstieg, Fluch, Überladen, Nacht. Jeder einmal je Spielstand, höchstens einer alle 14 s, abschaltbar („Tipps anzeigen“). |
-| **Einblendungen** | Auftragskarten und Ortsbanner teilen sich eine Warteschlange – nie mehr übereinander; ein Ortsbanner, das länger als 7 s warten müsste, entfällt. „Du wurdest bemerkt!“ hat eine eigene Zeile unter dem Kompass, die Karte rückt dann darunter. Meldungen stehen links unter der Lebensanzeige (wandert mit, wenn „Stufenaufstieg bereit“ erscheint) bzw. in schmalen Fenstern über der Fähigkeitenleiste; höchstens vier gleichzeitig. Während eines Gesprächs oder offener Fenster warten Auftragskarten und erscheinen danach (sie lägen sonst über der sprechenden Figur); Meldungen stehen im Gespräch oben mittig. |
+| **Einstieg** | Ein neues Spiel beginnt mit dem Auftrag **„Ankunft in Eichenfurt“**: eine Raute auf Übersichtskarte und Karte führt zu Berthold im Goldenen Krug, das erste Gespräch schließt ihn ab. Danach kennt man Wirt, Aushang, Tagebuch und Karte. |
+| **Tipps beim ersten Mal** | Kurze Hinweise genau dann, wenn sie gebraucht werden: Steuerung, erstes Ansprechen, gesperrte Hürde, bemerkt werden, wenig Leben (mit oder ohne Heiltrank), Stufenaufstieg, Fluch, Überladen, Nacht. Jeder einmal je Spielstand, höchstens einer alle 14 s, abschaltbar („Tipps anzeigen“). |
+| **Einblendungen** | Auftragskarten und Ortsbanner teilen sich eine Warteschlange – nie mehr übereinander; ein Ortsbanner, das länger als 7 s warten müsste, entfällt. „Du wurdest bemerkt!“ hat eine eigene Zeile am oberen Rand. Meldungen stehen links unten über der Lebensanzeige; höchstens vier gleichzeitig. Während eines Gesprächs oder offener Fenster warten Auftragskarten und erscheinen danach (sie lägen sonst über der sprechenden Figur); Meldungen stehen im Gespräch oben links. |
 | **Spielfigur bei naher Kamera** | Zieht eine Wand oder Decke die Kamera heran (Innenräume, Gruft, Stollen), wird die eigene Figur gleichmäßig durchscheinend statt die halbe Sicht zu verdecken (ab 1,9 m; beim selbst gewählten kleinsten Abstand von 1,4 m bleibt sie sichtbar). Die Materialien dafür werden beim Betreten vorab übersetzt. |
-| **Heldenvorschau** | Inventar und Heldenbogen zeigen die eigene Figur gerendert zwischen den Ausrüstungsplätzen; das Medaillon oben links im HUD zeigt ihr Gesicht. Die Bilder entstehen einmal je Änderung der Ausrüstung, nicht laufend. |
-| **Übersichtskarte** | Runder Kartenausschnitt oben rechts, Blickrichtung oben: Dächer, Nordmarke, das Ziel des verfolgten Auftrags als Raute (am Rand, wenn es außerhalb der Sichtweite von 42 m liegt). Klick öffnet die große Karte; abschaltbar unter Einstellungen → Anzeige. Im Gespräch blenden Übersichtskarte und Lebensanzeige aus. |
-| **Kompass** | Das Auftragsziel ist größer und hebt sich ab; beim Blick darauf steht darunter Name und Entfernung („Berthold im Goldenen Krug · 70 m“). Entdeckte Orte nur im Umkreis von 90 m, höchstens die drei nächsten, keiner in Richtung des Ziels. |
+| **Fenster** | Inventar, Held, Tagebuch und Karte liegen nebeneinander und lassen sich in der Kopfzeile oder mit ihren Tasten wechseln, ohne das Fenster zu schließen. Inventar und Held zeigen die eigene Figur freigestellt; das Bild entsteht einmal je Änderung der Ausrüstung, nicht laufend. |
+| **Gespräche** | Links Name und Text, rechts die Antworten mit Ziffern, ohne Kasten auf einem Verlauf am unteren Rand. Etiketten wie „Überreden“ stehen vor der Antwort, „Handel“ oder „Auftrag“ dahinter. **V** zeigt, was bisher gesagt wurde. |
+| **Übersichtskarte** | Runder Kartenausschnitt oben rechts, Blickrichtung oben: Dächer, Nordmarke, das Ziel des verfolgten Auftrags als Raute (am Rand, wenn es außerhalb der Sichtweite von 42 m liegt). Klick öffnet die große Karte; abschaltbar unter Einstellungen → Anzeige. Darunter steht der verfolgte Auftrag mit der Entfernung zum Ziel. In Gesprächen und Fenstern blendet die ganze Anzeige aus. |
+| **Kompass** | Seit 3.5 von Anfang an ausgeschaltet, einschaltbar unter Einstellungen → Anzeige: Himmelsrichtungen und Ziele als Streifen am oberen Rand. Beim Blick auf das Ziel stehen darunter Name und Entfernung. Entdeckte Orte nur im Umkreis von 90 m, höchstens die drei nächsten, keiner in Richtung des Ziels. |
 | **Karte** | Anlaufstellen (Taverne, Laden, Schmiede, Kräuterstube, Tempel, Rathaus, Mühle) sind immer beschriftet. Statt zwölf Zeilen „Unentdeckter Ort“ steht „Noch 12 Orte unentdeckt“. Die Ansicht bleibt auf der Karte (kein leerer Rand). |
-| **Lebensanzeige und Leiste** | Name und Klasse („Alrik · Kämpfer“), Erfahrung als Zahl unter dem Balken. Die Fähigkeitenleiste zeigt gelernte Fähigkeiten und die nächsten als gesperrte Vorschau („St. 3“, „St. 5“) statt leerer Plätze; Gegenstandsplätze erscheinen erst mit passenden Gegenständen. |
-| **Heldenerschaffung** | Die Vorschau der Figur ist auf jeder Grafikstufe scharf (eine Figur kostet kaum etwas). Der Hinweis zum Bonustalent steht nicht mehr doppelt und erscheint als freundlicher Hinweis statt als Fehler; lange Reiter und Volksnamen passen auch in kleine Fenster. |
-| **Spielstände** | Jeder Platz zeigt ein kleines Bild der Szene beim Speichern sowie Stufe und erledigte Aufträge („Stufe 2 · Aufträge 3/28“). Das Bild liegt getrennt vom Spielstand (Prüfsumme und Export bleiben unverändert) und wird mit ihm gelöscht. |
-| **Handel** | In schmalen Fenstern erscheint das Detailfeld erst mit einer Auswahl; die Listen nutzen die volle Höhe. |
+| **Lebensanzeige und Leiste** | Links unten ein Balken für das Leben mit Zahl; Ausdauer und laufende Wirkungen erscheinen nur, wenn sie eine Rolle spielen, Gold nur kurz bei Änderung. Die Leiste zeigt ausschließlich, was sich benutzen lässt; spätere Fähigkeiten stehen im Fenster „Held“. |
+| **Heldenerschaffung** | Eine Reihe von Schritten: Volk, Aussehen, Klasse, Hintergrund, bei Menschen Talent, Überblick. Immer nur ein Hauptknopf: „Weiter“, im Überblick „Abenteuer beginnen“. Ein Punkt am Schritt zeigt, dass dort noch etwas fehlt. |
+| **Spielstände** | Jeder Platz zeigt ein kleines Bild der Szene beim Speichern sowie Figur, Stufe, Ort und Spielzeit. Das Bild liegt getrennt vom Spielstand (Prüfsumme und Export bleiben unverändert) und wird mit ihm gelöscht. |
+| **Handel** | Eine Liste mit den Reitern „Kaufen“ und „Verkaufen“, daneben der gewählte Gegenstand mit Menge, Preis und dem Gold, das danach bleibt. |
 | **Einstellungen** | Neu: **Oberflächengröße** (85–130 %, zusätzlich zur automatischen Anpassung an den Bildschirm), **Tipps anzeigen**, **Blitze abschwächen** (Gewitter hellen nur noch schwach auf, Donner bleibt), **Rennen umschalten** (Umschalt einmal drücken statt halten). |
 
 ## Stabilität und Pflichtmechaniken (Best Practices für Browserspiele)
@@ -403,7 +410,8 @@ src/
     dialogCamera.ts      filmische Gesprächskamera (DialogDirector)
     animals/             Pferd, Schaf, Huhn, Fuchs: geformte Haut über einem Skelett, Gang, Grasen, Fell
     character/ builders/ nature/ monsters/ fx/ …
-  ui/                    Bedienoberfläche (DOM/CSS); Vertrag in ui/api.ts
+  ui/                    Bedienoberfläche (DOM/CSS); Vertrag in ui/api.ts; css/: base (Farben, Schrift, Bausteine),
+                         game (Anzeige, Gespräch), windows (Fenster), start (Menü, Erschaffung)
 tests/                   Vitest-Suites        e2e/   Browser-Test (Playwright)
 dev/                     Testseiten (Figuren, Gebäude, Kreaturen, Dialogkamera, Natur, UI …)
 docs/UEBERGABE.md        Übergabe: Betrieb, Veröffentlichen, gespeicherte Daten, Aufbau, Prüfstand, offene Punkte, nächste Schritte
@@ -429,7 +437,7 @@ docs/SPEC_INTERN.md      Schnittstellen-Bauplan aus der Entstehung (maßgeblich 
   Strähnen, Laub aus Blattkarten, Berge aus einem erodierten Höhenfeld), alle Texturen sind Canvas-Zeichnungen,
   alle Klänge entstehen per WebAudio-Synthese.
 - **Einstellungen** werden getrennt vom Spielstand gespeichert: Gefahr, Texttempo, filmische Gespräche, Lautstärken,
-  Grafik (Automatisch/Niedrig/Mittel/Hoch), Auflösung, dynamische Auflösung, Kantenglättung (FXAA oder MSAA),
+  Grafik (Automatisch/Niedrig/Mittel/Hoch/Ultra), Auflösung, dynamische Auflösung, Kantenglättung (FXAA oder MSAA),
   Umgebungsverdeckung, Tastenbelegung,
   Bildrate, Sichtfeld, Mausempfindlichkeit, Maus-Y, Pause bei Fensterwechsel, Rennen umschalten, Oberflächengröße,
   Tipps, Blitze abschwächen, Kompass, Übersichtskarte und FPS-Anzeige. Wandschmuck und Lichtflecken in Innenräumen sowie die
@@ -438,12 +446,10 @@ docs/SPEC_INTERN.md      Schnittstellen-Bauplan aus der Entstehung (maßgeblich 
 ## Bekannte Einschränkungen
 
 - Version 3.0 braucht mehr Grafikleistung als 2.24 (Software-Rendering, „Hoch“: Markt +21 %, Wald +118 %; „Niedrig“
-  +4 … +42 %) und startet rund zwei bis drei Sekunden später. Auf echter Hardware ist sie noch nicht gemessen; die
-  Tabellen unter „Leistung“ stammen aus Version 2.x.
-- Umgebungsverdeckung, Schärfentiefe und die dichte Wiese (Version 2.2, nur „Hoch“) sind bisher nur unter
-  Software-WebGL gemessen (+10 … +18 % je Bild). Zielhardware für „Hoch“ ist eine eigenständige
-  Mittelklasse-Grafikkarte; eine Messung dort steht aus (Leistungstest unter Einstellungen → Grafik).
-- Echte Hardware wurde bisher nur mit einer Onboard-Grafik gemessen (Intel Iris 5100, siehe oben); sonst
+  +4 … +42 %) und startet rund zwei bis drei Sekunden später. Auf einer RTX 5060 Ti braucht 3.4 in 1440p höchstens
+  4,2 ms je Bild auf „Hoch“ und 4,9 ms auf „Ultra“ (im Gespräch im
+  Freien bis 7,1 ms); die Tabellen unter „Leistung“ stammen aus Version 2.x.
+- Echte Hardware wurde bisher auf einer RTX 5060 Ti (3.4) und einer Onboard-Grafik gemessen (Intel Iris 5100, 2.1); sonst
   Software-Rendering. Auf schwachen Geräten wählt „Automatisch“ eine niedrigere Stufe. Browser ohne
   `WEBGL_multi_draw` (vermutlich Firefox) zeichnen die statischen Zellen einzeln: etwas mehr Drawcalls, die
   Dreiecksersparnis bleibt.
@@ -464,5 +470,5 @@ docs/SPEC_INTERN.md      Schnittstellen-Bauplan aus der Entstehung (maßgeblich 
 
 ## Lizenzen
 
-Quellcode: für dieses Projekt erstellt. Schriften **Cinzel** und **Alegreya** (SIL Open Font License) über
-`@fontsource`. **three.js** (MIT).
+Quellcode: für dieses Projekt erstellt. Schriften **Bricolage Grotesque** (`src/ui/fonts/`, Lizenztext dort) und **Alegreya**
+(über `@fontsource`), beide SIL Open Font License. **three.js** (MIT).

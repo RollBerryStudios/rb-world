@@ -10,7 +10,7 @@ import type { ActionResult, DerivedStats, GameState, JournalEntry } from '../sys
  * - Die UI implementiert `UIController`, liest Zustand nur über `UIGameApi` und löst Aktionen nur darüber aus.
  */
 
-export type Quality = 'low' | 'medium' | 'high';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
 export interface Settings {
   masterVolume: number; // 0..1
@@ -32,6 +32,8 @@ export interface Settings {
   mouseSensitivity: number;
   invertY: boolean;
   showCompass: boolean;
+  /** Stand der Oberfläche beim Speichern (für die Übernahme älterer Einstellungen, siehe settings.ts) */
+  uiVersion?: number;
   /** Übersichtskarte (rund, oben rechts) im HUD zeigen */
   showMinimap: boolean;
   showFps: boolean;
@@ -125,8 +127,6 @@ export interface HudData {
   danger: number;
   /** Fähigkeitenleiste */
   abilities: AbilitySlotUI[];
-  /** Noch gesperrte Fähigkeiten mit Freischalt-Stufe und künftiger Taste (Vorschau in der Leiste) */
-  abilityPreview?: { key: string; name: string; level: number }[];
   /** Name der Spielfigur (Kopfzeile der Lebensanzeige) */
   heroName?: string;
   /** Laufende Wirkungen (Kurzlabel, Restsekunden) */
@@ -409,8 +409,8 @@ export interface UIGameApi {
   trackedQuest(): string | null;
   setTrackedQuest(id: string | null): void;
   mapInfo(): MapInfo;
-  /** Standbild der Spielfigur (ganze Figur bzw. Brustbild); der Canvas wird bei Änderungen an Ort und Stelle neu gefüllt */
-  heroPortrait(kind: 'body' | 'bust'): HTMLCanvasElement | null;
+  /** Standbild der Spielfigur (ganze Figur, freigestellt); der Canvas wird bei Änderungen an Ort und Stelle neu gefüllt */
+  heroPortrait(): HTMLCanvasElement | null;
   /** Gesicht eines Volks für die Völkerwahl; das Canvas füllt sich kurz nach dem Öffnen von selbst */
   racePortrait?(race: RaceId): HTMLCanvasElement | null;
 

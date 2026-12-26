@@ -3,10 +3,9 @@
  * festlegen, ohne das Aussehen zu ändern. Rechts die laufende Vorschau „Dein Held“ (api.heroPreview).
  * Abschluss über `api.completeSetup`.
  */
-import { CLASS_MAP } from '../data/hero';
 import type { HeroSheetUI } from './api';
 import type { Layer, UICtx } from './ctx';
-import { button, glyph, h } from './dom';
+import { button, h } from './dom';
 import { HeroBuilder, heroSteps, heroSummaryCard, type HeroStep } from './heroBuilder';
 import { createWindow, tabs } from './modal';
 
@@ -26,17 +25,16 @@ export function createSetup(ctx: UICtx): Layer {
   let step: HeroStep = 'class';
   let busy = false;
 
-  const win = createWindow({ title: 'Held festlegen', sub: 'Klasse und Hintergrund für deinen Spielstand', cls: 'setup', icon: 'person', onClose: () => layer.requestClose() });
-  const intro = h('div', { class: 'stp__intro', html: `${glyph('info', 16)}<span>Dein Spielstand stammt aus einer früheren Version. Lege fest, wer dein Held ist – Aussehen, Gold, Gegenstände und Aufträge bleiben erhalten, gesammelte Erfahrung zählt weiter.</span>` });
+  const win = createWindow({ title: 'Held festlegen', sub: 'Dein Spielstand stammt aus einer früheren Version. Aussehen, Gold, Gegenstände, Aufträge und Erfahrung bleiben erhalten.', cls: 'setup', onClose: () => layer.requestClose() });
   const tabsHost = h('div', { class: 'stp__tabs' });
   const content = h('div', { class: 'stp__content' });
   const side = h('aside', { class: 'stp__side' });
-  win.body.append(intro, h('div', { class: 'stp' }, h('div', { class: 'stp__main' }, tabsHost, content), side));
+  win.body.append(h('div', { class: 'stp' }, h('div', { class: 'stp__main' }, tabsHost, content), side));
 
   const prevBtn = button('Zurück', () => go(-1), { variant: 'ghost' });
   const nextBtn = button('Weiter', () => go(1));
-  const doneBtn = button(h('span', { class: 'ui-btn__label', html: `${glyph('check', 15)}<span>Festlegen</span>` }), () => void finish(), { variant: 'primary' });
-  win.actions.append(button('Später', () => layer.requestClose(), { variant: 'ghost', tip: 'Du kannst das später im Heldenbogen (C) nachholen.' }), prevBtn, nextBtn, doneBtn);
+  const doneBtn = button('Festlegen', () => void finish(), { variant: 'primary' });
+  win.actions.append(button('Später', () => layer.requestClose(), { variant: 'ghost', tip: 'Du kannst das später im Fenster „Held“ (C) nachholen.' }), prevBtn, nextBtn, doneBtn);
 
   builder.onChange = () => renderSide();
   builder.onRerender = () => render();
@@ -60,9 +58,7 @@ export function createSetup(ctx: UICtx): Layer {
     } catch (err) {
       console.warn('Vorschau fehlgeschlagen', err);
     }
-    const valid = h('div', { class: `hero-valid ${check.ok ? 'is-ok' : 'is-bad'}`, html: `${glyph(check.ok ? 'check' : 'warn', 16)}<span></span>` });
-    (valid.lastElementChild as HTMLElement).textContent = check.ok ? 'Bereit zum Festlegen' : check.reason;
-    side.appendChild(valid);
+    if (!check.ok) side.appendChild(h('p', { class: 'hero-valid', text: check.reason }));
     if (sheet) side.appendChild(heroSummaryCard(sheet, st?.character.name, { keepLevel: true }));
     doneBtn.disabled = busy || !check.ok;
   }
@@ -71,7 +67,7 @@ export function createSetup(ctx: UICtx): Layer {
     const i = steps.findIndex((x) => x.id === step);
     tabsHost.replaceChildren(
       tabs(
-        steps.map((x, k) => ({ id: x.id, label: `${k + 1}. ${x.label}`, tip: x.tip })),
+        steps.map((x) => ({ id: x.id, label: x.label })),
         step,
         (id) => {
           if (id === step) return;
@@ -80,7 +76,6 @@ export function createSetup(ctx: UICtx): Layer {
           render();
           content.scrollTop = 0;
         },
-        'stp__tabbar',
       ),
     );
     const scroll = content.scrollTop;
@@ -92,7 +87,6 @@ export function createSetup(ctx: UICtx): Layer {
     prevBtn.disabled = i <= 0;
     nextBtn.disabled = i >= steps.length - 1;
     renderSide();
-    win.setTitle('Held festlegen', `${CLASS_MAP[builder.hero.classId]?.name ?? ''} · Schritt ${i + 1} von ${steps.length}`);
   }
 
   async function finish(): Promise<void> {

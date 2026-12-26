@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lateObjects } from '../post/late';
 import { createPointsMaterial, pointScale, type PointsMaterialOptions } from './materials';
 
 /**
@@ -33,6 +34,7 @@ export class PointsLayer {
     this.material = createPointsMaterial(opts);
     this.points = new THREE.Points(g, this.material);
     this.points.name = opts.name;
+    lateObjects.add(this.points);
     this.points.frustumCulled = false;
     this.points.renderOrder = opts.renderOrder ?? 5;
     this.points.visible = false;
@@ -70,6 +72,7 @@ export class PointsLayer {
   }
 
   dispose(): void {
+    lateObjects.delete(this.points);
     this.points.geometry.dispose();
     this.material.dispose();
     this.points.removeFromParent();

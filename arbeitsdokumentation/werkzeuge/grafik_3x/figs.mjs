@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 mkdirSync('shots', { recursive: true });
 const [out, cols, w, h, seite, ...qs] = process.argv.slice(2);
-const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch(process.env.RB_SOFTWARE ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } : { channel: process.env.RB_KANAL || 'chrome', args: ['--ignore-gpu-blocklist'] });
 const names = [], jobs = qs.map((a, i) => { const k = a.indexOf('='); names.push(a.slice(0, k)); return { n: a.slice(0, k), q: a.slice(k + 1), i }; });
 const run = async () => {
   for (let j; (j = jobs.shift()); ) {

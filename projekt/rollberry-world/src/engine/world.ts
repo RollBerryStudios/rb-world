@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { activeBuildAtlas, createBuildAtlasShell, setActiveBuildAtlas } from './builders/atlas';
 import { extractAtlasData } from './builders/atlasData';
+import { ATLAS_TEXTURE_KEYS } from './builders/libraryTextures';
 import { skipHiddenChildMatrices } from './matrixSkip';
 import { sections } from './perf/sections';
 import { getItem, hasItemDef } from '../data/items';
@@ -15,10 +16,13 @@ import { NavGraph } from '../world/navigation';
 import { GridPathfinder, type GridPathOptions } from '../world/pathgrid';
 import { buildInterior, buildSettlementSliced, createItemModel, createMaterialLibrary, updateItemMaterials, type MaterialLibrary } from './builders';
 import { AnimalSystem } from './animals';
+import { EnvironmentLight } from './envLight';
+import { enableShadowProxies } from './character/shadowProxy';
 import { LightPool, ShadowScheduler } from './graphics';
 import { WalkSurfaces } from '../world/walk';
-import { qualityProfile } from './quality';
+import { qualityProfile, qualityRank } from './quality';
 import { buildNatureSteps, SkySystem, SmokeSystem, type NatureArea } from './nature';
+import { ensureGround, fillGround, setGroundQuality } from './nature/groundTex';
 import type { Quality } from './nature/uniforms';
 import type { AreaUpdateContext, BuiltArea, LightAnchor } from './types';
 import { paintMap } from './mapPainter';
@@ -103,16 +107,24 @@ export class World {
     const atlasOff = typeof location !== 'undefined' && new URLSearchParams(location.search).get('atlas') === '0';
     if (!activeBuildAtlas() && !atlasOff && typeof document !== 'undefined') {
       // Zuordnung sofort (Bauteile werden schon zusammengeführt), Pixel sobald die Bautexturen fertig sind
-      const shell = createBuildAtlasShell(this.mats.texturePairs);
+      const shell = createBuildAtlasShell(this.mats.texturePairs, ATLAS_TEXTURE_KEYS);
+      const p = qualityProfile(quality);
+      shell.setDetail(p.surfaceDetail, p.anisotropy);
       setActiveBuildAtlas(shell);
       const lib = this.mats;
       this.atlasReady = lib.ready.then(() => {
         type Src = CanvasImageSource & { width: number; height: number };
         const data = lib.atlasData ?? extractAtlasData(lib.texturePairs.map((p) => ({ map: p.map.image as Src, bump: p.bump.image as Src })));
-        if (data) shell.fill(data);
+        if (data) shell.fill(data, lib.detailData);
         // ohne Pixel kein Atlas: neu gebaute Bereiche nutzen dann wieder ihre Einzelmaterialien
         else if (activeBuildAtlas() === shell) setActiveBuildAtlas(null);
       });
+    }
+    // Pflaster und Bodenstruktur ebenso: Pixel aus dem Worker, sonst hier erzeugen
+    setGroundQuality(qualityRank(quality) >= 2, qualityProfile(quality).anisotropy);
+    if (typeof document !== 'undefined') {
+      const lib = this.mats;
+      this.groundReady = lib.ready.then(() => (lib.groundData ? fillGround(lib.groundData) : ensureGround()));
     }
     this.exteriorId = region.areas.find((a) => a.kind === 'exterior')!.id;
     // Navigationsgraph aus datengetriebenen Grundrissen (unabhängig vom Rendering, getestet in tests/navigation.test.ts)
@@ -128,7 +140,7 @@ export class World {
     };
     this.nav = new NavGraph(region.navNodes, region.navLinks ?? [], collisionByArea);
     // Pool so groß wie das größte Lichterbudget aller Stufen; aktiv sind je Qualität `pointLights`
-    const poolSize = Math.max(qualityProfile('high').pointLights, qualityProfile('medium').pointLights, qualityProfile('low').pointLights);
+    const poolSize = Math.max(qualityProfile('ultra').pointLights, qualityProfile('high').pointLights, qualityProfile('medium').pointLights, qualityProfile('low').pointLights);
     this.lightPool = new LightPool(this.scene, poolSize);
     this.shadows = new ShadowScheduler();
     this.lodCell = renderer.extensions?.has?.('WEBGL_multi_draw') ? 16 : 40;
@@ -169,6 +181,7 @@ export class World {
       this.nature = r.value;
     }
     this.nature.setShadowLight(this.sky.sun);
+    enableShadowProxies(this.sky.near);
     progress(0.8, 'Kaminfeuer werden entzündet …');
     await nextFrame();
     this.smoke = new SmokeSystem(this.settlement.smoke);
@@ -214,11 +227,12 @@ export class World {
     await nextFrame();
     // Bautexturen (Worker) müssen vor dem ersten Bild da sein – meist sind sie es längst
     await this.mats.ready;
-    await this.atlasReady;
+    await Promise.all([this.atlasReady, this.groundReady]);
   }
 
   /** Atlas-Pixel übernommen (oder kein Atlas) */
   private atlasReady: Promise<void> = Promise.resolve();
+  private groundReady: Promise<void> = Promise.resolve();
 
   /** Baut einen Innenraum bei Bedarf */
   ensureArea(areaId: string): AreaRuntime | null {
@@ -315,6 +329,8 @@ export class World {
    * Ladebildschirm rendern (`graphics.render(...)`).
    */
   async precompile(renderer: THREE.WebGLRenderer, camera: THREE.Camera, extra: THREE.Object3D[] = [], target: THREE.WebGLRenderTarget | null = null): Promise<void> {
+    // Umgebung wie im nächsten Bild: Sie entscheidet mit, welche Shader gebraucht werden
+    this.scene.environment = qualityProfile(this.quality).environment ? (this.env ??= new EnvironmentLight(this.renderer)).prepare() : null;
     const tmp = new THREE.Group();
     for (const o of extra) if (!o.parent) tmp.add(o);
     this.scene.add(tmp);
@@ -338,6 +354,8 @@ export class World {
 
   setQuality(q: Quality): void {
     this.quality = q;
+    activeBuildAtlas()?.setDetail(qualityProfile(q).surfaceDetail, qualityProfile(q).anisotropy);
+    setGroundQuality(qualityRank(q) >= 2, qualityProfile(q).anisotropy);
     this.sky.setQuality(q);
     this.nature.setQuality(q);
     this.lightPool.setMax(qualityProfile(q).pointLights);
@@ -584,6 +602,35 @@ export class World {
     this.lightPool.update(dt, ctx.time, ctx.playerPos, a.built.lights, (anchor) => (visible && !visible(anchor) ? 0 : anchorActive(anchor, a)));
     if (this.doorAnims.length || this.lidAnims.length) this.shadows.invalidate();
     this.shadows.update(this.sky.sun, a.kind === 'interior', ctx.playerPos);
+    this.shadows.updateNear(this.sky.near, this.sky.sun, a.kind === 'interior', this.sky.portrait.weight);
+  }
+
+  /**
+   * Umgebung für Spiegelungen erneuern (nur Stufen mit `environment`) – direkt vor dem Bild, wenn Himmel, Wetter und
+   * Lichter feststehen. Außen der Himmel, innen der Raum von seiner Mitte aus, unter Tage der Ort der Figur.
+   */
+  updateEnvironment(minute: number, at: THREE.Vector3): void {
+    if (!qualityProfile(this.quality).environment) {
+      this.scene.environment = null;
+      return;
+    }
+    const env = (this.env ??= new EnvironmentLight(this.renderer)), a = this.active;
+    if (a.kind === 'exterior') env.updateSky(this.sky);
+    else {
+      const p = new THREE.Vector3(0, Math.min(1.7, (a.interior?.height ?? 3) * 0.5), 0);
+      let id = a.id;
+      if (a.dungeon) {
+        p.set(at.x, a.groundAt(at.x, at.z) + 1.5, at.z);
+        id += `|${Math.round(at.x / 6)}|${Math.round(at.z / 6)}`;
+      }
+      env.updateRoom(id, String(Math.floor(minute / 20)), this.scene, p, (o) => o.name === 'character' || o.name === 'creature' || !!o.userData.creatureModel);
+    }
+    this.scene.environment = env.texture;
+  }
+  private env: EnvironmentLight | null = null;
+  /** Grafikkontext verloren: Umgebung beim nächsten Bild neu aufnehmen */
+  resetEnvironment(): void {
+    this.env?.invalidate();
   }
 
   /**

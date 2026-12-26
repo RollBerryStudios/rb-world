@@ -7,15 +7,14 @@
  * Prüfhaken: window.__dlg (siehe unten).
  */
 import * as THREE from 'three';
-import '@fontsource/cinzel/latin-400.css';
-import '@fontsource/cinzel/latin-600.css';
-import '@fontsource/cinzel/latin-700.css';
 import '@fontsource/alegreya/latin-400.css';
 import '@fontsource/alegreya/latin-400-italic.css';
 import '@fontsource/alegreya/latin-500.css';
 import '@fontsource/alegreya/latin-700.css';
-import '../src/ui/styles.css';
-import '../src/ui/hero.css';
+import '../src/ui/css/base.css';
+import '../src/ui/css/game.css';
+import '../src/ui/css/windows.css';
+import '../src/ui/css/start.css';
 import { DIALOG_MAP } from '../src/data/dialogs';
 import { NPC_MAP } from '../src/data/npcs';
 import { RACE_MAP, defaultAppearance } from '../src/data/races';

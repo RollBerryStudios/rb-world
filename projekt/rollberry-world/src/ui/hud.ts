@@ -1,18 +1,16 @@
 /**
- * Spielanzeige (HUD): Stufe/Klasse/EP/Schutz, Leben/Ausdauer, Zustände und laufende Wirkungen, Uhr, Ort, Gold,
- * Kompass, verfolgte Quest, Fähigkeitenleiste, „Bemerkt!“-Hinweis, dezenter Gefahrenrand, Interaktionshinweis,
- * Quest-Einblendungen, Ortsbanner, Tastenhinweise, FPS.
+ * Anzeige im Spiel (HUD): Leben unten links, Fähigkeiten unten in der Mitte, Umgebungskarte und Ziel oben rechts.
+ * Alles Weitere zeigt sich nur, wenn es gerade zählt: Ausdauer, solange sie nicht voll ist, Gold, wenn sich der Betrag
+ * ändert, Zustände und Wirkungen, solange sie anhalten, Hinweise zur Taste vor einem Ziel. Stufe, Erfahrung, Schutz,
+ * Uhrzeit und Ort stehen in den Fenstern (Inventar, Held, Tagebuch, Karte).
  * updateHud() wird ~10×/s aufgerufen und ändert nur Knoten, deren Wert sich geändert hat.
  */
 import { Minimap } from './minimap';
 import { ITEM_MAP } from '../data/items';
 import type { QuestEvent } from '../systems/quests';
-import { readingTime, wholeSentences } from '../systems/sentences';
-import { formatClock } from '../systems/time';
 import { AbilityBar } from './abilityBar';
 import type { HudData, NotifyKind, PromptInfo, Settings } from './api';
-import { esc, fmtNum, glyph, h, setRichTip, setTip } from './dom';
-import { protectionTipHtml } from './glossary';
+import { esc, fmtNum, glyph, h, setTip } from './dom';
 import { goldCoinSvg } from './icons';
 import { keyOf, keymapVersion } from '../systems/keymap';
 
@@ -31,6 +29,7 @@ const NOTICED_TIP = 'Eine Kreatur hat dich bemerkt und kommt näher. Lauf weg, v
 
 type CenterItem = { kind: 'toast'; e: QuestEvent } | { kind: 'banner'; title: string; sub?: string; at: number };
 
+/** Schmaler Balken mit Zahl */
 class Bar {
   readonly el: HTMLDivElement;
   private readonly fill: HTMLDivElement;
@@ -38,30 +37,23 @@ class Bar {
   private readonly num: HTMLSpanElement;
   private last = '';
   private lastPct = -1;
-  constructor(cls: string, icon: string, label: string) {
+  constructor(cls: string, label: string) {
     this.fill = h('div', { class: 'bar__fill' });
     this.ghost = h('div', { class: 'bar__ghost' });
     this.num = h('span', { class: 'bar__num' });
-    this.el = h('div', { class: `bar ${cls}`, tip: label }, h('span', { class: 'bar__icon', html: glyph(icon, 15) }), h('div', { class: 'bar__track' }, this.ghost, this.fill, h('div', { class: 'bar__shine' })), this.num);
+    this.el = h('div', { class: `bar ${cls}`, tip: label }, h('div', { class: 'bar__track' }, this.ghost, this.fill), this.num);
   }
   set(v: number, max: number): void {
-    const vv = Math.max(0, Math.round(v));
-    const mm = Math.max(1, Math.round(max));
     const pct = Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100));
     const pr = Math.round(pct * 10) / 10;
     if (pr !== this.lastPct) {
-      // Treffer: kurzes Aufblitzen der Leiste
-      if (this.lastPct >= 0 && pr < this.lastPct - 0.5) {
-        this.el.classList.remove('is-hit');
-        void this.el.offsetWidth;
-        this.el.classList.add('is-hit');
-      }
       this.fill.style.width = `${pr}%`;
       this.ghost.style.width = `${pr}%`;
       this.el.classList.toggle('is-low', pct < 25);
+      this.el.classList.toggle('is-full', pr >= 100);
       this.lastPct = pr;
     }
-    const t = `${vv} / ${mm}`;
+    const t = String(Math.max(0, Math.round(v)));
     if (t !== this.last) {
       this.num.textContent = t;
       this.last = t;
@@ -69,38 +61,31 @@ class Bar {
   }
 }
 
+/** Ziel ohne den Hinweis in Klammern am Ende; der ganze Satz steht im Tagebuch */
+export function shortGoal(text: string): string {
+  return text.replace(/\s*\([^()]*\)$/, '');
+}
+
 export class Hud {
   readonly el: HTMLDivElement;
   /** Übersichtskarte oben rechts */
   readonly mini = new Minimap();
-  private readonly hp = new Bar('bar--hp', 'heart', 'Leben – Berührungen von Kreaturen und Fallen kosten Leben. Essen, Tränke, Heilung und Schlaf stellen es wieder her.');
-  private readonly st = new Bar('bar--st', 'bolt', 'Ausdauer – Rennen und Springen kosten Ausdauer, im Stehen und Gehen erholt sie sich.');
-  private readonly chipCurse: HTMLElement;
-  private readonly chipOver: HTMLElement;
-  private readonly chipExh: HTMLElement;
-  private readonly chipSneak: HTMLElement;
-  private readonly fxChips: HTMLElement;
+  private readonly hp = new Bar('bar--hp', 'Leben – Berührungen von Kreaturen und Fallen kosten Leben. Essen, Tränke, Heilung und Schlaf stellen es wieder her.');
+  private readonly st = new Bar('bar--st', 'Ausdauer – Rennen und Springen kosten Ausdauer, im Stehen und Gehen erholt sie sich.');
+  private readonly stCurse: HTMLElement;
+  private readonly stOver: HTMLElement;
+  private readonly stExh: HTMLElement;
+  private readonly stSneak: HTMLElement;
+  private readonly states: HTMLElement;
   private readonly fxEls = new Map<string, { el: HTMLElement; text: HTMLElement }>();
-  private readonly lvlNum: HTMLElement;
-  private readonly lvlBox: HTMLElement;
-  private readonly classEl: HTMLElement;
-  private readonly xpFill: HTMLElement;
-  private readonly xpText: HTMLElement;
-  private readonly xpBox: HTMLElement;
-  private readonly protNum: HTMLElement;
-  private readonly protBox: HTMLElement;
-  private readonly levelChip: HTMLButtonElement;
+  private readonly levelBtn: HTMLButtonElement;
   private readonly abilities = new AbilityBar();
   private readonly alertEl: HTMLDivElement;
   private readonly dangerEl: HTMLDivElement;
-  private xpTip = '';
-  private protection = 0;
-  private readonly clockGlyph: HTMLSpanElement;
-  private readonly clockText: HTMLSpanElement;
-  private readonly place: HTMLDivElement;
   private readonly goldNum: HTMLSpanElement;
   private readonly goldBox: HTMLDivElement;
   private readonly goldDelta: HTMLSpanElement;
+  private goldTimer = 0;
   private readonly compass: HTMLDivElement;
   private readonly compassStrip: HTMLDivElement;
   private readonly compassCaption: HTMLDivElement;
@@ -109,6 +94,9 @@ export class Hud {
   private readonly markers: HTMLElement[] = [];
   private readonly markerTf: string[] = [];
   private readonly questBox: HTMLDivElement;
+  private readonly questTitle = h('span');
+  private readonly questDist = h('span', { class: 'hud-quest__dist' });
+  private readonly questList = h('ul', { class: 'hud-quest__list' });
   private readonly prompt: HTMLDivElement;
   private readonly toast: HTMLDivElement;
   private readonly bannerEl: HTMLDivElement;
@@ -117,8 +105,8 @@ export class Hud {
   /**
    * Eine Mitte-Einblendung zur Zeit (gängige Praxis: Ereignis-Warteschlange statt übereinanderliegender Einblendungen):
    * Auftragskarten und Ortsbanner teilen sich eine Warteschlange in Ankunftsreihenfolge. Ein Ortsbanner, das zu lange
-   * gewartet hat, entfällt (der Ort ist dann längst Vergangenheit). Der „Bemerkt!“-Hinweis hat eine eigene Zeile unter
-   * dem Kompass, die Karte rückt dann darunter; Meldungen stehen links unter der Lebensanzeige bzw. über der Leiste.
+   * gewartet hat, entfällt (der Ort ist dann längst Vergangenheit). Der „Bemerkt!“-Hinweis hat eine eigene Zeile darüber,
+   * Meldungen stehen unten links über der Lebensanzeige.
    */
   private centerQueue: CenterItem[] = [];
   /** gerade gezeigte Mitte-Einblendung */
@@ -128,7 +116,7 @@ export class Hud {
   private toastTimer = 0;
   private toastBusy = false;
   private bannerTimer = 0;
-  private settings: Pick<Settings, 'showCompass' | 'showFps' | 'showMinimap'> = { showCompass: true, showFps: false, showMinimap: true };
+  private settings: Pick<Settings, 'showCompass' | 'showFps' | 'showMinimap'> = { showCompass: false, showFps: false, showMinimap: true };
   private promptKey = '';
   private compassHalfWidth = 210;
   /** Zuletzt angezeigte Werte (für Prüfungen der Oberfläche, z. B. Stufenaufstieg in Gefahr) */
@@ -140,44 +128,26 @@ export class Hud {
   onUseAbility: (id: string) => void = () => {};
 
   constructor(host: HTMLElement) {
-    this.chipCurse = h('span', { class: 'hud-chip hud-chip--curse', tip: CURSE_TIP, html: `${glyph('skull', 13)}<span>Verflucht</span>` });
-    this.chipOver = h('span', { class: 'hud-chip hud-chip--over', tip: OVERLOAD_TIP, html: `${glyph('weight', 13)}<span>Überladen</span>` });
-    this.chipExh = h('span', { class: 'hud-chip hud-chip--exh', tip: EXHAUST_TIP, html: `${glyph('tired', 13)}<span>Erschöpft</span>` });
-    this.chipSneak = h('span', { class: 'hud-chip hud-chip--sneak', tip: sneakTip(), html: `${glyph('eye_off', 13)}<span>Schleichen</span>` });
-    for (const c of [this.chipCurse, this.chipOver, this.chipExh, this.chipSneak]) c.style.display = 'none';
-    this.fxChips = h('span', { class: 'hud-fx' });
-
-    // Kopfzeile: Stufe, Klasse, EP-Balken, Schutz
-    this.lvlNum = h('span', { class: 'hud-lvl__num', text: '1' });
-    this.lvlBox = h('span', { class: 'hud-lvl' }, h('span', { class: 'hud-lvl__label', text: 'Stufe' }), this.lvlNum);
-    this.classEl = h('span', { class: 'hud-id__class' });
-    this.xpFill = h('span', { class: 'hud-xp__fill' });
-    this.xpBox = h('span', { class: 'hud-xp' }, this.xpFill);
-    this.xpText = h('span', { class: 'hud-xp__text' });
-    this.protNum = h('span', { class: 'hud-prot__num', text: '0' });
-    this.protBox = h('span', { class: 'hud-prot', html: glyph('shield', 30) }, this.protNum);
-    setRichTip(this.protBox, () => protectionTipHtml(this.protection));
-    setRichTip(this.lvlBox, () => `<div class="tip-rule"><div class="tip-rule__title">Stufe ${esc(this.lvlNum.textContent ?? '')}</div><div class="tip-rule__text">${esc(this.xpTip)}</div><div class="tip-rule__extra">Erfahrung bekommst du für Aufträge, entdeckte Orte, friedlich gelöste Gefahren, geknackte Schlösser und Talent-Proben.</div></div>`);
-    setRichTip(this.xpBox, () => `<div class="tip-simple">${esc(this.xpTip)}</div>`);
-    const idRow = h('div', { class: 'hud-id' }, this.lvlBox, h('span', { class: 'hud-id__mid' }, this.classEl, this.xpBox, this.xpText), this.protBox);
-    this.levelChip = h('button', { class: 'hud-levelup', type: 'button', html: `${glyph('level', 15)}<span>Stufenaufstieg bereit</span><kbd class="ui-key">L</kbd>` });
-    this.levelChip.addEventListener('click', () => this.onLevelUp());
-    setTip(this.levelChip, 'Du hast genug Erfahrung gesammelt. Drücke L, um aufzusteigen – sobald dich keine Kreatur mehr verfolgt.');
-    this.levelChip.style.display = 'none';
-    const vitals = h('div', { class: 'hud-vitals hud-plate' }, idRow, this.hp.el, this.st.el, h('div', { class: 'hud-chips' }, this.chipSneak, this.chipCurse, this.chipOver, this.chipExh, this.fxChips), this.levelChip);
-    // Meldungen stehen unter der Lebensanzeige – deren Höhe wechselt (Zustände, Stufenaufstieg)
+    const state = (cls: string, text: string, tip: string) => h('span', { class: `hud-state ${cls}`, text, tip });
+    this.stSneak = state('', 'Schleichen', sneakTip());
+    this.stCurse = state('hud-state--bad', 'Verflucht', CURSE_TIP);
+    this.stOver = state('hud-state--bad', 'Überladen', OVERLOAD_TIP);
+    this.stExh = state('hud-state--bad', 'Erschöpft', EXHAUST_TIP);
+    for (const c of [this.stSneak, this.stCurse, this.stOver, this.stExh]) c.style.display = 'none';
+    this.states = h('div', { class: 'hud-states' }, this.stSneak, this.stCurse, this.stOver, this.stExh);
+    this.levelBtn = h('button', { class: 'hud-levelup', type: 'button' }, h('span', { text: 'Stufenaufstieg bereit' }), h('kbd', { class: 'ui-key', text: 'L' }));
+    this.levelBtn.addEventListener('click', () => this.onLevelUp());
+    this.levelBtn.style.display = 'none';
+    const vitals = h('div', { class: 'hud-vitals' }, this.levelBtn, this.states, this.hp.el, this.st.el);
+    // Meldungen stehen über der Lebensanzeige – deren Höhe wechselt (Zustände, Stufenaufstieg)
     const vro = new ResizeObserver(() => {
-      if (vitals.offsetHeight > 0) host.style.setProperty('--hud-vitals-bottom', `${vitals.offsetTop + vitals.offsetHeight}px`);
+      if (vitals.offsetHeight > 0) host.style.setProperty('--vitals-h', `${vitals.offsetHeight}px`);
     });
     vro.observe(vitals);
 
-    this.clockGlyph = h('span', { class: 'hud-clock__glyph' });
-    this.clockText = h('span', { class: 'hud-clock__text' });
-    this.place = h('div', { class: 'hud-place' });
     this.goldNum = h('span', { class: 'hud-gold__num', text: '0' });
     this.goldDelta = h('span', { class: 'hud-gold__delta' });
-    this.goldBox = h('div', { class: 'hud-gold', tip: 'Dein Gold' }, h('span', { class: 'hud-gold__coin', html: goldCoinSvg(20) }), this.goldNum, this.goldDelta);
-    const topRight = h('div', { class: 'hud-topright' }, h('div', { class: 'hud-topright__col' }, h('div', { class: 'hud-time hud-plate' }, h('div', { class: 'hud-clock' }, this.clockGlyph, this.clockText), this.place), this.goldBox), this.mini.el);
+    this.goldBox = h('div', { class: 'hud-gold', role: 'status' }, this.goldDelta, h('span', { html: goldCoinSvg(20) }), this.goldNum);
 
     this.compassStrip = h('div', { class: 'compass__strip' });
     for (let deg = 0; deg < 360; deg += 15) {
@@ -201,35 +171,26 @@ export class Hud {
 
     // Gefahr: dezenter roter Rand (die kräftige Vignette kommt aus der Nachbearbeitung) und „Bemerkt!“
     this.dangerEl = h('div', { class: 'hud-danger', 'aria-hidden': 'true' });
-    this.alertEl = h('div', { class: 'hud-alert', role: 'status', tip: NOTICED_TIP }, h('span', { class: 'hud-alert__icon', html: glyph('eye', 18) }), h('span', { class: 'hud-alert__text' }, h('span', { class: 'hud-alert__title', text: 'Du wurdest bemerkt!' }), h('span', { class: 'hud-alert__sub', text: 'Lauf, versteck dich oder setz eine Fähigkeit ein' })));
+    this.alertEl = h('div', { class: 'hud-alert', role: 'status', tip: NOTICED_TIP, text: 'Du wurdest bemerkt!' });
 
     this.abilities.onUse = (id) => this.onUseAbility(id);
 
-    this.questBox = h('div', { class: 'hud-quest' });
+    this.questBox = h('div', { class: 'hud-quest' }, h('div', { class: 'hud-quest__title' }, this.questTitle, this.questDist), this.questList);
     this.questBox.style.display = 'none';
     this.prompt = h('div', { class: 'hud-prompt' });
     this.toast = h('div', { class: 'hud-toast' });
     this.bannerEl = h('div', { class: 'hud-banner' });
     this.fps = h('div', { class: 'hud-fps' });
     this.fps.style.display = 'none';
-    const keys = h('div', { class: 'hud-keys' });
-    this.keysEl = keys;
+    const side = h('div', { class: 'hud-side' }, this.mini.el, this.questBox, this.goldBox);
     this.renderKeys();
-    this.el = h('div', { class: 'hud' }, this.dangerEl, vitals, this.compass, this.alertEl, topRight, this.questBox, this.toast, this.bannerEl, this.prompt, this.abilities.el, keys, this.fps);
+    this.el = h('div', { class: 'hud' }, this.dangerEl, vitals, this.compass, this.alertEl, side, this.toast, this.bannerEl, this.prompt, this.abilities.el, this.fps);
     this.el.style.display = 'none';
     host.appendChild(this.el);
   }
 
   show(): void {
     this.el.style.display = '';
-  }
-
-  /** Brustbild der Spielfigur im Stufen-Medaillon (der Canvas wird vom Spiel an Ort und Stelle neu gefüllt) */
-  setPortrait(c: HTMLCanvasElement | null): void {
-    if (!c || c.parentElement === this.lvlBox) return;
-    c.classList.add('hud-lvl__face');
-    this.lvlBox.insertBefore(c, this.lvlBox.firstChild);
-    this.lvlBox.classList.add('hud-lvl--face');
   }
 
   hide(): void {
@@ -242,32 +203,23 @@ export class Hud {
     this.toast.className = 'hud-toast';
     this.bannerEl.className = 'hud-banner';
     window.clearTimeout(this.bannerTimer);
+    window.clearTimeout(this.goldTimer);
+    this.goldBox.classList.remove('is-visible');
     this.alertEl.classList.remove('is-visible');
     this.dangerEl.style.opacity = '0';
     this.last = null;
     for (const k of Object.keys(this.cache)) delete this.cache[k];
   }
 
-  /** Tastenhinweise und Tastenbeschriftungen mit der gültigen Belegung (systems/keymap.ts) */
-  private keysEl: HTMLElement | null = null;
-
   private keyVer = -1;
 
+  /** Tastenbeschriftungen mit der gültigen Belegung (systems/keymap.ts) */
   private renderKeys(): void {
     this.keyVer = keymapVersion();
     this.mini.label();
-    const keys = this.keysEl;
-    if (!keys) return;
-    keys.textContent = '';
-    const list: [string, string][] = [
-      [keyOf('inventory'), 'Inventar'], [keyOf('hero'), 'Held'], [keyOf('journal'), 'Tagebuch'], [keyOf('map'), 'Karte'],
-      [keyOf('sneak'), 'Schleichen'], ['Esc', 'Menü'], ['F1', 'Hilfe'],
-    ];
-    for (const [k, l] of list) keys.appendChild(h('span', { class: 'hud-keys__item' }, h('kbd', { class: 'ui-key', text: k }), h('span', { text: l })));
-    const chipKey = this.levelChip?.querySelector('kbd');
-    if (chipKey) chipKey.textContent = keyOf('levelup');
-    if (this.levelChip) setTip(this.levelChip, `Du hast genug Erfahrung gesammelt. Drücke ${keyOf('levelup')}, um aufzusteigen – sobald dich keine Kreatur mehr verfolgt.`);
-    if (this.chipSneak) setTip(this.chipSneak, sneakTip());
+    (this.levelBtn.lastElementChild as HTMLElement).textContent = keyOf('levelup');
+    setTip(this.levelBtn, `Du hast genug Erfahrung gesammelt. Drücke ${keyOf('levelup')}, um aufzusteigen – sobald dich keine Kreatur mehr verfolgt.`);
+    setTip(this.stSneak, sneakTip());
   }
 
   applySettings(s: Pick<Settings, 'showCompass' | 'showFps' | 'showMinimap'>): void {
@@ -292,44 +244,23 @@ export class Hud {
     this.last = d;
     this.hp.set(d.hp, d.maxHp);
     this.st.set(d.stamina, d.maxStamina);
-    if (this.changed('curse', d.cursed)) this.chipCurse.style.display = d.cursed ? '' : 'none';
-    if (this.changed('over', d.overloaded)) this.chipOver.style.display = d.overloaded ? '' : 'none';
-    if (this.changed('exh', d.exhausted)) this.chipExh.style.display = d.exhausted ? '' : 'none';
-    this.el.classList.toggle('is-cursed', d.cursed);
-    this.updateHero(d);
-
-    const isDay = d.minute >= 6 * 60 && d.minute < 20 * 60;
-    if (this.changed('daynight', isDay)) {
-      this.clockGlyph.innerHTML = glyph(isDay ? 'sun' : 'moon', 16);
-      this.clockGlyph.className = `hud-clock__glyph ${isDay ? 'is-day' : 'is-night'}`;
-      setTip(this.clockGlyph, isDay ? 'Tag' : 'Nacht');
-    }
-    const clock = `Tag ${d.day} · ${formatClock(d.minute)}`;
-    if (this.changed('clock', clock)) this.clockText.textContent = clock;
-    if (this.changed('place', d.place)) {
-      this.place.textContent = d.place || '';
-      this.place.style.display = d.place ? '' : 'none';
-    }
-    this.place.classList.toggle('is-interior', d.isInterior);
-
-    const prevGold = this.cache.gold as number | undefined;
-    if (this.changed('gold', d.gold)) {
-      this.goldNum.textContent = fmtNum(d.gold);
-      if (prevGold !== undefined && prevGold !== d.gold) {
-        const diff = d.gold - prevGold;
-        this.goldDelta.textContent = `${diff > 0 ? '+' : '−'}${fmtNum(Math.abs(diff))}`;
-        this.goldDelta.className = `hud-gold__delta ${diff > 0 ? 'is-plus' : 'is-minus'}`;
-        void this.goldDelta.offsetWidth;
-        this.goldDelta.classList.add('is-anim');
-        this.goldBox.classList.remove('is-pulse');
-        void this.goldBox.offsetWidth;
-        this.goldBox.classList.add('is-pulse');
-      }
-    }
+    const show = (key: string, el: HTMLElement, on: boolean) => {
+      if (this.changed(key, on)) el.style.display = on ? '' : 'none';
+    };
+    show('curse', this.stCurse, !!d.cursed);
+    show('over', this.stOver, !!d.overloaded);
+    show('exh', this.stExh, !!d.exhausted);
+    show('sneak', this.stSneak, !!d.sneaking);
+    show('lvlup', this.levelBtn, !!d.levelUpReady);
+    this.levelBtn.classList.toggle('is-blocked', !!d.levelUpReady && !!d.noticed);
+    this.updateEffects(d.effects);
+    this.updateDanger(d);
+    this.abilities.update(d.abilities);
+    this.updateGold(d.gold);
 
     if (this.settings.showCompass) this.updateCompass(d);
     if (this.settings.showMinimap && d.pos) this.mini.update(performance.now(), d.pos.x, d.pos.z, d.heading, d.pos.yaw, d.isInterior);
-    this.updateQuest(d.tracked);
+    this.updateQuest(d);
 
     if (this.settings.showFps && typeof d.fps === 'number') {
       const f = Math.round(d.fps);
@@ -343,52 +274,17 @@ export class Hud {
     }
   }
 
-  /** Held: Stufe, EP, Schutz, Schleichen, Wirkungen, Gefahr, Fähigkeitenleiste */
-  private updateHero(d: HudData): void {
-    const level = Number.isFinite(d.level) ? d.level : 1;
-    if (this.changed('level', level)) this.lvlNum.textContent = String(level);
-    // Name und Klasse („Alrik · Kämpfer“): wer man ist, nicht nur was
-    const idText = `${d.heroName ?? ''}|${d.className ?? ''}`;
-    if (this.changed('class', idText)) {
-      this.classEl.replaceChildren();
-      // lange Namen: Name und Klasse untereinander und der Name in kleinerer Schrift – statt „MAXIMILIANE VON H…“
-      // ohne Klasse (Namen dürfen 24 Zeichen lang sein)
-      const both = (d.heroName?.length ?? 0) + (d.className?.length ?? 0);
-      const two = !!d.heroName && !!d.className && both > 17;
-      this.classEl.classList.toggle('is-two', two);
-      this.classEl.classList.toggle('is-long', (d.heroName?.length ?? 0) > 15);
-      if (d.heroName) this.classEl.appendChild(h('span', { class: 'hud-id__name', text: d.heroName, title: d.heroName }));
-      if (d.className) this.classEl.appendChild(h('span', { class: 'hud-id__cls', text: d.heroName && !two ? ` · ${d.className}` : d.className }));
-    }
-    const xp = Number.isFinite(d.xp) ? d.xp : 0;
-    const prev = Number.isFinite(d.xpPrev) ? d.xpPrev : 0;
-    const next = d.xpNext ?? null;
-    const xpKey = `${xp}|${prev}|${next}`;
-    if (this.changed('xp', xpKey)) {
-      const pct = next === null ? 100 : Math.max(0, Math.min(100, ((xp - prev) / Math.max(1, next - prev)) * 100));
-      this.xpFill.style.width = `${pct.toFixed(1)}%`;
-      this.xpBox.classList.toggle('is-max', next === null);
-      this.xpTip = next === null ? `${fmtNum(xp)} EP – höchste Stufe erreicht` : `${fmtNum(xp)} / ${fmtNum(next)} EP – noch ${fmtNum(Math.max(0, next - xp))} bis Stufe ${level + 1}`;
-      this.xpText.textContent = next === null ? `${fmtNum(xp)} EP · höchste Stufe` : `${fmtNum(xp)} / ${fmtNum(next)} EP`;
-    }
-    const prot = Number.isFinite(d.protection) ? Math.max(0, Math.round(d.protection)) : 0;
-    if (this.changed('prot', prot)) {
-      this.protection = prot;
-      this.protNum.textContent = String(prot);
-      this.protBox.classList.toggle('is-none', prot <= 0);
-    }
-    if (this.changed('sneak', !!d.sneaking)) this.chipSneak.style.display = d.sneaking ? '' : 'none';
-    this.el.classList.toggle('is-sneaking', !!d.sneaking);
-    const ready = !!d.levelUpReady;
-    if (this.changed('lvlup', ready)) {
-      this.levelChip.style.display = ready ? '' : 'none';
-      this.lvlBox.classList.toggle('is-ready', ready);
-    }
-    this.levelChip.classList.toggle('is-blocked', ready && !!d.noticed);
-    this.updateEffects(d.effects);
-    this.updateDanger(d);
-    this.abilities.update(d.abilities, d.abilityPreview);
-    this.el.classList.toggle('has-abilities', !!d.abilities?.length);
+  /** Gold: erscheint nur, wenn sich der Betrag ändert, und verschwindet nach kurzer Zeit wieder */
+  private updateGold(gold: number): void {
+    const prev = this.cache.gold as number | undefined;
+    if (!this.changed('gold', gold)) return;
+    this.goldNum.textContent = fmtNum(gold);
+    if (prev === undefined) return;
+    const diff = gold - prev;
+    this.goldDelta.textContent = `${diff > 0 ? '+' : '−'}${fmtNum(Math.abs(diff))}`;
+    this.goldBox.classList.add('is-visible');
+    window.clearTimeout(this.goldTimer);
+    this.goldTimer = window.setTimeout(() => this.goldBox.classList.remove('is-visible'), 4500);
   }
 
   private updateEffects(list: HudData['effects'] | undefined): void {
@@ -398,10 +294,9 @@ export class Hud {
       seen.add(e.id);
       let v = this.fxEls.get(e.id);
       if (!v) {
-        const text = h('span', { class: 'hud-fx__time' });
-        const el = h('span', { class: 'hud-chip hud-chip--fx' }, h('span', { class: 'hud-fx__icon', html: glyph('magic', 12) }), h('span', { class: 'hud-fx__label', text: e.label }), text);
-        setTip(el, `${e.label}: wirkt noch eine Weile`);
-        this.fxChips.appendChild(el);
+        const text = h('span', { class: 'hud-state__time' });
+        const el = h('span', { class: 'hud-state' }, `${e.label} `, text);
+        this.states.appendChild(el);
         v = { el, text };
         this.fxEls.set(e.id, v);
       }
@@ -428,7 +323,6 @@ export class Hud {
         void this.alertEl.offsetWidth;
       }
       this.alertEl.classList.toggle('is-visible', noticed);
-      this.el.classList.toggle('has-alert', noticed);
     }
     const danger = Math.max(0, Math.min(1, Number.isFinite(d.danger) ? d.danger : 0));
     const dk = Math.round(danger * 40) / 40;
@@ -487,12 +381,12 @@ export class Hud {
         continue;
       }
       const rel = wrap(c.yaw - d.heading);
-      // Beschriftung: Auftragsziel hat Vorrang, mit Entfernung („Berthold im Goldenen Krug · 85 m“)
+      // Beschriftung: Auftragsziel hat Vorrang, mit Entfernung („Berthold im Goldenen Krug, 85 m“)
       const isQuest = c.kind === 'quest';
       if ((Math.abs(rel) < aheadRel && !(aheadQuest && !isQuest)) || (isQuest && Math.abs(rel) < 0.22 && !aheadQuest)) {
         aheadRel = Math.abs(rel);
         aheadQuest = isQuest;
-        ahead = c.dist !== undefined && c.dist >= 8 ? `${c.label} · ${Math.round(c.dist / 5) * 5} m` : c.label;
+        ahead = c.dist !== undefined && c.dist >= 8 ? `${c.label}, ${Math.round(c.dist / 5) * 5} m` : c.label;
       }
       const clamped = Math.max(-fov, Math.min(fov, rel));
       const x = (-clamped / fov) * half;
@@ -508,7 +402,7 @@ export class Hud {
       const ik = `${c.kind}`;
       if (icon.dataset.k !== ik) {
         icon.dataset.k = ik;
-        icon.innerHTML = glyph(c.kind === 'quest' ? 'star' : c.kind === 'npc' ? 'person' : 'pin', 14);
+        icon.innerHTML = glyph(c.kind === 'quest' ? 'diamond' : c.kind === 'npc' ? 'person' : 'pin', 14);
       }
       const label = m.lastElementChild as HTMLElement;
       if (label.textContent !== c.label) label.textContent = c.label;
@@ -516,23 +410,22 @@ export class Hud {
     if (this.compassCaption.textContent !== ahead) this.compassCaption.textContent = ahead;
   }
 
-  private updateQuest(t: HudData['tracked']): void {
+  /** Verfolgter Auftrag: Titel mit Entfernung zum Ziel, darunter die Ziele */
+  private updateQuest(d: HudData): void {
+    const t = d.tracked;
+    const mark = t ? (d.compass ?? []).find((c) => c.kind === 'quest' && c.dist !== undefined) : undefined;
+    const dist = mark?.dist !== undefined && mark.dist >= 8 ? `${Math.round(mark.dist / 5) * 5} m` : '';
+    if (this.changed('questdist', dist)) this.questDist.textContent = dist ? ` ${dist}` : '';
     const key = t ? JSON.stringify(t) : '';
     if (!this.changed('quest', key)) return;
-    if (!t) {
-      this.questBox.style.display = 'none';
-      this.questBox.replaceChildren();
-      return;
-    }
-    this.questBox.style.display = '';
-    const prevDone = new Set(Array.from(this.questBox.querySelectorAll('li.is-done')).map((li) => li.textContent));
-    const ul = h('ul', { class: 'hud-quest__list' });
-    for (const o of t.objectives) {
-      const li = h('li', { class: o.done ? 'is-done' : '' }, h('span', { class: 'hud-quest__mark', html: o.done ? glyph('check', 12) : '' }), h('span', { class: 'hud-quest__text', text: o.text }), o.progress ? h('span', { class: 'hud-quest__prog', text: o.progress }) : null);
-      if (o.done && !prevDone.has(li.textContent) && this.questBox.childElementCount) li.classList.add('is-new');
-      ul.appendChild(li);
-    }
-    this.questBox.replaceChildren(h('div', { class: 'hud-quest__label', html: `${glyph('scroll', 12)}<span>Verfolgter Auftrag</span>` }), h('div', { class: 'hud-quest__title', text: t.title }), ul);
+    this.questBox.style.display = t ? '' : 'none';
+    if (!t) return;
+    this.questTitle.textContent = t.title;
+    const open = t.objectives.filter((o) => !o.done);
+    this.questList.replaceChildren(
+      // erledigte Ziele stehen nur da, solange nichts Offenes übrig ist
+      ...(open.length ? open : t.objectives).map((o) => h('li', { class: o.done ? 'is-done' : '' }, h('span', { text: shortGoal(o.text) }), o.progress ? h('span', { class: 'hud-quest__prog', text: o.progress }) : null)),
+    );
   }
 
   // ───────────── Interaktionshinweis ─────────────
@@ -546,7 +439,7 @@ export class Hud {
       return;
     }
     this.prompt.className = `hud-prompt is-visible${p.enabled ? '' : ' is-disabled'}`;
-    this.prompt.innerHTML = `<kbd class="ui-key ui-key--big">${esc(p.key)}</kbd><div class="hud-prompt__text"><div class="hud-prompt__main">${esc(p.text)}</div>${p.sub ? `<div class="hud-prompt__sub">${esc(p.sub)}</div>` : ''}${!p.enabled && p.hint ? `<div class="hud-prompt__hint">${glyph('warn', 12)}<span>${esc(p.hint)}</span></div>` : ''}</div>`;
+    this.prompt.innerHTML = `<kbd class="ui-key">${esc(p.key)}</kbd><div><div class="hud-prompt__main">${esc(p.text)}</div>${!p.enabled && p.hint ? `<div class="hud-prompt__hint">${esc(p.hint)}</div>` : p.sub ? `<div class="hud-prompt__sub">${esc(p.sub)}</div>` : ''}</div>`;
   }
 
   // ───────────── Quest-Einblendung ─────────────
@@ -611,22 +504,19 @@ export class Hud {
       completed: 'Auftrag abgeschlossen',
       failed: 'Auftrag gescheitert',
     };
-    const icon: Record<QuestEvent['type'], string> = { started: 'scroll', updated: 'quill', completed: 'check', failed: 'cross' };
     let reward = '';
     if (e.type === 'completed' && e.reward) {
       const parts: string[] = [];
-      if (e.reward.gold && e.reward.gold > 0) parts.push(`<span class="hud-toast__gold">${goldCoinSvg(16)}<b>+${fmtNum(e.reward.gold)}</b> Gold</span>`);
-      if (e.reward.xp && e.reward.xp > 0) parts.push(`<span class="hud-toast__xp">${glyph('xp', 15)}<b>+${fmtNum(e.reward.xp)}</b> EP</span>`);
-      for (const it of e.reward.items ?? []) parts.push(`<span class="hud-toast__item">${it.qty > 1 ? `${it.qty}× ` : ''}${esc(ITEM_MAP[it.id]?.name ?? it.id)}</span>`);
-      if (parts.length) reward = `<div class="hud-toast__reward"><span class="hud-toast__rlabel">Belohnung</span>${parts.join('')}</div>`;
+      if (e.reward.gold && e.reward.gold > 0) parts.push(`<span>${goldCoinSvg(18)}${fmtNum(e.reward.gold)} Gold</span>`);
+      if (e.reward.xp && e.reward.xp > 0) parts.push(`<span>${fmtNum(e.reward.xp)} EP</span>`);
+      for (const it of e.reward.items ?? []) parts.push(`<span>${it.qty > 1 ? `${it.qty}× ` : ''}${esc(ITEM_MAP[it.id]?.name ?? it.id)}</span>`);
+      if (parts.length) reward = `<div class="hud-toast__reward">${parts.join('')}</div>`;
     }
-    // ganze Sätze statt eines Schnitts mitten im Wort; die Anzeigedauer richtet sich nach der Länge
-    const text = wholeSentences(e.text, 250);
     this.toast.className = `hud-toast hud-toast--${e.type}`;
-    this.toast.innerHTML = `<div class="hud-toast__icon">${glyph(icon[e.type], 22)}</div><div class="hud-toast__body"><div class="hud-toast__head">${head[e.type]}</div><div class="hud-toast__title">${esc(e.title)}</div><div class="hud-toast__text">${esc(text)}</div>${reward}</div>`;
+    this.toast.innerHTML = `<div class="hud-toast__head">${head[e.type]}</div><div class="hud-toast__title">${esc(e.title)}</div>${reward}`;
     void this.toast.offsetWidth;
     this.toast.classList.add('is-visible');
-    const dur = Math.max(e.type === 'updated' ? 5200 : 6500, readingTime(`${e.title} ${text}`));
+    const dur = reward ? 5600 : 3800;
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
       this.toast.classList.remove('is-visible');
@@ -646,13 +536,12 @@ export class Hud {
   private showBanner(title: string, sub?: string): void {
     window.clearTimeout(this.bannerTimer);
     this.bannerEl.className = 'hud-banner';
-    this.bannerEl.innerHTML = `<div class="hud-banner__orn"></div><div class="hud-banner__title">${esc(title)}</div>${sub ? `<div class="hud-banner__sub">${esc(sub)}</div>` : ''}<div class="hud-banner__orn hud-banner__orn--b"></div>`;
+    this.bannerEl.innerHTML = `<div class="hud-banner__title">${esc(title)}</div>${sub ? `<div class="hud-banner__sub">${esc(sub)}</div>` : ''}`;
     void this.bannerEl.offsetWidth;
     this.bannerEl.classList.add('is-visible');
     this.bannerTimer = window.setTimeout(() => {
       this.bannerEl.classList.remove('is-visible');
-      this.bannerEl.classList.add('is-out');
-      // Ausblenden dauert 1,3 s; danach die nächste Einblendung
+      // erst ausblenden, dann die nächste Einblendung
       this.bannerTimer = window.setTimeout(() => this.nextToast(), 900);
     }, 3800);
   }
@@ -692,7 +581,7 @@ export class Notifier {
       this.schedule(last, k);
       return;
     }
-    const icon = k === 'gold' ? goldCoinSvg(18) : glyph(NOTE_ICON[k], 16);
+    const icon = k === 'gold' ? goldCoinSvg(18) : glyph(NOTE_ICON[k], 17);
     const note = h('div', { class: `ui-note ui-note--${k}`, role: k === 'error' ? 'alert' : 'status' });
     note.dataset.text = text;
     note.dataset.kind = k;

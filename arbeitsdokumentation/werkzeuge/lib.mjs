@@ -42,7 +42,7 @@ export async function start(url, out, { quality = 'high', size = [1280, 720], cl
     const input = page.locator('.cr__name').first();
     if (!(await input.isVisible())) await page.locator('.cr__tabs button').first().click();
     await page.locator('.cr__name').first().fill(name);
-    await page.locator('.cr__start').first().click();
+    await page.locator('.cr__tabs button').last().click(); await page.locator('.cr__start').first().click();
     await page.waitForFunction(() => window.__game.debug.mode() === 'playing' && !!window.__game.debug.state(), undefined, { timeout: 120000 });
     await frames(6);
   };

@@ -1,0 +1,515 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Vor dem Spiel: Hauptmenü, Pause, Laden, Charaktererschaffung
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.scr-menu,
+.scr-creator,
+.scr-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
+
+.ui-layers {
+  z-index: 30;
+}
+
+.hud {
+  z-index: 5;
+}
+
+/* ───────────── Hauptmenü und Pause ───────────── */
+
+.scr-menu {
+  pointer-events: auto;
+  background: linear-gradient(90deg, rgba(var(--slate-rgb), 0.88), rgba(var(--slate-rgb), 0.66) 30%, rgba(var(--slate-rgb), 0) 62%);
+}
+
+/* Solange ein Fenster offen ist, tritt das Menü zurück */
+.ui-has-modal .scr-menu .mm__column,
+.ui-has-modal .scr-menu .mm__version {
+  visibility: hidden;
+}
+
+.mm__column {
+  position: absolute;
+  left: max(var(--pad), calc(var(--vw) * 0.075));
+  top: 50%;
+  width: 440px;
+  max-width: calc(var(--vw) - 2 * var(--pad));
+  transform: translateY(-50%);
+}
+
+.mm__title {
+  font-weight: 800;
+  font-size: 68px;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+
+.mm__sub {
+  margin: 12px 0 46px 3px;
+  color: var(--lime-2);
+  font-size: 20px;
+}
+
+.mm__pause {
+  margin: 0 0 26px;
+  font-weight: 800;
+  font-size: 44px;
+  line-height: 1.1;
+}
+
+.mm__list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 320px;
+  margin-left: -16px;
+}
+
+.mm__group {
+  display: flex;
+  flex-direction: column;
+  margin: 12px 0;
+}
+
+.mm__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 7px 16px 8px;
+  border-radius: var(--r);
+  font-weight: 500;
+  font-size: 25px;
+  line-height: 1.25;
+}
+
+.mm__item:hover:not(:disabled),
+.mm__item:focus-visible {
+  background: var(--lime);
+  color: var(--slate);
+  outline: none;
+}
+
+.mm__item:disabled {
+  color: var(--lime-3);
+}
+
+.mm__key {
+  color: var(--lime-3);
+  font-size: 16px;
+}
+
+.mm__item:hover .mm__key,
+.mm__item:focus-visible .mm__key {
+  color: rgba(27, 36, 48, 0.7);
+}
+
+.mm__msg {
+  margin-top: 18px;
+  color: var(--red-soft);
+}
+
+.mm__version {
+  position: absolute;
+  right: 28px;
+  bottom: 22px;
+  color: var(--lime-2);
+  font-size: 15px;
+  text-shadow: var(--shadow-text);
+}
+
+.ui-win--pause {
+  background: linear-gradient(90deg, rgba(var(--slate-rgb), 0.95), rgba(var(--slate-rgb), 0.84) 34%, rgba(var(--slate-rgb), 0.42) 70%);
+}
+
+.ui-win--pause .mm__item {
+  font-size: 22px;
+}
+
+/* ───────────── Laden ───────────── */
+
+.scr-loading {
+  z-index: 100;
+  background: var(--slate);
+  pointer-events: auto;
+}
+
+.ld__center {
+  position: absolute;
+  left: max(var(--pad), calc(var(--vw) * 0.075));
+  top: 50%;
+  width: 480px;
+  max-width: calc(var(--vw) - 2 * var(--pad));
+  transform: translateY(-50%);
+}
+
+.ld__track {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(var(--lime-rgb), 0.18);
+  overflow: hidden;
+}
+
+.ld__fill {
+  height: 100%;
+  background: var(--lime);
+  transition: width 0.25s;
+}
+
+.ld__text {
+  margin-top: 12px;
+  color: var(--lime-3);
+}
+
+.ld__tip {
+  position: absolute;
+  left: max(var(--pad), calc(var(--vw) * 0.075));
+  bottom: 48px;
+  max-width: 560px;
+  color: var(--lime-2);
+}
+
+/* ───────────── Charaktererschaffung ───────────── */
+
+.scr-creator {
+  display: flex;
+  pointer-events: auto;
+}
+
+.cr__panel {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 600px;
+  max-width: 56%;
+  padding: 34px 44px 28px max(28px, calc(var(--vw) * 0.035));
+  background: rgba(var(--slate-rgb), 0.93);
+}
+
+.cr__tabs {
+  flex: none;
+  margin-bottom: 22px;
+}
+
+.cr__tabs .ui-tabs {
+  gap: 4px 17px;
+}
+
+.cr__tabs .is-todo::after {
+  content: '';
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lamp);
+}
+
+.cr__content {
+  flex: 1;
+  min-height: 0;
+  margin-right: -20px;
+  padding: 0 20px 26px 0;
+  scroll-padding: 12px 0 34px;
+  overflow-y: auto;
+  /* langer Text läuft unten weich aus, statt mitten in der Zeile abzubrechen */
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+}
+
+.cr__error {
+  display: none;
+  margin-top: 14px;
+  color: var(--red-soft);
+}
+
+.cr__error.is-visible {
+  display: block;
+}
+
+.cr__foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.cr__back {
+  margin-left: -10px;
+}
+
+.cr__gap {
+  flex: 1;
+}
+
+.cr__namerow {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.cr__namerow .ui-btn {
+  min-height: 44px;
+}
+
+/* Auswahlfelder (Volk, Klasse, Hintergrund, Talent) */
+.opts {
+  display: grid;
+  gap: 2px 8px;
+}
+
+.opts--2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.opt {
+  min-height: 40px;
+  padding: 7px 14px;
+  border-radius: var(--r);
+  font-weight: 500;
+  font-size: 17px;
+}
+
+.opt:hover:not(:disabled) {
+  background: var(--fill-2);
+}
+
+.opt:disabled {
+  color: var(--lime-3);
+}
+
+.opt.is-active,
+.opt.is-active:hover {
+  background: var(--lime);
+  color: var(--slate);
+}
+
+.cr__races {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+}
+
+.cr__race {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 6px 12px 6px 8px;
+}
+
+.cr__raceface {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.cr__raceface canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cr__sec {
+  margin-bottom: 20px;
+}
+
+.cr__sectitle {
+  margin-bottom: 7px;
+  color: var(--lime-3);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.cr__sec .set__slider {
+  width: 100%;
+}
+
+.cr__note {
+  color: var(--lime-3);
+  font-size: 15px;
+}
+
+.cr__note--top {
+  margin-bottom: 12px;
+}
+
+.ui-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 5px;
+}
+
+.ui-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.ui-swatch.is-active {
+  box-shadow: 0 0 0 3px var(--slate), 0 0 0 5px var(--lime);
+}
+
+/* Beschreibung der Auswahl */
+.hero-detail {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.stp__side .hero-detail {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.hero-detail__name {
+  margin-bottom: 4px;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.hero-detail__sub {
+  color: var(--lime-2);
+}
+
+.cr__content > .hero-detail:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin: 16px 0;
+}
+
+.hero-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.hero-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 14px;
+  padding: 5px 0;
+}
+
+.csh__read + .hero-row {
+  margin-top: 12px;
+}
+
+.hero-row__label {
+  color: var(--lime-3);
+}
+
+.hero-valid {
+  margin-top: 18px;
+  color: var(--lamp);
+}
+
+.hero-valid:first-child {
+  margin: 0 0 18px;
+}
+
+/* Bühne */
+.cr__stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.cr__stage.is-dragging {
+  cursor: grabbing;
+}
+
+.cr__plate {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 84px;
+  text-align: center;
+  text-shadow: var(--shadow-text);
+  pointer-events: none;
+}
+
+.cr__platename {
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+.cr__platesub {
+  color: var(--lime-2);
+  font-size: 17px;
+}
+
+.cr__views {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  display: flex;
+  gap: 4px;
+  transform: translateX(-50%);
+}
+
+.cr__views .ui-choice {
+  background: rgba(var(--slate-rgb), 0.66);
+}
+
+.cr__views .ui-choice.is-active {
+  background: var(--lime);
+}
+
+@media (max-width: 1100px), (max-height: 640px) {
+  .mm__title {
+    font-size: 48px;
+  }
+
+  .mm__sub {
+    margin-bottom: 24px;
+  }
+
+  .mm__item {
+    font-size: 20px;
+    padding-block: 5px;
+  }
+
+  .ui-win--pause .mm__item {
+    font-size: 18px;
+    padding-block: 3px;
+  }
+
+  .mm__group {
+    margin: 6px 0;
+  }
+
+  .cr__tabs .ui-tabs {
+    gap: 4px 12px;
+  }
+
+  .cr__tabs .ui-tab {
+    font-size: 14px;
+  }
+
+  .cr__panel {
+    width: 480px;
+    padding: 18px 24px 16px;
+  }
+}

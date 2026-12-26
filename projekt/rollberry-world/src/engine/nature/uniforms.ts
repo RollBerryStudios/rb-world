@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export type Quality = 'low' | 'medium' | 'high';
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
 /**
  * Gemeinsame Uniforms der Natur-Shader (Wind, Wasser, Rauch, Wolken).

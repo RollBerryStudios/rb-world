@@ -61,7 +61,7 @@ goliath: {
 
 Die Fähigkeiten erhalten ihre Freischaltstufe in `src/data/hero/abilities.ts` (`unlock: { class: 'druid', level: 3 }`).
 Generator, Heldenbogen, Stufenaufstieg, Fähigkeitenleiste und Dialogbedingungen (`{ class: 'druid' }`) übernehmen
-die Klasse automatisch. Ein Klassenwappen für die Oberfläche: `classEmblemHtml` in `src/ui/abilityIcons.ts`.
+die Klasse automatisch. Farbe der Fähigkeitssymbole: `src/ui/abilityIcons.ts`.
 
 ### Hintergründe und Talente
 

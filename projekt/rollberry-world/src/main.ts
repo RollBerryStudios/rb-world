@@ -17,7 +17,7 @@ const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const root = document.getElementById('ui-root') as HTMLElement;
 
 // Grafikleistung grob einstufen (kurzlebiger Prüfkontext) – Startwert der Einstellung „Automatisch“.
-// `?quality=low|medium|high` gibt die automatische Stufe vor (Messläufe, Fehlersuche).
+// `?quality=low|medium|high|ultra` gibt die automatische Stufe vor (Messläufe, Fehlersuche).
 const gpu = probeGpu();
 
 if (!gpu) {
@@ -25,7 +25,7 @@ if (!gpu) {
 } else {
   const forced = new URLSearchParams(location.search).get('quality');
   // vorgegebene Stufe: keine automatische Anhebung darüber hinaus (Messläufe sollen bei ihrer Stufe bleiben)
-  if (forced === 'low' || forced === 'medium' || forced === 'high') setAutoQuality(forced as Quality, 'Per Adresse vorgegeben', forced as Quality);
+  if (forced === 'low' || forced === 'medium' || forced === 'high' || forced === 'ultra') setAutoQuality(forced as Quality, 'Per Adresse vorgegeben', forced as Quality);
   else {
     const guess = classifyGpu(gpu);
     setAutoQuality(guess.tier, guess.reason, guess.ceiling);

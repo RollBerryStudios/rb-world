@@ -7,6 +7,7 @@ import type { ColliderIndex, GroundInfo } from './ground';
 import { grassTuftGeometry } from './plants';
 import type { Quality } from './uniforms';
 import { createVegMaterials, type VegMaterials } from './vegmat';
+import { plazaLift } from './ground_decals';
 
 const CHUNK = 8;
 
@@ -195,7 +196,7 @@ export class GrassField {
     // Kapazität für den ungünstigsten Fall (volle Grasdichte überall, dichteste Stufe):
     // nah = volle Scheibe bis near + Abstand + Rand, fern = Ring mit 1/d² → 2π·n²·ln(R/n)
     let capNear = 0, capFar = 0;
-    for (const q of ['high', 'medium', 'low'] as Quality[]) {
+    for (const q of ['ultra', 'high', 'medium', 'low'] as Quality[]) {
       const g = grassParams(q);
       const per = 1 / (g.spacing * g.spacing);
       const n = g.near + FAR_TUFT_OFFSET + KEEP_MARGIN;
@@ -273,7 +274,7 @@ export class GrassField {
         const meadow = info.sample(info.meadow, x, z);
         const forest = info.sample(info.forest, x, z);
         const sc = (0.27 + r2 * 0.17) * (0.72 + 0.5 * meadow) * (1 - forest * 0.25) * (0.5 + 0.5 * Math.min(1, d * 1.35));
-        p.set(x, hf.heightAt(x, z), z);
+        p.set(x, hf.heightAt(x, z) + plazaLift(hf.layout.plazas, x, z), z);
         q.setFromAxisAngle(up, r3 * Math.PI * 2);
         s.set(0.2 + sc * 0.55, sc * (0.8 + r4 * 0.6), 0.2 + sc * 0.55);
         m.compose(p, q, s);

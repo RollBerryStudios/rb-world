@@ -43,7 +43,8 @@ export const DEFAULT_SETTINGS: Settings = {
   fov: 62,
   mouseSensitivity: 1,
   invertY: false,
-  showCompass: true,
+  showCompass: false,
+  uiVersion: 2,
   showMinimap: true,
   showFps: false,
   difficulty: 'normal',
@@ -83,9 +84,12 @@ export function loadSettings(): Settings {
  */
 export function migrateSettings(s: Partial<Settings>): Partial<Settings> {
   if (!s || typeof s !== 'object') return {};
-  if (typeof s.autoQuality === 'boolean') return s;
-  const manual = s.quality === 'low' || s.quality === 'medium';
-  return { ...s, autoQuality: !manual };
+  let out = s;
+  if (typeof s.autoQuality !== 'boolean') out = { ...out, autoQuality: !(s.quality === 'low' || s.quality === 'medium') };
+  // 3.5: Der Kompass ist aus, bis man ihn einschaltet (Übersichtskarte und Entfernung zeigen den Weg). Er war vorher
+  // immer an, der gespeicherte Wert sagt also nichts über eine eigene Wahl.
+  if (s.uiVersion === undefined) out = { ...out, showCompass: false, uiVersion: 2 };
+  return out;
 }
 
 /** Bei „Automatisch“ die erkannte Stufe einsetzen (ohne Erkennung bleibt die gespeicherte Stufe) */
@@ -111,13 +115,14 @@ export function sanitizeSettings(s: Partial<Settings>): Settings {
     musicVolume: num(s.musicVolume, d.musicVolume, 0, 1),
     ambientVolume: num(s.ambientVolume, d.ambientVolume, 0, 1),
     effectsVolume: num(s.effectsVolume, d.effectsVolume, 0, 1),
-    quality: s.quality === 'low' || s.quality === 'medium' || s.quality === 'high' ? s.quality : d.quality,
+    quality: s.quality === 'low' || s.quality === 'medium' || s.quality === 'high' || s.quality === 'ultra' ? s.quality : d.quality,
     autoQuality: typeof s.autoQuality === 'boolean' ? s.autoQuality : (d.autoQuality ?? true),
     renderScale: num(s.renderScale, d.renderScale, 0.5, 1),
     fov: num(s.fov, d.fov, 50, 90),
     mouseSensitivity: num(s.mouseSensitivity, d.mouseSensitivity, 0.25, 3),
     invertY: typeof s.invertY === 'boolean' ? s.invertY : d.invertY,
     showCompass: typeof s.showCompass === 'boolean' ? s.showCompass : d.showCompass,
+    uiVersion: 2,
     showMinimap: typeof s.showMinimap === 'boolean' ? s.showMinimap : d.showMinimap,
     showFps: typeof s.showFps === 'boolean' ? s.showFps : d.showFps,
     difficulty: s.difficulty === 'story' || s.difficulty === 'normal' || s.difficulty === 'hard' ? s.difficulty : d.difficulty,

@@ -733,8 +733,9 @@ export class DialogDirector {
    * Gesichtslicht wie beim Film (Aufhelllicht): weiches Licht von der Kameraseite, leicht von oben und seitlich, auf
    * das Gesicht, das in der Einstellung der Kamera zugewandt in der Bildmitte steht. Rückgabe: Stärke 0…1 (weich
    * ein- und ausgeblendet), Position in `out`. Das Spiel setzt es auf einen Platz des vorhandenen Punktlicht-Pools.
+   * Mit `side` (Stufe „Ultra“, dort wirft es Schatten): 45° seitlich und höher, auf der helleren Seite des Raums.
    */
-  keyLight(dt: number, camera: THREE.Camera, out: THREE.Vector3): number {
+  keyLight(dt: number, camera: THREE.Camera, out: THREE.Vector3, side?: (head: THREE.Vector3, sx: number, sz: number) => 1 | -1): number {
     const on = !!this.npc && !!this.player && this.cinematic && this.camera.active;
     this.keyW = on ? Math.min(1, this.keyW + dt * 2.5) : Math.max(0, this.keyW - dt * 3);
     if (this.keyW <= 0) return 0;
@@ -760,16 +761,31 @@ export class DialogDirector {
       _c.y = 0;
       if (_c.lengthSq() < 1e-6) _c.set(0, 0, 1);
       _c.normalize();
+      if (this.keyHead.distanceToSquared(head) > 0.25 || !this.keySide) this.keySide = side?.(head, -_c.z, _c.x) ?? 1;
+      this.keyHead.copy(head);
+      if (side) {
+        this.keyPos.copy(head).addScaledVector(_c, 0.85);
+        this.keyPos.x += -_c.z * 0.85 * this.keySide;
+        this.keyPos.z += _c.x * 0.85 * this.keySide;
+        this.keyPos.y += 0.6;
+        return this.keyOut(out);
+      }
       // vor dem Gesicht Richtung Kamera, 35 cm zur Seite, 40 cm höher (weiches Modellierlicht)
       this.keyPos.copy(head).addScaledVector(_c, 1.05);
       this.keyPos.x += -_c.z * 0.35;
       this.keyPos.z += _c.x * 0.35;
       this.keyPos.y += 0.4;
     }
+    return this.keyOut(out);
+  }
+  private keyOut(out: THREE.Vector3): number {
     out.copy(this.keyPos);
     const k = this.keyW;
     return k * k * (3 - 2 * k);
   }
+  /** Kopf, dem das Gesichtslicht gilt */
+  readonly keyHead = new THREE.Vector3(0, -1000, 0);
+  private keySide: 0 | 1 | -1 = 0;
 
   /** Gespräch beenden: Figuren lösen, Kamera blendet zurück */
   end(): Promise<void> {

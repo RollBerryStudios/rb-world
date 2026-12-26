@@ -86,8 +86,10 @@ export function createFlapMaterial(color: THREE.ColorRepresentation, key: string
           transformed.y += abs(transformed.x) * aFlap.x;
         }`,
       );
+    // Deckung 0 = schnell und klein: kein Verlauf in der Kantenglättung über mehrere Bilder (post/ultra.ts), keine Verdeckung
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.0;');
   };
-  m.customProgramCacheKey = () => `ambient-flap-${key}`;
+  m.customProgramCacheKey = () => `ambient-flap2-${key}`;
   return m;
 }
 

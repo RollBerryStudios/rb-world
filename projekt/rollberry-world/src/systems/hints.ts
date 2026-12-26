@@ -71,7 +71,7 @@ export const HINTS: HintDef[] = [
     id: 'quests',
     priority: 50,
     when: (c) => c.activeQuests > 0,
-    text: () => `Deine Aufträge stehen im Tagebuch (${keyOf('journal')}). Den Weg zum Ziel zeigen der Stern auf dem Kompass und die Karte (${keyOf('map')}).`,
+    text: () => `Deine Aufträge stehen im Tagebuch (${keyOf('journal')}). Den Weg zum Ziel zeigen die Raute auf der Übersichtskarte und die Karte (${keyOf('map')}).`,
   },
   {
     id: 'overloaded',

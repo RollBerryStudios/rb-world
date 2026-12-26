@@ -47,7 +47,7 @@ export interface CombatFxOptions {
   /** Bodenhöhe für Markierungen (Gelände); sonst die y-Koordinate der übergebenen Punkte */
   groundAt?: (x: number, z: number) => number;
   /** 'low' halbiert die Partikelzahlen */
-  quality?: 'low' | 'medium' | 'high';
+  quality?: 'low' | 'medium' | 'high' | 'ultra';
 }
 
 // ───────────────────────────── Hilfen ─────────────────────────────

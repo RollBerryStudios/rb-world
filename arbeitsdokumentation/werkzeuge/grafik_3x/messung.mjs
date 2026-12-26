@@ -22,7 +22,7 @@ const tt = page.locator('.cr__tabs button', { hasText: 'Talent' }).first();
 if (await tt.count()) { await tt.click(); const o = page.locator('.hero-tpick__opt:not([disabled])').first(); if (await o.count()) await o.click(); }
 if (!(await page.locator('.cr__name').first().isVisible())) await page.locator('.cr__tabs button').first().click();
 await page.locator('.cr__name').first().fill('Alrik');
-const t1 = Date.now(); await page.locator('.cr__start').first().click();
+const t1 = Date.now(); await page.locator('.cr__tabs button').last().click(); await page.locator('.cr__start').first().click();
 await page.waitForFunction(() => window.__game.debug.mode() === 'playing' && !!window.__game.debug.state(), undefined, { timeout: 120000 });
 const start = Date.now() - t1; await frames(3);
 const X = 'eichenfurt.exterior', out = [];

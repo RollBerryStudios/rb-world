@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FrameLimiter } from '../src/engine/perf/frameLimiter';
 import { InstanceGuard } from '../src/instanceGuard';
 import { beginLaunch, endLaunch, markRunning } from '../src/launchGuard';
@@ -187,9 +187,8 @@ describe('Nur ein spielender Tab', () => {
     const ch = name();
     const a = new InstanceGuard(ch);
     const b = new InstanceGuard(ch);
-    await tick();
-    expect(a.otherTabs).toBe(1);
-    expect(b.otherTabs).toBe(1);
+    // warten, bis beide sich gemeldet haben – eine feste Zeit reichte auf einem ausgelasteten Rechner nicht immer
+    await vi.waitFor(() => expect([a.otherTabs, b.otherTabs]).toEqual([1, 1]), { timeout: 3000, interval: 10 });
     const log: string[] = [];
     a.onTakenOver = () => log.push('a sichert');
     await b.claim(2000);

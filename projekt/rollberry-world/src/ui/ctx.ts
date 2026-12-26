@@ -2,7 +2,7 @@
  * Gemeinsame Typen der UI-Module (Ebenenstapel und UI-Kontext).
  */
 import type { SfxId } from '../engine/audio';
-import type { NotifyKind, PanelId, UIGameApi } from './api';
+import type { HudData, NotifyKind, PanelId, UIGameApi } from './api';
 import type { Tooltip } from './dom';
 
 export type LayerKind = 'panel' | 'dialog' | 'trade' | 'container' | 'document' | 'confirm';
@@ -47,10 +47,14 @@ export interface UICtx {
   notify(text: string, kind?: NotifyKind): void;
   /** Panel über dem aktuellen öffnen (z. B. Einstellungen aus dem Pausenmenü) */
   openSubPanel(id: PanelId): void;
+  /** Zu einem anderen Spielfenster wechseln (Kopfzeile von Inventar, Held, Tagebuch, Karte) */
+  switchPanel(id: PanelId): void;
   sound(id: SfxId): void;
   isInGame(): boolean;
   /** Einstellungen wurden geändert (HUD aktualisiert Kompass/FPS) */
   settingsChanged(): void;
+  /** Zuletzt angezeigte Spielwerte (Ort, Uhrzeit, Gold …) */
+  hud(): HudData | null;
   /** Wird der Held gerade von Kreaturen verfolgt? (letzter HUD-Stand) */
   isNoticed(): boolean;
 }

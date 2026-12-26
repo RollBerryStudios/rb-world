@@ -1,5 +1,5 @@
 // Einzeldatei per file:// starten, Stufe setzen, Konsolenfehler und Netzanfragen zählen.
-// node start_stufen.mjs <einzeldatei.html> <high|medium|low>
+// node start_stufen.mjs <einzeldatei.html> <ultra|high|medium|low>
 import { open } from './lib.mjs';
 import { pathToFileURL } from 'node:url';
 const q = process.argv[3], { browser, page, errors } = await open(pathToFileURL(process.argv[2]).href, { size: [960, 540] });

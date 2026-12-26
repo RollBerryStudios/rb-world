@@ -37,7 +37,7 @@ if (await tab('Talent')) { await page.locator('.hero-tpick__opt:not([disabled])'
 const input = page.locator('.cr__name').first();
 if (!(await input.isVisible())) await page.locator('.cr__tabs button').first().click();
 await page.locator('.cr__name').first().fill('Alrik');
-await page.locator('.cr__start').first().click();
+await page.locator('.cr__tabs button').last().click(); await page.locator('.cr__start').first().click();
 await page.waitForFunction(() => window.__game.debug.mode() === 'playing' && !!window.__game.debug.state(), undefined, { timeout: 120000 });
 await frames(6);
 

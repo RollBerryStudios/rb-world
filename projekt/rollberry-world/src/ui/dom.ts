@@ -290,7 +290,7 @@ export function statLines(def: ItemDef): string[] {
 
 export function categoryLine(def: ItemDef): string {
   const cat = CATEGORY_LABELS[def.category] ?? def.category;
-  if (def.category === 'equipment' && def.slot) return `${cat} · ${SLOT_LABELS[def.slot] ?? def.slot}`;
+  if (def.category === 'equipment' && def.slot) return `${cat}, ${SLOT_LABELS[def.slot] ?? def.slot}`;
   return cat;
 }
 
@@ -336,6 +336,7 @@ const GLYPHS: Record<string, string> = {
   book: '<path d="M3.5 5.5c3-.8 6-.6 8.5 1.2v13c-2.5-1.8-5.5-2-8.5-1.2zM20.5 5.5c-3-.8-6-.6-8.5 1.2v13c2.5-1.8 5.5-2 8.5-1.2z" fill="currentColor"/>',
   gear: '<path d="M10.3 2.5h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.5.5v3.4l-2.5.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9-2.5-.5v-3.4l2.5-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z" fill="currentColor"/><circle cx="12" cy="12" r="3.3" fill="#1a0f0a"/>',
   map: '<path d="M3 6l6-2.5 6 2.5 6-2.5v14.5L15 20.5l-6-2.5L3 20.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 3.5v14.5M15 6v14.5" stroke="currentColor" stroke-width="1.6"/>',
+  diamond: '<path d="M12 3.5 20.5 12 12 20.5 3.5 12z" fill="currentColor"/>',
   pin: '<path d="M12 21.5s-6.5-6.4-6.5-11.3a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11.3-6.5 11.3z" fill="currentColor"/><circle cx="12" cy="10" r="2.4" fill="#1a0f0a"/>',
   plus: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
   minus: '<path d="M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',

@@ -1,45 +1,36 @@
 /**
- * Handelsfenster: Angebot des Händlers, eigener Rucksack, Detail mit Mengenwahl, Kaufen/Verkaufen.
+ * Handel: eine Liste (Kaufen oder Verkaufen), daneben der gewählte Gegenstand mit Menge und Preis.
  */
 import { ITEM_MAP } from '../data/items';
 import { spaceFor } from '../systems/inventory';
 import type { ActionResult } from '../systems/state';
 import type { TradeOfferUI, TradeSellableUI } from './api';
 import type { Layer, UICtx } from './ctx';
-import { button, categoryLine, esc, fmtNum, glyph, goldHtml, h, itemTipHtml, setRichTip, statLines } from './dom';
+import { button, esc, fmtNum, goldHtml, h, itemTipHtml, setRichTip, statLines } from './dom';
 import { iconSvg } from './icons';
-import { QtySelector, createWindow } from './modal';
+import { itemDetail } from './inventory';
+import { QtySelector, createWindow, tabs } from './modal';
 
 type Side = 'buy' | 'sell';
 
 export function createTrade(ctx: UICtx, merchantId: string): Layer {
   const api = ctx.api;
+  let side: Side = 'buy';
   let sel: { side: Side; item: string } | null = null;
   let busy = false;
   let offers: TradeOfferUI[] = [];
   let sellables: TradeSellableUI[] = [];
   let merchant = { name: 'Händler', npcName: '', gold: 0, modifiers: [] as string[] };
 
-  const win = createWindow({ title: 'Handel', cls: 'trade', icon: 'scales', onClose: () => layer.requestClose() });
+  const win = createWindow({ title: 'Handel', cls: 'trade', onClose: () => layer.requestClose() });
   const goldBox = h('div', { class: 'trd__golds' });
   win.headExtra.appendChild(goldBox);
-  const mods = h('div', { class: 'trd__mods' });
-  const offerList = h('div', { class: 'trd__list', role: 'listbox', 'aria-label': 'Angebot des Händlers' });
-  const sellList = h('div', { class: 'trd__list', role: 'listbox', 'aria-label': 'Dein Rucksack' });
-  const offerHead = h('h3', { class: 'ui-heading trd__colhead' });
-  const sellHead = h('h3', { class: 'ui-heading trd__colhead', html: `${glyph('bag', 15)}<span>Dein Rucksack</span>` });
-  const capInfo = h('div', { class: 'trd__cap' });
-  const center = h('div', { class: 'trd__center parch' });
-  win.body.append(
-    mods,
-    h(
-      'div',
-      { class: 'trd' },
-      h('section', { class: 'trd__col trd__col--buy' }, offerHead, offerList),
-      center,
-      h('section', { class: 'trd__col trd__col--sell' }, sellHead, sellList, capInfo),
-    ),
-  );
+  const tabsHost = h('div', { class: 'trd__tabs' });
+  const list = h('div', { class: 'trd__list lst', role: 'listbox' });
+  const capInfo = h('div', { class: 'inv__cap' });
+  const center = h('div', { class: 'trd__center' });
+  win.body.append(h('div', { class: 'trd' }, h('div', { class: 'trd__side' }, tabsHost, list), center));
+  win.foot.prepend(capInfo);
 
   const qty = new QtySelector(1, 1);
   const totalEl = h('div', { class: 'trd__total' });
@@ -70,53 +61,68 @@ export function createTrade(ctx: UICtx, merchantId: string): Layer {
     return spaceFor(st.inventory, itemId, cap.capacity);
   }
 
-  function row(side: Side, item: string, qtyText: string, price: number, disabled: boolean, reason?: string): HTMLButtonElement {
+  function row(item: string, sub: string, price: number, reason?: string): HTMLButtonElement {
     const def = ITEM_MAP[item];
-    const active = sel?.side === side && sel.item === item;
-    const b = h('button', { class: `trd__row${active ? ' is-active' : ''}${disabled ? ' is-disabled' : ''}`, type: 'button', role: 'option', 'aria-selected': active ? 'true' : 'false', 'data-item': item, 'data-side': side });
-    b.innerHTML = `<span class="trd__ricon ui-slot--${def?.category ?? 'material'}">${def ? iconSvg(def.icon, 34) : ''}</span><span class="trd__rtext"><span class="trd__rname">${esc(def?.name ?? item)}</span><span class="trd__rsub">${esc(qtyText)}${disabled && reason ? ` · <span class="trd__rreason">${esc(reason)}</span>` : ''}</span></span><span class="trd__rprice">${price > 0 ? goldHtml(price, 15) : '<span class="muted">–</span>'}</span>`;
+    const active = sel?.item === item;
+    const b = h('button', { class: `trd__row lst__row${active ? ' is-active' : ''}${reason ? ' is-disabled' : ''}`, type: 'button', role: 'option', 'aria-selected': active ? 'true' : 'false', 'data-item': item, 'data-side': side });
+    b.innerHTML = `<span class="lst__icon">${def ? iconSvg(def.icon, 36) : ''}</span><span class="lst__main"><span class="trd__rname lst__name">${esc(def?.name ?? item)}</span><span class="lst__sub">${esc(reason ?? sub)}</span></span><span class="lst__value">${price > 0 ? goldHtml(price, 17) : ''}</span>`;
     setRichTip(b, () => itemTipHtml(item, { note: reason, noteBad: !!reason }));
-    b.addEventListener('click', () => {
-      if (sel?.side === side && sel.item === item) return;
-      sel = { side, item };
-      qty.set(1, false);
-      ctx.sound('ui_click');
-      renderLists();
-      renderCenter();
-    });
+    b.addEventListener('click', () => pick(item));
     return b;
   }
 
-  function renderHeader(): void {
-    win.setTitle(merchant.name, merchant.npcName || undefined);
-    goldBox.innerHTML = `<div class="trd__goldbox" data-tip="Gold des Händlers – mehr kann er dir nicht bezahlen"><span class="trd__goldlabel">Händler</span>${goldHtml(merchant.gold, 18)}</div><div class="trd__goldbox trd__goldbox--mine" data-tip="Dein Gold"><span class="trd__goldlabel">Du</span>${goldHtml(playerGold(), 18)}</div>`;
-    mods.replaceChildren();
-    if (merchant.modifiers.length) {
-      mods.appendChild(h('span', { class: 'trd__modlabel', text: 'Preise:' }));
-      for (const m of merchant.modifiers) mods.appendChild(h('span', { class: 'ui-chip ui-chip--gold', html: `${glyph('star', 12)}<span>${esc(m)}</span>` }));
-      mods.style.display = '';
-    } else mods.style.display = 'none';
-    offerHead.innerHTML = `${glyph('chest', 15)}<span>Angebot${merchant.npcName ? ` von ${esc(merchant.npcName.split(' ')[0])}` : ''}</span>`;
+  function pick(item: string | undefined): void {
+    if (!item || (sel?.side === side && sel.item === item)) return;
+    sel = { side, item };
+    qty.set(1, false);
+    ctx.sound('ui_click');
+    renderList();
+    renderCenter();
+    list.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
   }
 
-  function renderLists(): void {
-    const s1 = offerList.scrollTop;
-    const s2 = sellList.scrollTop;
-    offerList.replaceChildren();
-    sellList.replaceChildren();
-    const gold = playerGold();
-    if (!offers.length) offerList.appendChild(h('p', { class: 'ui-empty', text: 'Der Händler hat derzeit nichts zu verkaufen.' }));
-    for (const o of offers) {
-      const tooExpensive = o.price > gold;
-      offerList.appendChild(row('buy', o.item, `Vorrat: ${o.qty}`, o.price, tooExpensive, tooExpensive ? 'zu teuer' : undefined));
+  const itemsOf = (s: Side): string[] => (s === 'buy' ? offers.map((o) => o.item) : sellables.map((x) => x.item));
+
+  function setSide(s: Side): void {
+    if (s === side) return;
+    side = s;
+    sel = null;
+    list.scrollTop = 0;
+    qty.set(1, false);
+    ctx.sound('ui_click');
+    render();
+  }
+
+  function renderHeader(): void {
+    win.setTitle(merchant.name, [merchant.npcName, ...merchant.modifiers].filter(Boolean).join(', ') || undefined);
+    goldBox.innerHTML = `<span data-tip="Mehr kann der Händler dir nicht bezahlen">Händler ${goldHtml(merchant.gold, 19)}</span><span class="trd__mine">Du ${goldHtml(playerGold(), 19)}</span>`;
+    tabsHost.replaceChildren(
+      tabs<Side>(
+        [
+          { id: 'buy', label: 'Kaufen' },
+          { id: 'sell', label: 'Verkaufen' },
+        ],
+        side,
+        setSide,
+      ),
+    );
+  }
+
+  function renderList(): void {
+    const scroll = list.scrollTop;
+    list.replaceChildren();
+    if (side === 'buy') {
+      const gold = playerGold();
+      if (!offers.length) list.appendChild(h('p', { class: 'ui-empty', text: 'Der Händler hat derzeit nichts zu verkaufen.' }));
+      for (const o of offers) list.appendChild(row(o.item, `${o.qty} vorrätig`, o.price, o.price > gold ? 'Zu teuer' : undefined));
+    } else {
+      if (!sellables.length) list.appendChild(h('p', { class: 'ui-empty', text: 'Dein Rucksack ist leer.' }));
+      for (const s of sellables) list.appendChild(row(s.item, `${s.qty} im Rucksack`, s.price, s.allowed ? undefined : s.reason ?? 'Nicht verkäuflich'));
     }
-    if (!sellables.length) sellList.appendChild(h('p', { class: 'ui-empty', text: 'Dein Rucksack ist leer.' }));
-    for (const s of sellables) sellList.appendChild(row('sell', s.item, `Im Rucksack: ${s.qty}`, s.price, !s.allowed, s.allowed ? undefined : s.reason ?? 'nicht verkäuflich'));
-    offerList.scrollTop = s1;
-    sellList.scrollTop = s2;
+    list.scrollTop = scroll;
     const cap = api.getCapacity();
-    capInfo.innerHTML = cap ? `${glyph('bag', 13)}<span>Rucksack: <b>${cap.used}</b> / ${cap.capacity} Plätze belegt</span>` : '';
-    capInfo.classList.toggle('is-full', !!cap && cap.used >= cap.capacity);
+    capInfo.textContent = cap ? `Rucksack: ${cap.used} von ${cap.capacity} Plätzen belegt` : '';
+    capInfo.classList.toggle('is-over', !!cap && cap.used >= cap.capacity);
   }
 
   /** Höchstmenge und Sperrgrund für die aktuelle Auswahl */
@@ -159,17 +165,15 @@ export function createTrade(ctx: UICtx, merchantId: string): Layer {
     qty.setMax(ev.max);
     const n = qty.value;
     const total = ev.price * n;
-    totalEl.innerHTML = `<span class="trd__totlabel">${sel.side === 'buy' ? 'Gesamtpreis' : 'Erlös'}</span><span class="trd__totval">${goldHtml(total, 20)}</span>`;
-    if (sel.side === 'buy') {
-      const after = playerGold() - total;
-      totalEl.appendChild(h('span', { class: `trd__after${after < 0 ? ' is-bad' : ''}`, text: `Danach: ${fmtNum(after)} Gold` }));
-    } else totalEl.appendChild(h('span', { class: 'trd__after', text: `Danach: ${fmtNum(playerGold() + total)} Gold` }));
+    const after = playerGold() + (sel.side === 'buy' ? -total : total);
+    totalEl.innerHTML = `<span class="trd__totval">${goldHtml(total, 24)}</span>`;
+    totalEl.appendChild(h('span', { class: `trd__after${after < 0 ? ' is-bad' : ''}`, text: `Danach hast du ${fmtNum(after)} Gold` }));
     const reason = ev.reason;
     actionBtn.disabled = busy || !!reason;
     (actionBtn.querySelector('.ui-btn__label') as HTMLElement).textContent = sel.side === 'buy' ? (n > 1 ? `${n} Stück kaufen` : 'Kaufen') : n > 1 ? `${n} Stück verkaufen` : 'Verkaufen';
     actionBtn.dataset.tip = reason ?? '';
     if (!reason) delete actionBtn.dataset.tip;
-    reasonEl.innerHTML = reason ? `${glyph('warn', 14)}<span>${esc(reason)}</span>` : '';
+    reasonEl.textContent = reason ?? '';
     reasonEl.style.display = reason ? '' : 'none';
     qty.setDisabled(busy || ev.max <= 1 && !!reason);
   }
@@ -177,28 +181,13 @@ export function createTrade(ctx: UICtx, merchantId: string): Layer {
   function renderCenter(): void {
     center.replaceChildren();
     if (!sel) {
-      center.classList.add('is-empty');
-      center.appendChild(h('div', { class: 'trd__placeholder', html: `${glyph('bag', 40)}<p>Wähle links eine Ware zum Kaufen oder rechts etwas aus deinem Rucksack zum Verkaufen.</p><p class="muted">Händler kaufen höchstens zum halben Grundwert an.</p>` }));
+      center.appendChild(h('p', { class: 'ui-empty', text: side === 'buy' ? 'Wähle eine Ware.' : 'Wähle etwas aus deinem Rucksack.' }));
       return;
     }
-    center.classList.remove('is-empty');
     const def = ITEM_MAP[sel.item];
     if (!def) return;
-    const ev = evaluate();
-    const stats = statLines(def);
-    const parts: (Node | null)[] = [
-      h('div', { class: `trd__mode trd__mode--${sel.side}`, text: sel.side === 'buy' ? 'Kaufen' : 'Verkaufen' }),
-      h('div', { class: 'trd__dhead' }, h('div', { class: `trd__dicon ui-slot--${def.category}`, html: iconSvg(def.icon, 64) }), h('div', {}, h('div', { class: 'trd__dname', text: def.name }), h('div', { class: 'trd__dcat', text: categoryLine(def) }))),
-      h('p', { class: 'trd__ddesc', text: def.description }),
-      stats.length ? h('ul', { class: 'trd__dstats' }, stats.map((s) => h('li', { text: s }))) : null,
-      h('div', { class: 'trd__unit' }, h('span', { class: 'muted', text: 'Preis pro Stück' }), h('span', { html: goldHtml(ev.price, 16) }), h('span', { class: 'muted', text: sel.side === 'buy' ? `Vorrat: ${ev.have}` : `Du hast: ${ev.have}` })),
-      h('div', { class: 'trd__qtyrow' }, h('span', { class: 'trd__qtylabel', text: 'Menge' }), qty.el),
-      totalEl,
-      // Begründung vor dem Knopf: In niedrigen Fenstern bleibt so der Grund im Bild, nicht der gesperrte Knopf
-      reasonEl,
-      actionBtn,
-    ];
-    center.append(...(parts.filter(Boolean) as Node[]));
+    // Begründung vor dem Knopf: In niedrigen Fenstern bleibt so der Grund im Bild, nicht der gesperrte Knopf
+    center.append(h('div', { class: 'itm__info' }, itemDetail(sel.item, statLines(def))), h('div', { class: 'trd__deal' }, h('div', { class: 'trd__qtyrow' }, qty.el, totalEl), reasonEl, actionBtn));
     updateTotals();
   }
 
@@ -214,7 +203,7 @@ export function createTrade(ctx: UICtx, merchantId: string): Layer {
     }
     busy = true;
     actionBtn.disabled = true;
-    const { side, item } = sel;
+    const item = sel.item;
     const n = qty.value;
     let r: ActionResult;
     try {
@@ -240,10 +229,13 @@ export function createTrade(ctx: UICtx, merchantId: string): Layer {
   }
 
   function render(): void {
-    // Nie mit leerem Mittelfeld öffnen: ohne Auswahl die erste Ware des Händlers zeigen (OBERFLÄCHE 1)
-    if (!sel && offers.length) sel = { side: 'buy', item: offers[0].item };
+    // Immer etwas auswählen, damit rechts nie ein leeres Feld steht
+    if (!sel) {
+      const first = itemsOf(side)[0];
+      if (first) sel = { side, item: first };
+    }
     renderHeader();
-    renderLists();
+    renderList();
     renderCenter();
   }
 
@@ -256,28 +248,17 @@ export function createTrade(ctx: UICtx, merchantId: string): Layer {
       render();
     },
     onKey: (e) => {
-      // Pfeiltasten bzw. Steuerkreuz: auf/ab in der Liste, links/rechts zwischen Angebot und Rucksack (Version 2.17)
-      const buyList = offers.map((o) => o.item);
-      const sellList = sellables.map((s) => s.item);
-      const pickSel = (side: Side, item: string | undefined): boolean => {
-        if (!item) return true;
-        if (!sel || sel.side !== side || sel.item !== item) {
-          sel = { side, item };
-          qty.set(1, false);
-          ctx.sound('ui_click');
-          renderLists();
-        }
-        return true;
-      };
+      // Pfeiltasten bzw. Steuerkreuz: auf/ab in der Liste, links/rechts zwischen Kaufen und Verkaufen
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        const side: Side = sel?.side ?? 'buy';
-        const list = side === 'buy' ? buyList : sellList;
-        if (!list.length) return true;
-        const i = Math.max(0, list.indexOf(sel?.item ?? ''));
-        return pickSel(side, list[Math.min(list.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))]);
+        const ids = itemsOf(side);
+        const i = Math.max(0, ids.indexOf(sel?.item ?? ''));
+        pick(ids[Math.min(ids.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))]);
+        return true;
       }
-      if (e.key === 'ArrowRight') return pickSel('sell', sellList[0]);
-      if (e.key === 'ArrowLeft') return pickSel('buy', buyList[0]);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        setSide(e.key === 'ArrowRight' ? 'sell' : 'buy');
+        return true;
+      }
       if (e.key === 'Enter' && sel && !actionBtn.disabled) {
         doAction();
         return true;

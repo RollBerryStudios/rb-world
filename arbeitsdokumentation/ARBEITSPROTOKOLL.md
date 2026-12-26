@@ -177,3 +177,36 @@ Stand der Roben: Bestandsaufnahme mit Bildfolgen und Entwurf des Lösungswegs, k
 Faltenwurf und Innenräume noch als offen, der Prüfbericht zu 3.3.0 sechs statt fünf Völker beim Kapuzenvergleich. Die
 Werkzeuge für Bildbögen und Messung, bisher nur im Arbeitsordner, liegen jetzt unter `werkzeuge/grafik_3x/`. Ein versehentlich
 eingechecktes Prüfbild aus 3.1.0 (`shots/alpha_menu.png`) ist entfernt.
+
+## Nachtrag: 3.4.0 – Licht und Material (26. Dezember 2026)
+
+Auftrag: Etappen 1 und 2 aus `docs/PLAN_AAA.md`: Fehler beheben, dann Licht und Material, noch ohne Modelle aus Blender. Zuerst entstanden
+zwölf feste Referenzbilder und eine Messung auf der echten Grafikkarte (`werkzeuge/referenz/`), danach die drei Bildfehler, dann Umgebungs-
+spiegelung, Oberflächenkarten, Boden und die Stufe „Ultra“.
+
+Entscheidung: „Ultra“ schaltet sich nie von selbst ein, und „Hoch“ sollte höchstens wenige Zehntel Millisekunden teurer werden. Alles entsteht
+weiter im Browser, das Spiel bleibt eine Datei.
+
+Ein zweiter Agent prüfte erst die Bilder, dann den Quelltext. Sein wichtigster Fund war ein Vorzeichenfehler in der Verdeckung auf „Ultra“;
+eine angehobene Raumhelligkeit hatte ihn verdeckt. Mit der Korrektur fiel die Anhebung wieder weg. Der erste Anlauf für das Kettenhemd sah nach
+Tarnmuster aus und wurde verworfen.
+
+Stand: TypeScript ohne Fehler; 1251 von 1251 Unit-Tests in 71 Suites; Browser-Test 32 von 32 auf „Niedrig“ und 31 von 31 mit Start auf „Hoch“;
+die Einzeldatei startet ohne Netz als 3.4.0. Geliefert: `spiel/rollberry-world-standalone_3.4.0.html` neben den früheren Fassungen und
+`abnahmeblaetter/ABNAHME_3.4.0.md`. Befunde, Messwerte und offene Punkte stehen im Prüfbericht. Vor Etappe 3 braucht es die Entscheidung über
+Weg A, B oder C.
+
+## Nachtrag: 3.5.0 – Neue Oberfläche (26. Dezember 2026)
+
+Auftrag: Die gesamte Oberfläche sei qualitativ nicht annehmbar, die Gespräche schlecht dargestellt; alles deutlich besser, einfacher und
+minimaler, auch Menüs und Bedienung. Etappe 3 aus `docs/PLAN_AAA.md` rückt dafür nach hinten.
+
+Entscheidung: nicht nachbessern, sondern neu bauen. Rahmen, Holz, Gold und Zierschrift sind weg, ebenso alles, was in der Anzeige doppelt oder
+ohne Anlass zu sehen war (Porträt, Erfahrungsbalken, gesperrte Fähigkeiten, Tastenzeile, Kompass). Die Logik hinter den Fenstern blieb.
+
+Jede Ansicht wurde im laufenden Spiel angesehen und mehrfach nachgebessert, etwa das freigestellte Heldenbild, die Lesbarkeit des Auftrags vor
+hellem Himmel und die Knöpfe in kleinen Fenstern. Dafür entstand `werkzeuge/oberflaeche/ansichten.mjs`.
+
+Stand: TypeScript ohne Fehler; 1253 von 1253 Unit-Tests in 72 Suites; Browser-Test 32 von 32 auf „Niedrig“ und 31 von 31 mit Start auf „Hoch“;
+die Einzeldatei startet ohne Netz als 3.5.0. Geliefert: `spiel/rollberry-world-standalone_3.5.0.html` neben den früheren Fassungen und
+`abnahmeblaetter/ABNAHME_3.5.0.md`. Befunde und offene Punkte stehen im Prüfbericht.

@@ -85,9 +85,11 @@ void main() {
   if (rUv.y < uTexel.y * 2.5) { gl_FragColor = vec4(1.0, aoPack(lin), 1.0); return; }
   float R2 = R * R;
   float bias = 0.012 + 0.0035 * dist;
-  // gedrehte Spirale: Rauschen je Pixel (Interleaved Gradient Noise) – das Glätten mittelt es heraus
-  float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  float a0 = noise * 6.2831853;
+  // gedrehte Spirale: 16 Drehungen, von denen jedes 4 × 4-Fenster jede genau einmal enthält – das Glätten mittelt sie
+  // restlos heraus (Rauschen ohne diese Periode blieb als Kreuzmuster auf Haut und Putz stehen)
+  ivec2 q4 = ivec2(gl_FragCoord.xy) & 3;
+  int xy = q4.x ^ q4.y;
+  float a0 = float(((xy & 1) << 3) | ((q4.y & 1) << 2) | (xy & 2) | (q4.y >> 1)) * 0.39269908;
   float occ = 0.0;
   for (int i = 0; i < AO_SAMPLES; i++) {
     float fi = (float(i) + 0.5) / float(AO_SAMPLES);

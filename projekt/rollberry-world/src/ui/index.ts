@@ -2,15 +2,14 @@
  * Bedienoberfläche von „RollBerry World“ (Die Chroniken von Eichenfurt).
  * Einstieg: `createUI()` liefert den `UIController`; das Spiel ruft `mount(root, api)` auf.
  */
-import '@fontsource/cinzel/latin-400.css';
-import '@fontsource/cinzel/latin-600.css';
-import '@fontsource/cinzel/latin-700.css';
 import '@fontsource/alegreya/latin-400.css';
 import '@fontsource/alegreya/latin-400-italic.css';
 import '@fontsource/alegreya/latin-500.css';
 import '@fontsource/alegreya/latin-700.css';
-import './styles.css';
-import './hero.css';
+import './css/base.css';
+import './css/game.css';
+import './css/windows.css';
+import './css/start.css';
 
 import type { SfxId } from '../engine/audio';
 import type { QuestEvent } from '../systems/quests';
@@ -31,7 +30,7 @@ import { createLevelUp } from './levelup';
 import { LoadingScreen } from './loading';
 import { MainMenu } from './mainMenu';
 import { createMap } from './map';
-import { createConfirmLayer, createQuantityLayer } from './modal';
+import { createConfirmLayer, createQuantityLayer, moveFocus } from './modal';
 import { createPause } from './pause';
 import { createSaves } from './saves';
 import { createSettings } from './settings';
@@ -60,6 +59,7 @@ class UIRoot implements UIController {
   private dialog: DialogLayer | null = null;
   private inGame = false;
   private lastBlocking = false;
+  private switching = false;
   private layerOpenedAt = 0;
   private mounted = false;
   private fadeTimer = 0;
@@ -146,9 +146,11 @@ class UIRoot implements UIController {
       askQuantity: (req) => this.askQuantity(req),
       notify: (t, k) => this.notify(t, k),
       openSubPanel: (id) => this.openSubPanel(id),
+      switchPanel: (id) => this.switchPanel(id),
       sound: (id) => this.sound(id),
       isInGame: () => this.inGame,
       settingsChanged: () => this.applyHudSettings(),
+      hud: () => this.hud?.last ?? null,
       isNoticed: () => !!this.hud?.last?.noticed,
     };
   }
@@ -192,8 +194,10 @@ class UIRoot implements UIController {
     this.tooltip.hide();
     this.layers.push(l);
     this.layerHost.appendChild(l.el);
-    l.el.classList.add('is-entering');
-    requestAnimationFrame(() => requestAnimationFrame(() => l.el.classList.remove('is-entering')));
+    if (!this.switching) {
+      l.el.classList.add('is-entering');
+      requestAnimationFrame(() => requestAnimationFrame(() => l.el.classList.remove('is-entering')));
+    }
     this.layerOpenedAt = performance.now();
     if (l.kind === 'panel' || l.kind === 'trade' || l.kind === 'container') this.sound('ui_open');
     else if (l.kind === 'document') this.sound('page');
@@ -284,6 +288,13 @@ class UIRoot implements UIController {
     }
   }
 
+  /** Wechsel zwischen den Spielfenstern: ohne erneutes Einblenden, damit nur der Inhalt wechselt */
+  private switchPanel(id: PanelId): void {
+    this.switching = true;
+    this.openPanel(id);
+    this.switching = false;
+  }
+
   private openSubPanel(id: PanelId): void {
     const existing = this.layers.find((l) => l.kind === 'panel' && l.id === id);
     if (existing) {
@@ -358,11 +369,6 @@ class UIRoot implements UIController {
     this.menu.hide();
     this.creator.hide();
     this.applyHudSettings();
-    try {
-      this.hud.setPortrait(this.api.heroPortrait('bust'));
-    } catch {
-      /* ohne Porträt bleibt das Stufen-Medaillon */
-    }
     this.hud.show();
     this.syncMode();
     this.updateModal();
@@ -567,7 +573,9 @@ class UIRoot implements UIController {
     if (!this.mounted) return false;
     const key = e.key;
     const active = document.activeElement as HTMLElement | null;
-    const inField = !!active && isTextInput(active) && this.host.contains(active);
+    // Regler und Auswahllisten sind keine Textfelder, und der Controller (Tastendruck aus dem Skript) tippt nicht:
+    // dort gehen die Pfeiltasten an moveFocus, sonst käme man mit ihm nicht weiter
+    const inField = e.isTrusted && !!active && isTextInput(active) && this.host.contains(active) && !(active instanceof HTMLSelectElement) && (active as HTMLInputElement).type !== 'range';
     const top = this.layers[this.layers.length - 1];
 
     if (key === 'Escape') {
@@ -601,7 +609,11 @@ class UIRoot implements UIController {
     const blocking = this.isBlockingInput();
     // Fokussierter Knopf: Enter/Leertaste lösen nativ einen Klick aus
     if ((key === 'Enter' || key === ' ') && active instanceof HTMLButtonElement && this.host.contains(active)) {
-      if (blocking) return true;
+      if (blocking) {
+        // Vom Controller kommt der Tastendruck aus dem Skript, dann klickt der Browser nicht von selbst
+        if (!e.isTrusted) active.click();
+        return true;
+      }
       active.blur();
     }
     if (!blocking && active && active !== document.body && this.host.contains(active)) active.blur();
@@ -610,6 +622,16 @@ class UIRoot implements UIController {
       // Gleicher Tastendruck, der das Fenster geöffnet hat, soll es nicht sofort bedienen
       if (performance.now() - this.layerOpenedAt < 180 && (e.code === activeKeymap().interact || key === 'Enter' || key === ' ')) return true;
       if (top.onKey?.(e)) {
+        e.preventDefault();
+        return true;
+      }
+      // Fenster ohne eigene Pfeiltasten: die Auswahl wandert durch die Knöpfe
+      if (moveFocus(top.el, key)) {
+        e.preventDefault();
+        return true;
+      }
+    } else if (this.menu.visible) {
+      if (this.menu.onKey(e)) {
         e.preventDefault();
         return true;
       }

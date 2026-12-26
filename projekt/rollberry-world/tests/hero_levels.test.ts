@@ -60,7 +60,7 @@ describe('Erfahrung & Stufen', () => {
     expect(p).toMatchObject({ from: 1, to: 2, className: 'Kämpfer', hpGain: 4 });
     expect(p.stats.map((x) => [x.id, x.value, x.max])).toEqual([['kraft', 4, 6], ['geschick', 2, 6], ['magie', 1, 6]]);
     expect(p.newAbility).toBeUndefined();
-    expect(p.upgrades).toEqual(['Kampfschrei: Abklingzeit 40 s → 32 s, Dauer +25 %']);
+    expect(p.upgrades).toEqual(['Kampfschrei: Abklingzeit 32 s statt 40 s, Dauer +25 %']);
     s.player.hp = 10;
     const r = applyLevelUp(s, { stat: 'geschick' });
     expect(r.ok).toBe(true);

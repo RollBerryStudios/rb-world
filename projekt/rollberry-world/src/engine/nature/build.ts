@@ -25,7 +25,7 @@ import {
   wheatGeometry,
   type TreeGeo,
 } from './plants';
-import { qualityProfile, type QualityProfile } from '../quality';
+import { qualityProfile, qualityRank, type QualityProfile } from '../quality';
 import { SHADOW_PROXY_LAYER, ShadowCull, ViewCull } from './cull';
 import { buildImpostorAtlas, createImpostorMaterial } from './impostor';
 import { ScatterLayer } from './scatter';
@@ -119,6 +119,7 @@ export function* buildNatureSteps(region: RegionDef, hf: Heightfield, avoid: Col
   const decals = new DecalTiles(decalMeshes, 80);
   const setDecalFar = (p: QualityProfile) => decalFade.value.set(decalFar(p) * 0.78, decalFar(p));
   setDecalFar(qualityProfile(quality));
+  decals.setGloss(quality === 'ultra');
   root.add(decals.group);
   yield 0.4;
   // Fluss in 80-m-Kacheln (Frustum-Culling; das Band läuft quer durchs Tal)
@@ -200,7 +201,7 @@ export function* buildNatureSteps(region: RegionDef, hf: Heightfield, avoid: Col
     if (!items.length) return;
     const range = R[rangeKey];
     const mats = createVegMaterials({ key: kind, ...opts, fade: fadeFor(range) }, params);
-    const castShadow = shadowHigh && quality === 'high';
+    const castShadow = shadowHigh && qualityRank(quality) >= 2;
     const layer = new ScatterLayer(kind, items, [{ geometry, maxDist: range, castShadow }], mats, {
       tint: !!opts.tint,
       step: 3,
@@ -233,8 +234,8 @@ export function* buildNatureSteps(region: RegionDef, hf: Heightfield, avoid: Col
       `bush${i}`,
       items,
       [
-        { geometry: bushGeometry(i + 1, 1), maxDist: range * BUSH_LOD0, castShadow: quality === 'high' },
-        { geometry: far, maxDist: range, castShadow: quality === 'high', receiveShadow: false },
+        { geometry: bushGeometry(i + 1, 1), maxDist: range * BUSH_LOD0, castShadow: qualityRank(quality) >= 2 },
+        { geometry: far, maxDist: range, castShadow: qualityRank(quality) >= 2, receiveShadow: false },
       ],
       mats,
       { tint: true, step: 3, jitter: 0.08, shadowDistance: smallShadowRange(P0), shadowNear: 18, shadowFarGeometry: far },
@@ -301,20 +302,21 @@ export function* buildNatureSteps(region: RegionDef, hf: Heightfield, avoid: Col
       b.layer.setMaxDist(0, RR.bush * BUSH_LOD0);
       b.layer.setMaxDist(1, RR.bush);
       b.mats.fadeUniform?.value.set(RR.bush * 0.72, RR.bush * 0.97);
-      b.layer.setCastShadow(0, nq === 'high');
-      b.layer.setCastShadow(1, nq === 'high');
+      b.layer.setCastShadow(0, qualityRank(nq) >= 2);
+      b.layer.setCastShadow(1, qualityRank(nq) >= 2);
       b.layer.setShadowRange(smallShadowRange(P));
     }
     for (const s of small) {
       const range = RR[s.kind];
       s.layer.setMaxDist(0, range);
       s.mats.fadeUniform?.value.set(range * 0.72, range * 0.97);
-      s.layer.setCastShadow(0, s.shadowHigh && nq === 'high');
+      s.layer.setCastShadow(0, s.shadowHigh && qualityRank(nq) >= 2);
       s.layer.setShadowRange(smallShadowRange(P));
     }
     grass.setQuality(nq);
     terrain.setQuality(nq);
     setDecalFar(P);
+    decals.setGloss(nq === 'ultra');
   };
 
   const area: NatureArea = {

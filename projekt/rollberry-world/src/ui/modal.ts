@@ -1,8 +1,11 @@
 /**
  * Fensterrahmen, Statuszeile, Mengenwähler, Reiter, Bestätigungs- und Mengendialog.
  */
+import { keyOf, type ActionId } from '../systems/keymap';
+import { formatClock } from '../systems/time';
+import type { PanelId } from './api';
 import type { Layer, QuantityRequest, UICtx } from './ctx';
-import { button, clamp, glyph, h, itemIcon, itemName } from './dom';
+import { button, clamp, glyph, goldHtml, h, itemIcon, itemName } from './dom';
 
 // ───────────────────────────── Statuszeile ─────────────────────────────
 
@@ -42,20 +45,44 @@ export interface WinParts {
   setTitle(title: string, sub?: string): void;
 }
 
-export function createWindow(opts: { title: string; sub?: string; cls: string; icon?: string; onClose: () => void; noFoot?: boolean; closeTip?: string }): WinParts {
+/** Die vier Spielfenster teilen sich eine Kopfzeile: ein Klick oder die Taste wechselt zwischen ihnen */
+const NAV: { id: PanelId; label: string; action: ActionId }[] = [
+  { id: 'inventory', label: 'Inventar', action: 'inventory' },
+  { id: 'character', label: 'Held', action: 'hero' },
+  { id: 'journal', label: 'Tagebuch', action: 'journal' },
+  { id: 'map', label: 'Karte', action: 'map' },
+];
+
+function navBar(ctx: UICtx, active: PanelId): HTMLElement {
+  const nav = h('nav', { class: 'ui-nav', 'aria-label': 'Spielfenster' });
+  for (const n of NAV) {
+    const on = n.id === active;
+    const b = h('button', { class: `ui-nav__item${on ? ' is-active' : ''}`, type: 'button', 'aria-current': on ? 'page' : undefined }, h('span', { text: n.label }), h('span', { class: 'ui-nav__key', text: keyOf(n.action) }));
+    b.addEventListener('click', () => {
+      if (!on) ctx.switchPanel(n.id);
+    });
+    nav.appendChild(b);
+  }
+  return nav;
+}
+
+/** Ort, Uhrzeit und Gold – rechts in der Kopfzeile der Spielfenster */
+function statusLine(ctx: UICtx): HTMLElement {
+  const d = ctx.hud();
+  const el = h('div', { class: 'ui-where' });
+  if (d) el.append(h('span', { text: d.place }), h('span', { text: `Tag ${d.day}, ${formatClock(d.minute)}` }));
+  return el;
+}
+
+export function createWindow(opts: { title: string; sub?: string; cls: string; onClose: () => void; noFoot?: boolean; closeTip?: string; nav?: { ctx: UICtx; active: PanelId } }): WinParts & { setGold(n: number): void } {
   const titleEl = h('h2', { class: 'ui-win__title', text: opts.title });
   const subEl = h('div', { class: 'ui-win__sub', text: opts.sub ?? '' });
   const headExtra = h('div', { class: 'ui-win__headx' });
-  const close = h('button', { class: 'ui-win__close', type: 'button', tip: opts.closeTip ?? 'Schließen (Esc)', 'aria-label': 'Schließen', html: glyph('close', 18) });
+  const goldEl = h('span', { class: 'ui-where__gold' });
+  const close = h('button', { class: 'ui-win__close', type: 'button', tip: opts.closeTip ?? 'Schließen (Esc)', 'aria-label': 'Schließen', html: glyph('close', 22) });
   close.addEventListener('click', () => opts.onClose());
-  const head = h(
-    'header',
-    { class: 'ui-win__head' },
-    opts.icon ? h('span', { class: 'ui-win__icon', html: glyph(opts.icon, 22) }) : null,
-    h('div', { class: 'ui-win__titles' }, titleEl, subEl),
-    headExtra,
-    close,
-  );
+  if (opts.nav) headExtra.append(statusLine(opts.nav.ctx), goldEl);
+  const head = h('header', { class: 'ui-win__head' }, opts.nav ? navBar(opts.nav.ctx, opts.nav.active) : h('div', { class: 'ui-win__titles' }, titleEl, subEl), headExtra, close);
   const body = h('div', { class: 'ui-win__body' });
   const status = new StatusLine();
   const actions = h('div', { class: 'ui-win__actions' });
@@ -76,6 +103,9 @@ export function createWindow(opts: { title: string; sub?: string; cls: string; i
       titleEl.textContent = title;
       subEl.textContent = sub ?? '';
       subEl.style.display = sub ? '' : 'none';
+    },
+    setGold(n: number) {
+      goldEl.innerHTML = goldHtml(n, 20);
     },
   };
 }
@@ -163,6 +193,56 @@ export class QtySelector {
   }
 }
 
+// ───────────────────────────── Auswahl mit Pfeiltasten ─────────────────────────────
+
+const focusables = (host: HTMLElement): HTMLElement[] =>
+  Array.from(host.querySelectorAll<HTMLElement>('button:not(:disabled), input[type="range"]:not(:disabled), select:not(:disabled)')).filter((b) => b.offsetParent !== null);
+
+/** Inhalt neu aufbauen und die Auswahl an derselben Stelle behalten (Tastatur und Controller) */
+export function keepFocus(host: HTMLElement, rebuild: () => void): void {
+  const cur = document.activeElement as HTMLElement | null;
+  const i = cur && host.contains(cur) ? focusables(host).indexOf(cur) : -1;
+  const focusVisible = i >= 0 && cur!.matches(':focus-visible');
+  rebuild();
+  if (i < 0 || (cur!.isConnected && cur!.offsetParent !== null)) return;
+  const list = focusables(host);
+  list[Math.min(i, list.length - 1)]?.focus({ focusVisible, preventScroll: true } as FocusOptions);
+}
+
+/**
+ * Pfeiltasten bzw. Steuerkreuz bewegen die Auswahl durch die Knöpfe eines Menüs (Fokus); Eingabe bzw. A löst den
+ * Knopf aus. Liefert true, wenn die Taste verbraucht ist.
+ */
+export function moveFocus(host: HTMLElement, key: string): boolean {
+  const d = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 0;
+  if (!d) return false;
+  // Regler und Auswahllisten: links/rechts ändert den Wert (auch vom Controller, dessen Tasten der Browser nicht selbst umsetzt)
+  const cur = document.activeElement;
+  if ((key === 'ArrowLeft' || key === 'ArrowRight') && cur && host.contains(cur)) {
+    if (cur instanceof HTMLInputElement && cur.type === 'range') {
+      if (d > 0) cur.stepUp();
+      else cur.stepDown();
+      cur.dispatchEvent(new Event('input', { bubbles: true }));
+      cur.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    if (cur instanceof HTMLSelectElement) {
+      const n = cur.selectedIndex + d;
+      if (n >= 0 && n < cur.options.length) {
+        cur.selectedIndex = n;
+        cur.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return true;
+    }
+  }
+  const list = focusables(host);
+  if (!list.length) return false;
+  const i = list.indexOf(cur as HTMLElement);
+  const next = i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length;
+  list[next].focus({ focusVisible: true } as FocusOptions);
+  return true;
+}
+
 // ───────────────────────────── Bestätigung ─────────────────────────────
 
 export function createConfirmLayer(ctx: UICtx, title: string, text: string, buttons: string[], resolve: (i: number) => void, opts?: { danger?: number }): Layer {
@@ -181,7 +261,7 @@ export function createConfirmLayer(ctx: UICtx, title: string, text: string, butt
   });
   const textEl = h('div', { class: 'cfm__text' });
   for (const p of String(text ?? '').split(/\n+/)) if (p.trim()) textEl.appendChild(h('p', { text: p }));
-  const box = h('section', { class: 'cfm__box', role: 'alertdialog', 'aria-label': title }, h('h3', { class: 'cfm__title', text: title }), h('div', { class: 'ui-divider' }), textEl, btnRow);
+  const box = h('section', { class: 'cfm__box', role: 'alertdialog', 'aria-label': title }, h('h3', { class: 'cfm__title', text: title }), textEl, btnRow);
   const el = h('div', { class: 'ui-win ui-win--confirm' }, box);
   const layer: Layer = {
     kind: 'confirm',
@@ -189,6 +269,7 @@ export function createConfirmLayer(ctx: UICtx, title: string, text: string, butt
     el,
     requestClose: () => finish(labels.length - 1),
     onKey: (e) => {
+      if (moveFocus(btnRow, e.key)) return true;
       if (e.key === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) {
         finish(0);
         return true;
@@ -225,10 +306,9 @@ export function createQuantityLayer(ctx: UICtx, req: QuantityRequest, resolve: (
     'section',
     { class: 'cfm__box qty-dlg', role: 'dialog', 'aria-label': req.title },
     h('h3', { class: 'cfm__title', text: req.title }),
-    h('div', { class: 'ui-divider' }),
     req.itemId ? preview : null,
     req.text ? h('p', { class: 'cfm__text', text: req.text }) : null,
-    h('div', { class: 'qty-dlg__row' }, h('span', { class: 'qty-dlg__label', text: 'Menge' }), qty.el, h('span', { class: 'qty-dlg__of', text: `von ${req.max}` })),
+    h('div', { class: 'qty-dlg__row' }, qty.el, h('span', { class: 'qty-dlg__of', text: `von ${req.max}` })),
     h(
       'div',
       { class: 'cfm__buttons' },

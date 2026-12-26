@@ -15,13 +15,13 @@ import { CharacterModel } from './character';
  */
 
 /** Farben des Hintergrunds (sRGB): Horizont, Lichthof, oben/unten */
-const BG_LOW = new THREE.Color(0x2a221b);
-const BG_GLOW = new THREE.Color(0x52463a);
-const BG_TOP = new THREE.Color(0x0c0a08);
+const BG_LOW = new THREE.Color(0x1c2531);
+const BG_GLOW = new THREE.Color(0x46556a);
+const BG_TOP = new THREE.Color(0x0e141c);
 
 /**
  * Hintergrund: große Innenkugel mit weichem Farbverlauf (Vertexfarben, unbeleuchtet) – oben dunkel, Lichthof hinter
- * der Figur, unten ein warmer Schein unter dem Podest. Kein Boden und damit keine Horizontkante.
+ * der Figur, Farben wie die Oberfläche (Schiefer). Kein Boden und damit keine Horizontkante.
  */
 function backdrop(): THREE.Mesh {
   const geo = new THREE.SphereGeometry(16, 64, 32);
@@ -52,16 +52,16 @@ function backdrop(): THREE.Mesh {
 }
 
 /** Kameraeinstellung eines Standbilds: Öffnungswinkel (Grad), Blickhöhe, Abstand – so, dass `extent` Meter Höhe ins Bild passen */
-export function portraitCamera(shot: 'body' | 'bust' | 'face', height: number, eyeHeight: number): { fov: number; targetY: number; extent: number; distance: number } {
+export function portraitCamera(shot: 'body' | 'face', height: number, eyeHeight: number): { fov: number; targetY: number; extent: number; distance: number } {
   // Gesicht (Völkerwahl): formatfüllend, mit Platz für Hörner und Ohren
   if (shot === 'face') {
     const extent = 0.235 + 0.06 * height;
     return { fov: 22, targetY: eyeHeight + 0.005, extent, distance: extent / 2 / Math.tan((22 * Math.PI) / 360) };
   }
-  const fov = shot === 'bust' ? 22 : 26;
-  // Brustbild: Kopf und Schultern (kleine Völker haben im Verhältnis größere Köpfe); ganze Figur mit Rand oben und unten
-  const targetY = shot === 'bust' ? eyeHeight - 0.035 : height * 0.5;
-  const extent = shot === 'bust' ? 0.33 + 0.14 * height : height * 1.13 + 0.1;
+  const fov = 26;
+  // ganze Figur mit Rand oben und unten
+  const targetY = height * 0.5;
+  const extent = height * 1.13 + 0.1;
   return { fov, targetY, extent, distance: extent / 2 / Math.tan((fov * Math.PI) / 360) };
 }
 
@@ -71,24 +71,49 @@ export function portraitCrop(srcW: number, srcH: number, outW: number, outH: num
   return [(srcW - sw) / 2, 0, sw, srcH];
 }
 
+/**
+ * Deckkraft aus zwei Aufnahmen (RGBA) derselben Figur vor Schwarz (`dark`) und vor Grau (`light`): schreibt Farbe und
+ * Deckkraft nach `dark`. Bezug ist die linke obere Ecke, dort steht nur Hintergrund.
+ */
+export function applyMatte(dark: Uint8ClampedArray, light: Uint8ClampedArray): void {
+  const ref = Math.max(1, light[1] - dark[1]);
+  for (let i = 0; i < dark.length; i += 4) {
+    const a = clamp(1 - (light[i + 1] - dark[i + 1]) / ref, 0, 1);
+    if (a < 0.02) {
+      dark[i + 3] = 0;
+      continue;
+    }
+    // vor Schwarz steht die Farbe schon mit der Deckkraft malgenommen da
+    dark[i] = Math.min(255, dark[i] / a);
+    dark[i + 1] = Math.min(255, dark[i + 1] / a);
+    dark[i + 2] = Math.min(255, dark[i + 2] / a);
+    dark[i + 3] = a * 255;
+  }
+}
+
+/** Kameraabstand für die ganze Figur (füllt rund zwei Drittel der Höhe) */
+const BODY_DIST = 2.5;
+
 export class CreatorStudio {
   readonly scene = new THREE.Scene();
   private char: CharacterModel | null = null;
   private turntable = new THREE.Group();
   private yaw = -0.35;
   private targetYaw = -0.35;
-  private dist = 3.3;
-  private targetDist = 3.3;
+  private dist = BODY_DIST;
+  private targetDist = BODY_DIST;
   private focusFace = false;
   private anim: 'idle' | 'walk' | 'run' | 'talk' = 'idle';
   private lastKey = '';
   private camTarget = new THREE.Vector3(0, 1, 0);
   /** Lichter, die der Kamera folgen (Augenlicht) */
   private eyeLight: THREE.PointLight;
+  /** Hintergrund und Standfläche: fehlen beim freigestellten Standbild */
+  private back: THREE.Mesh;
+  private ped: THREE.Mesh;
 
   constructor() {
     this.scene.background = BG_TOP.clone();
-    this.scene.add(backdrop());
     // Grundlicht: warm von oben, dunkel vom Boden (Schatten bleiben weich, nicht schwarz)
     const hemi = new THREE.HemisphereLight(0xf2e2cc, 0x2a1e14, 0.55);
     this.scene.add(hemi);
@@ -120,23 +145,15 @@ export class CreatorStudio {
     this.eyeLight = new THREE.PointLight(0xffefe0, 0.9, 6, 2);
     this.scene.add(this.eyeLight);
 
-    // Podest aus Stein mit Holzrand
-    // Stein etwas dunkler als früher: die Figur bleibt die hellste Fläche im Bild
-    const stone = new THREE.MeshStandardMaterial({ color: 0x57524a, roughness: 0.93 });
-    const wood = new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.7 });
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.18, 64), stone);
-    ped.position.y = -0.09;
+    // Standfläche: schlichte, flache Steinscheibe
+    const stone = new THREE.MeshStandardMaterial({ color: 0x4d5560, roughness: 0.95 });
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.05, 96), stone);
+    ped.position.y = -0.025;
     ped.receiveShadow = true;
     this.scene.add(ped);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.04, 10, 72), wood);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0;
-    ring.receiveShadow = true;
-    this.scene.add(ring);
-    // Sockel unter dem Podest (verschwindet nach unten im Dunkel)
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.05, 0.5, 64, 1, true), new THREE.MeshStandardMaterial({ color: 0x3a3028, roughness: 0.95 }));
-    base.position.y = -0.43;
-    this.scene.add(base);
+    this.ped = ped;
+    this.back = backdrop();
+    this.scene.add(this.back);
     this.scene.add(this.turntable);
   }
 
@@ -145,14 +162,14 @@ export class CreatorStudio {
   private posedKey = '';
 
   /**
-   * Standbild der Figur für die Oberfläche (Heldenvorschau im Inventar, Porträt im HUD; Version 2.6): zeichnet die
+   * Standbild der Figur für die Oberfläche (Heldenvorschau in Inventar und Held; Version 2.6): zeichnet die
    * Bühne mit eigener Kamera in den Bildpuffer und kopiert den mittleren Ausschnitt nach `out`. Der Aufrufer zeichnet
    * im selben Bild die Welt darüber – der Puffer ist nur bis dahin gültig.
    * @param src Canvas des Renderers
    * @param draw zeichnet Szene und Kamera bildfüllend in `src`
    * @param out Ziel; sein Seitenverhältnis bestimmt den Ausschnitt
    */
-  snapshot(shot: 'body' | 'bust' | 'face', src: HTMLCanvasElement, draw: (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => void, out: HTMLCanvasElement): boolean {
+  snapshot(shot: 'body' | 'face', src: HTMLCanvasElement, draw: (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => void, out: HTMLCanvasElement): boolean {
     const m = this.char;
     const g = out.getContext('2d');
     if (!m || !g || !src.width || !src.height) return false;
@@ -172,15 +189,53 @@ export class CreatorStudio {
     cam.lookAt(0, targetY, 0);
     cam.updateProjectionMatrix();
     this.eyeLight.position.set(0.35, cam.position.y + 0.25, Math.min(d, 3) * 0.9);
-    draw(this.scene, cam);
     // mittlerer Ausschnitt in voller Höhe
     const [sx, sy, sw, sh] = portraitCrop(src.width, src.height, out.width, out.height);
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
-    g.clearRect(0, 0, out.width, out.height);
-    g.drawImage(src, sx, sy, sw, sh, 0, 0, out.width, out.height);
+    const shoot = (): void => {
+      draw(this.scene, cam);
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      g.clearRect(0, 0, out.width, out.height);
+      g.drawImage(src, sx, sy, sw, sh, 0, 0, out.width, out.height);
+    };
+    if (shot === 'body') this.cutout(g, (H * 0.5) / portraitCamera(shot, H, m.dims.eyeHeight).extent - 0.02, shoot);
+    else shoot();
     this.turntable.rotation.y = this.yaw;
     return true;
+  }
+
+  /**
+   * Ganze Figur ohne Hintergrund: Der Zeichenpuffer hat keine Deckkraft, deshalb entstehen zwei Aufnahmen, eine vor
+   * Schwarz und eine vor Grau. Ihr Unterschied ergibt je Bildpunkt, wie viel vom Hintergrund durchscheint.
+   */
+  private cutout(g: CanvasRenderingContext2D, footY: number, shoot: () => void): void {
+    const w = g.canvas.width, h = g.canvas.height;
+    const bg = this.scene.background;
+    this.back.visible = this.ped.visible = false;
+    try {
+      this.scene.background = new THREE.Color(0x000000);
+      shoot();
+      const dark = g.getImageData(0, 0, w, h);
+      this.scene.background = new THREE.Color(0x9a9a9a);
+      shoot();
+      applyMatte(dark.data, g.getImageData(0, 0, w, h).data);
+      g.putImageData(dark, 0, 0);
+      // weicher Schatten unter den Füßen
+      const y = h * (0.5 + footY), r = w * 0.3;
+      g.save();
+      g.globalCompositeOperation = 'destination-over';
+      g.translate(w / 2, y);
+      g.scale(1, 0.16);
+      const s = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      s.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+      s.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.fillStyle = s;
+      g.fillRect(-r, -r, 2 * r, 2 * r);
+      g.restore();
+    } finally {
+      this.scene.background = bg;
+      this.back.visible = this.ped.visible = true;
+    }
   }
 
   /**
@@ -236,7 +291,7 @@ export class CreatorStudio {
   focus(target: 'body' | 'face'): void {
     this.focusFace = target === 'face';
     // Gesicht formatfüllender als früher: die feine Stufe (Lider, Wimpern, Poren) soll man sehen
-    this.targetDist = this.focusFace ? 0.75 : 3.3;
+    this.targetDist = this.focusFace ? 0.75 : BODY_DIST;
   }
 
   setAnimation(a: 'idle' | 'walk' | 'run' | 'talk'): void {
@@ -254,7 +309,7 @@ export class CreatorStudio {
       // Figur bleibt beim Gehen auf der Stelle
       m.root.position.set(0, 0, 0);
       const h = m.dims.height;
-      const t = this.dist < 2 ? m.dims.eyeHeight - 0.05 : h * 0.55;
+      const t = this.dist < 1.5 ? m.dims.eyeHeight - 0.05 : h * 0.41;
       this.camTarget.y = damp(this.camTarget.y, t, 8, dt);
     }
     const d = this.dist * Math.max(0.7, (m?.dims.height ?? 1.7) / 1.75);

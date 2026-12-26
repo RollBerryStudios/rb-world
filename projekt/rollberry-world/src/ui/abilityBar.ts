@@ -17,9 +17,6 @@ interface SlotView {
   lastCd: number;
 }
 
-const ABILITY_KEYS = ['1', '2', '3', '4'];
-const ITEM_KEYS = ['5', '6', '7', '8'];
-
 function fmtSecs(s: number): string {
   if (s >= 60) {
     const m = Math.floor(s / 60);
@@ -50,15 +47,12 @@ export class AbilityBar {
   constructor() {
     this.abilityRow = h('div', { class: 'abar__group' });
     this.itemRow = h('div', { class: 'abar__group abar__group--items' });
-    this.el = h('div', { class: 'abar', role: 'toolbar', 'aria-label': 'Fähigkeiten' }, this.abilityRow, h('span', { class: 'abar__sep', 'aria-hidden': 'true' }), this.itemRow);
+    this.el = h('div', { class: 'abar', role: 'toolbar', 'aria-label': 'Fähigkeiten' }, this.abilityRow, this.itemRow);
     this.el.style.display = 'none';
   }
 
-  private preview: { key: string; name: string; level: number }[] = [];
-
-  update(list: AbilitySlotUI[] | undefined, preview: { key: string; name: string; level: number }[] = []): void {
+  update(list: AbilitySlotUI[] | undefined): void {
     const slots = Array.isArray(list) ? list : [];
-    this.preview = preview;
     if (!slots.length) {
       if (this.layoutKey !== '') {
         this.layoutKey = '';
@@ -70,7 +64,7 @@ export class AbilityBar {
       return;
     }
     if (this.el.style.display === 'none') this.el.style.display = '';
-    const key = slots.map((s) => `${s.id}:${s.key}:${s.kind}:${s.icon}`).join('|') + '#' + preview.map((p) => `${p.key}:${p.level}`).join(',');
+    const key = slots.map((s) => `${s.id}:${s.key}:${s.kind}:${s.icon}`).join('|');
     if (key !== this.layoutKey) this.rebuild(slots, key);
     for (const s of slots) {
       const v = this.views.get(s.id);
@@ -83,22 +77,10 @@ export class AbilityBar {
     this.views.clear();
     const abilities = slots.filter((s) => s.kind !== 'item');
     const items = slots.filter((s) => s.kind === 'item');
-    // Fähigkeiten: gelernte plus gesperrte Vorschau („ab Stufe 3“) – keine anonymen leeren Plätze
-    this.abilityRow.replaceChildren();
-    for (const s of [...abilities].sort((a, b) => a.key.localeCompare(b.key))) this.abilityRow.appendChild(this.makeSlot(s));
-    for (const p of this.preview) {
-      if (abilities.some((s) => s.key === p.key)) continue;
-      const locked = h('span', { class: 'abar__slot is-empty is-locked', 'data-key': p.key }, h('span', { class: 'abar__key', text: p.key }), h('span', { class: 'abar__lvl', text: `St. ${p.level}` }));
-      setRichTip(locked, () => `<div class="tip-simple"><b>${esc(p.name)}</b> – lernst du mit Stufe ${p.level}.</div>`);
-      this.abilityRow.appendChild(locked);
-    }
-    // Gegenstände: nur vorhandene; ohne passende Gegenstände entfällt die Gruppe ganz
-    this.itemRow.replaceChildren();
-    for (const s of [...items].sort((a, b) => a.key.localeCompare(b.key))) this.itemRow.appendChild(this.makeSlot(s));
-    const hasItems = items.length > 0;
-    this.itemRow.style.display = hasItems ? '' : 'none';
-    (this.el.querySelector('.abar__sep') as HTMLElement | null)?.style.setProperty('display', hasItems ? '' : 'none');
-    setRichTip(this.el, () => (hasItems ? '' : `<div class="tip-simple">Hilfreiche Gegenstände wie Weihwasser, Funkenpulver, Fleischköder oder Rauchkugeln erscheinen hier auf den Tasten ${esc(ITEM_KEYS[0])}–${esc(ITEM_KEYS[3])}, sobald du sie im Rucksack hast.</div>`));
+    // Nur, was sich benutzen lässt: Fähigkeiten, die erst später kommen, stehen im Fenster „Held“
+    this.abilityRow.replaceChildren(...[...abilities].sort((a, b) => a.key.localeCompare(b.key)).map((s) => this.makeSlot(s)));
+    this.itemRow.replaceChildren(...[...items].sort((a, b) => a.key.localeCompare(b.key)).map((s) => this.makeSlot(s)));
+    this.itemRow.style.display = items.length ? '' : 'none';
   }
 
   private makeSlot(s: AbilitySlotUI): HTMLButtonElement {
@@ -119,9 +101,6 @@ export class AbilityBar {
     el.style.setProperty('--tint', abilityTint(s.id, s.icon));
     const view: SlotView = { el, ring, secs, act, qty, data: s, lastCd: s.cooldown };
     el.addEventListener('click', () => {
-      el.classList.remove('is-press');
-      void el.offsetWidth;
-      el.classList.add('is-press');
       this.onUse(view.data.id);
     });
     setRichTip(el, () => slotTipHtml(view.data));
@@ -140,15 +119,11 @@ export class AbilityBar {
     }
     const secText = cooling ? fmtSecs(s.remaining) : '';
     if (v.secs.textContent !== secText) v.secs.textContent = secText;
-    // Gerade ausgelöst (auch per Taste im Spiel) → kurzes Aufleuchten; wieder bereit → sanfter Puls
+    // Gerade ausgelöst (auch per Taste im Spiel) → kurzes Aufleuchten
     if (v.lastCd <= 0.02 && cd >= 0.85) {
-      v.el.classList.remove('is-fired', 'is-ready-pulse');
+      v.el.classList.remove('is-fired');
       void v.el.offsetWidth;
       v.el.classList.add('is-fired');
-    } else if (v.lastCd > 0.001 && !cooling && s.enabled) {
-      v.el.classList.remove('is-ready-pulse');
-      void v.el.offsetWidth;
-      v.el.classList.add('is-ready-pulse');
     }
     v.lastCd = cooling ? cd : 0;
     const active = Math.max(0, Math.min(1, Number.isFinite(s.active) ? s.active : 0));

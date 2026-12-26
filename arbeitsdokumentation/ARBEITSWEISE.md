@@ -20,10 +20,10 @@ Projekt weiterführt, findet hier das Verfahren; die verbindlichen Regeln für I
 
 ## Prüfkette
 
-| Schritt | Befehl | Erwartung in 3.3.0 |
+| Schritt | Befehl | Erwartung in 3.5.0 |
 |---|---|---|
 | Typprüfung | `npx tsc --noEmit` | ohne Fehler |
-| Unit-Tests | `npx vitest run` | 1226 von 1226 in 69 Suites |
+| Unit-Tests | `npx vitest run` | 1253 von 1253 in 72 Suites |
 | Build | `npm run build` | `dist/` und `dist/rollberry-world-standalone.html` |
 | Gezielte Proben im Browser | Skripte unter `werkzeuge/` gegen `vite preview` | je Probe im Prüfbericht |
 | Browser-Test, „Niedrig“ | `E2E_URL=http://localhost:4179/ E2E_RACES=human,orc node e2e/run-e2e.mjs` | 32 von 32 |
@@ -43,8 +43,9 @@ Alle Browser-Prüfungen liefen in Chromium über Playwright, mit Software-Render
   alle Figuren an ihren Platz – das zeigt den Platz, beweist aber nicht, dass die Figur ihn zu Fuß erreicht. Deshalb
   werden Wegzeiten gegen das Wegenetz gerechnet (`tests/tagesplaene.test.ts`), und ein Test lässt alle Bewohner zwei
   Spieltage mit der echten Bewegungslogik laufen, ohne Bild (`tests/tageslauf_sim.test.ts`).
-- **Keine echte Grafikkarte.** Bildkosten sind nur als Vergleich alt gegen neu im selben Lauf gemessen. Messungen
-  auf echter Hardware gibt es nur aus der Ausgangsfassung (Intel Iris 5100).
+- **Echte Grafikkarte erst seit 3.4.** Bis 3.3 sind Bildkosten nur als Vergleich alt gegen neu mit Software-Rendering gemessen.
+  Seit 3.4 messen `werkzeuge/referenz/` und `werkzeuge/grafik_3x/` auf der eingebauten Karte (RTX 5060 Ti); der Browser-Test
+  läuft weiter mit Software-Rendering.
 - **Kein Ton.** Erzeugte Klänge und Musik lassen sich nicht anhören.
 - **Kein echter Controller.** Geprüft mit einem vorgetäuschten Gamepad.
 - **Nur Chromium.** Firefox und Safari sind ungeprüft.

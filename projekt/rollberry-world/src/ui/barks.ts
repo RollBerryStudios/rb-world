@@ -2,33 +2,8 @@
  * Sprechblasen-Schicht für Zurufe der Bewohner (eigenständig, ohne three.js).
  * Das Spiel liefert pro Bild die Bildschirmposition über dem Kopf (CSS-Pixel des Fensters) oder null
  * (hinter der Kamera / zu weit / verdeckt). Blasen blenden weich ein und aus, skalieren leicht mit der
- * Entfernung und bleiben innerhalb des Bildschirms.
+ * Entfernung und bleiben innerhalb des Bildschirms. Aussehen: css/game.css (`.ui-bark`).
  */
-
-const CSS = `
-.ui-barks { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
-.ui-bark { position: absolute; left: 0; top: 0; max-width: 250px; padding: 6px 12px 7px; border-radius: 12px;
-  background: linear-gradient(180deg, rgba(250, 242, 222, 0.96), rgba(234, 220, 190, 0.96));
-  color: var(--ink, #3a2a1a); font: italic 500 15px/1.3 var(--font-body, 'Alegreya', Georgia, serif);
-  box-shadow: 0 3px 10px rgba(20, 12, 4, 0.35), inset 0 0 0 1px rgba(143, 110, 44, 0.45);
-  transform-origin: 50% 100%; opacity: 0; transition: opacity 0.28s ease; will-change: transform, opacity;
-  text-align: center; text-wrap: balance; white-space: normal; }
-.ui-bark::after { content: ''; position: absolute; left: var(--tail, 50%); bottom: -7px; width: 14px; height: 14px; margin-left: -7px;
-  background: rgba(236, 222, 193, 0.96); transform: rotate(45deg); box-shadow: 1px 1px 0 rgba(143, 110, 44, 0.45); border-radius: 0 0 3px 0; }
-.ui-bark--on { opacity: 1; }
-.ui-bark__name { display: block; font: 600 10.5px/1.2 var(--font-head, 'Cinzel', Georgia, serif); letter-spacing: 0.06em; font-style: normal;
-  color: var(--gold-lo, #8f6e2c); margin-bottom: 2px; text-transform: uppercase; }
-`;
-
-let cssInjected = false;
-function injectCss(): void {
-  if (cssInjected || typeof document === 'undefined') return;
-  cssInjected = true;
-  const st = document.createElement('style');
-  st.dataset.module = 'barks';
-  st.textContent = CSS;
-  document.head.appendChild(st);
-}
 
 export interface BarkAnchor {
   /** CSS-Pixel im Fenster (Kopfposition) */
@@ -62,7 +37,6 @@ export class BarkLayer {
   showNames = true;
 
   constructor(host: HTMLElement = document.body) {
-    injectCss();
     this.el = document.createElement('div');
     this.el.className = 'ui-barks';
     this.el.setAttribute('aria-live', 'polite');

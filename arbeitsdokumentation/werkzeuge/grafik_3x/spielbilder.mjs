@@ -17,7 +17,7 @@ await page.locator('.hero-class', { hasText: 'Waldläufer' }).first().click(); a
 await page.locator('.cr__tabs button', { hasText: 'Hintergrund' }).first().click();
 const tt = page.locator('.cr__tabs button', { hasText: 'Talent' }).first();
 if (await tt.count()) { await tt.click(); const o = page.locator('.hero-tpick__opt:not([disabled])').first(); if (await o.count()) await o.click(); }
-await page.locator('.cr__start').first().click();
+await page.locator('.cr__tabs button').last().click(); await page.locator('.cr__start').first().click();
 await page.waitForFunction(() => window.__game.debug.mode() === 'playing' && !!window.__game.debug.state(), undefined, { timeout: 120000 });
 await frames(3);
 const X = 'eichenfurt.exterior', npcs = await g(() => window.__game.npcs.list ? 1 : Object.keys(window.__game.npcs)); console.log(JSON.stringify(npcs).slice(0, 400));

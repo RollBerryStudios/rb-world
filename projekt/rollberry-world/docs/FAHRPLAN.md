@@ -1,6 +1,15 @@
 # Fahrplan – Aufwertung von RollBerry World zum Zielbild
 
-Stand: Version 3.3.0, 26. Dezember 2026 (siehe `docs/ABNAHME.md`).
+Stand: Version 3.5.0, 26. Dezember 2026 (siehe `docs/ABNAHME.md`).
+
+**Ziel dieser Runde (3.5):** die ganze Oberfläche neu, einfacher und ruhiger. Anlass war Philips Urteil, sie sei qualitativ nicht
+annehmbar. Erreicht: Anzeige im Spiel, Gespräche, Menüs, Heldenerschaffung und alle Fenster neu gebaut. Als Nächstes käme weiterhin
+Etappe 3 (Schaustück „Der Goldene Krug“).
+
+**Ziel dieser Runde (3.4):** Etappen 1 und 2 aus [`docs/PLAN_AAA.md`](PLAN_AAA.md): drei Bildfehler beheben, auf der echten
+Grafikkarte messen, Licht und Oberflächen erneuern. Erreicht: Spiegelung der Umgebung, feine Oberflächen, neues Pflaster und die
+Stufe „Ultra“. Als Nächstes käme Etappe 3 (Schaustück „Der Goldene Krug“); sie braucht vorher eine Entscheidung über Modelle aus
+Blender.
 
 **Ziel dieser Runde (3.3):** die neuen Modelle in Bewegung bringen. Erreicht: einzeln bewegte Finger mit echtem Griff,
 Umhänge als Stoff, schwingende Haare und Bärte, Wind. Offen und als Nächstes sinnvoll: Leistung auf echter Hardware messen,
@@ -88,6 +97,7 @@ Regionen geladen werden können.
 | 2.4 | Figuren, Schritt 1 | größerer Kopf, schmalere Schultern, schlankerer Hals für alle Völker |
 | 2.4 | Tastenbelegung | 14 Aktionen frei belegbar; HUD, Hilfe und Tipps nennen die gewählten Tasten |
 | 2.5 | Figuren, Schritt 2 | Umhang als Schulterkragen mit Rückenbahn in Falten (Arme frei); größere, rundere Augen ohne Schielen; Blickkontakt auf Augenhöhe; abfallende Schultern, rundere Brust, lockere Arme |
+| 3.4 | Licht und Material | Stufe „Ultra“, Spiegelung der Umgebung, Relief- und Glanzkarten, neues Pflaster; überstrahlte Gesichter, Lichtschlitze und schwarze Runensteine behoben; Messung auf einer RTX 5060 Ti |
 | 3.0 | Neue Gestalt | Köpfe, Haare, Bärte, Kleidung, Tiere, Laub, Gebirge, Himmel und Felsen neu; Gesprächsbild nicht mehr verzerrt |
 | 2.24 | Strenge globale Nachprüfung | Tagespläne aller 31 Figuren gegen die wirklichen Wege; Begrüßungen aller Bewohner nach Ort; Antworten ohne Unterstellungen; Zurufe mit Orts- und Stundenfilter; Anrede nach Körperbau; tiefere Gesprächsschritte ohne vorausgesetzten Ort; Handel und Heldenerstellung in kleinen Fenstern; fünf weitere Gesprächsregeln (R11–R15), ein simulierter Tag und Regeln für Tagespläne und Zurufe als Tests |
 | 2.23 | Strenge Prüfung der Gespräche | Name vor dem Gespräch; erste Begegnungen neu; ein Sprecher je Schritt mit Namensschild und Kamera; Szenen nur mit Anwesenden; Begrüßungen nach Ort; Tagesläufe gegen Wegzeiten geprüft; zehn Gesprächsregeln als Tests |
@@ -115,7 +125,7 @@ Regionen geladen werden können.
 
 | Nr. | Vorhaben | Warum | Aufwand (Schätzung) |
 |---|---|---|---|
-| 1 | **Messung auf der Zielhardware** mit dem eingebauten Leistungstest (Einstellungen → Grafik), „Hoch“ in 1080p und 1440p | Seit 3.0 dringender: 3.0 brauchte im Software-Rendering auf „Hoch“ bis gut das Doppelte von 2.24, 3.1 und 3.2 kamen obendrauf (Werte je Version im Prüfbericht). Auch die Kosten von 2.2 sind nur unter Software-WebGL gemessen (+10 … +18 % je Bild). Vor weiteren Effekten auf „Hoch“ muss feststehen, wie viel Reserve bleibt. | ½ Tag, braucht den Rechner |
+| 1 | **Messung auf schwächerer Hardware** mit dem eingebauten Leistungstest (Einstellungen → Grafik) | Auf einer RTX 5060 Ti erledigt: „Hoch“ in 1440p höchstens 4,2 ms je Bild. Offen sind ältere Karten und Onboard-Grafik. | ½ Tag, braucht den Rechner |
 | 1b | **Ältere Gespräche inhaltlich gegenlesen**: wer weiß was, und ab wann | Die Regeln R1–R15 prüfen Form, Voraussetzungen und Ortsbezug. Dass eine Figur nur weiß, was sie wissen kann, prüft außerhalb der ersten Gespräche noch nichts; die älteren Gespräche sind nicht Satz für Satz neu gelesen. | 1–2 Tage |
 | 2 | **Lange Roben und Kleider als Stoff** (pausiert, Plan liegt vor: [`docs/PLAN_ROBEN.md`](PLAN_ROBEN.md)) | Umhänge und Haare bewegen sich seit 3.3. Roben folgen weiter starr den Beinen; bei großen Schritten kommen Stiefel und Knie durch. Die Stoffsimulation dafür ist da. | 1–2 Tage |
 | 2a | **Kleine Mängel an den Figuren**: Spalt an Kragen und Achsel bei nach vorn gestrecktem Arm; Kanten der Fingernägel in äußerster Nahsicht leicht gezackt | Fällt nur aus der Nähe auf; am besten zusammen mit Punkt 2. | ½ Tag |
@@ -126,7 +136,6 @@ Regionen geladen werden können.
 | 6 | **Folgen sichtbar machen**: Ruf bei den Bewohnern (Preise, Zurufe, Gesprächsoptionen), Dorffest nach der Hauptgeschichte je Ausgang | Tiefe: Entscheidungen sollen nach dem Epilog im Dorf zu spüren sein. | 3–4 Tage |
 | 7 | **Die Gefährten weiter ins Spiel holen**: eine Figur geht sichtbar mit in den Stollen, die Wachen des fünften Ausgangs als acht einzelne Nächte, Folgen dieses Ausgangs im Dorf (Liste an der Ratstür, Dorfbewohner am Feuer) | Offen seit 2.22; die sieben sind der Mittelpunkt des Spiels. Braucht Wegfindung neben der Spielfigur. | 5–8 Tage |
 | 8 | **Zweite Region** (Hohenstein oder das Graue Joch), Fortsetzung über Vex’ „Ort im Süden“ | Umfang: aus drei bis vier Stunden werden acht bis zehn. | mehrere Wochen |
-| 9 | **Natur 2**: Bodendetail an Wegrändern, Lichtstrahlen in der Dämmerung | Laub ist seit 3.0 erledigt; der Rest ist nachrangig. | 2 Tage |
 | 10 | Firefox und Safari prüfen; `game.ts` (rund 3 700 Zeilen) in Teilbereiche zerlegen | Reichweite und Wartbarkeit vor der zweiten Region. | 2–3 Tage |
 
 ## Grundsätze für die weiteren Schritte

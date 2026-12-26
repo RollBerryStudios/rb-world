@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import '../src/ui/styles.css';
-import '../src/ui/hero.css';
+import '../src/ui/css/base.css';
+import '../src/ui/css/game.css';
+import '../src/ui/css/windows.css';
+import '../src/ui/css/start.css';
 import { defaultAppearance } from '../src/data/races';
 import type { ClassId, EncounterDef, RaceId, ResolveHow } from '../src/data/types';
 import { AudioEngine } from '../src/engine/audio';

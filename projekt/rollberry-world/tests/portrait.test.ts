@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { defaultAppearance } from '../src/data/races';
 import type { RaceId } from '../src/data/types';
 import { computeBody } from '../src/engine/character/proportions';
-import { portraitCamera, portraitCrop } from '../src/engine/creatorStudio';
+import { applyMatte, portraitCamera, portraitCrop } from '../src/engine/creatorStudio';
 
-/** Heldenvorschau (Version 2.6): Kamera und Ausschnitt der Standbilder für Inventar, Heldenbogen und HUD */
+/** Heldenvorschau (Version 2.6): Kamera und Ausschnitt der Standbilder für Inventar, Held und Völkerwahl, Freistellen der Figur (3.5) */
 
 const RACES: RaceId[] = ['human', 'high_elf', 'wood_elf', 'dwarf', 'halfling', 'gnome', 'half_elf', 'orc', 'tiefling', 'dragonborn'];
 
@@ -22,15 +22,17 @@ describe('Heldenvorschau', () => {
     }
   });
 
-  it('Brustbild: Kopf und Schultern auf Augenhöhe, bei kleinen Völkern enger', () => {
-    const human = portraitCamera('bust', 1.78, 1.65);
-    const halfling = portraitCamera('bust', 1.05, 0.95);
-    expect(human.extent).toBeGreaterThan(0.45);
-    expect(human.extent).toBeLessThan(0.75);
-    expect(halfling.extent).toBeLessThan(human.extent);
-    expect(human.targetY).toBeGreaterThan(1.55);
-    expect(human.targetY).toBeLessThan(1.65);
-    expect(human.distance).toBeLessThan(portraitCamera('body', 1.78, 1.65).distance);
+  it('Freistellen: Hintergrund wird durchsichtig, die Figur deckt, Kanten liegen dazwischen', () => {
+    // vier Bildpunkte: Hintergrund, Figur, halb gedeckte Kante, dunkle Figur
+    const dark = new Uint8ClampedArray([0, 0, 0, 255, 200, 120, 60, 255, 100, 60, 30, 255, 4, 4, 4, 255]);
+    const light = new Uint8ClampedArray([150, 150, 150, 255, 200, 120, 60, 255, 175, 135, 105, 255, 4, 4, 4, 255]);
+    applyMatte(dark, light);
+    expect(dark[3]).toBe(0);
+    expect([...dark.slice(4, 8)]).toEqual([200, 120, 60, 255]);
+    expect([...dark.slice(8, 11)]).toEqual([200, 120, 60]);
+    expect(dark[11]).toBeGreaterThan(125);
+    expect(dark[11]).toBeLessThan(130);
+    expect(dark[15]).toBe(255);
   });
 
   it('Ausschnitt: volle Höhe, mittig, nie breiter als das Bild', () => {

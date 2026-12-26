@@ -70,7 +70,7 @@ export async function buildSettlementSliced(
 }
 
 /** Innenraum: Rechteckraum (interior.ts) oder Dungeon aus ASCII-Karte (dungeon.ts); `cell` wie bei buildSettlement */
-export function buildInterior(region: RegionDef, areaId: string, mats: MaterialLibrary, cell = 16, quality: 'low' | 'medium' | 'high' = 'high'): BuiltArea {
+export function buildInterior(region: RegionDef, areaId: string, mats: MaterialLibrary, cell = 16, quality: 'low' | 'medium' | 'high' | 'ultra' = 'high'): BuiltArea {
   const def = region.areas.find((a) => a.id === areaId)?.interior;
   if (def?.dungeon) return buildDungeonArea(region, areaId, mats, cell);
   return buildInteriorArea(region, areaId, mats, cell, quality);

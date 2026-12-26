@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import './shaderFixes';
+import './lightFx';
 import { AutoRaise } from './perf/autoRaise';
 import { FrameLimiter, type FrameLimitSetting } from './perf/frameLimiter';
 import { percentile } from './perf';
 import { sections } from './perf/sections';
 import { GpuTimer } from './perf/benchmark';
 import { PostPipeline } from './post';
+import { lightAtFace } from './faceLight';
 import { higherQuality, lowerQuality, qualityProfile, qualityRank } from './quality';
 import type { LightAnchor } from './types';
 
-export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 
 /**
  * Bildbedarf (Rendern nur bei Bedarf):
@@ -352,7 +354,7 @@ export class Graphics {
    */
   private applyAntialias(): void {
     const p = qualityProfile(this.quality);
-    const wanted = this.msaaOn && p.msaa > 0 && this.basePixelRatio < p.msaaMaxPixelRatio;
+    const wanted = this.msaaOn && !p.taa && p.msaa > 0 && this.basePixelRatio < p.msaaMaxPixelRatio;
     const saving = this.adaptive.scale < 0.999 || this.pacer.demand === 'menu';
     const samples = wanted && !saving ? p.msaa : 0;
     this.post.setSamples(samples);
@@ -942,6 +944,16 @@ export class ShadowScheduler {
       this.lastDir.copy(this.dir);
     }
   }
+
+  /** feine Karte nahe der Figur (Ultra): zusammen mit der weiten Karte oder wenn ihr Ausschnitt weiterrückt */
+  updateNear(near: THREE.DirectionalLight, sun: THREE.DirectionalLight, interior: boolean, portrait: number): void {
+    if (!near.visible) return;
+    const sh = near.shadow;
+    sh.autoUpdate = false;
+    sh.needsUpdate = portrait > 0 || (!interior && (sun.shadow.needsUpdate || sh.map === null || !near.target.position.equals(this.lastNear)));
+    if (sh.needsUpdate) this.lastNear.copy(near.target.position);
+  }
+  private lastNear = new THREE.Vector3(Infinity, 0, 0);
 }
 
 /**
@@ -1079,6 +1091,23 @@ export class LightPool {
     o.intensity = pos ? Math.max(0, intensity) : 0;
     if (color !== undefined) o.color = color;
     if (distance !== undefined) o.distance = distance;
+  }
+
+  /** Licht, das an einem Ort schon ankommt (ohne das Gesichtslicht selbst, siehe faceLight.ts) */
+  levelAt(pos: THREE.Vector3, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight): number {
+    const k = this.slotOf[OVERRIDE_ORDER.indexOf('key')];
+    return lightAtFace(pos, hemi, sun, this.lights, k >= 0 ? this.lights[k] : null);
+  }
+
+  /** Seite, von der mehr Lampenlicht kommt: +1 in Richtung (sx, sz), sonst −1 (das Gesichtslicht kommt von dort) */
+  brighterSide(at: THREE.Vector3, sx: number, sz: number): 1 | -1 {
+    let e = 0;
+    this.assigned.forEach((a, i) => {
+      if (!a || this.slotOf.includes(i)) return;
+      const dx = a.pos.x - at.x, dz = a.pos.z - at.z, d2 = dx * dx + dz * dz + (a.pos.y - at.y) ** 2;
+      e += (a.intensity * (dx * sx + dz * sz)) / Math.max(0.3, d2 * Math.sqrt(d2));
+    });
+    return e < 0 ? -1 : 1;
   }
 
   /** Stärke eines eigenen Lichts (0 = aus) */

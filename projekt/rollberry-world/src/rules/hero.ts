@@ -365,7 +365,7 @@ function upgradeText(state: GameState, id: AbilityId, toLevel: number): string {
   const cdNow = round1(d.cooldown * Math.pow(H.abilityUpgrade.cooldown, upgradeCount(d.unlock.level, toLevel - 1)));
   const cdNew = round1(d.cooldown * Math.pow(H.abilityUpgrade.cooldown, upgradeCount(d.unlock.level, toLevel)));
   const what = d.heal ? 'Heilung' : d.duration ? 'Dauer' : 'Wirkung';
-  return `${d.name}: Abklingzeit ${fmtSec(cdNow)} → ${fmtSec(cdNew)}, ${what} +25 %`;
+  return `${d.name}: Abklingzeit ${fmtSec(cdNew)} statt ${fmtSec(cdNow)}, ${what} +25 %`;
 }
 
 function fmtSec(s: number): string {

@@ -23,7 +23,7 @@ import { sharedNoise } from '../../core/noise';
  * @param quality Qualitätsstufe beim Aufbau: Wandschmuck, Spinnweben und Lichtflecken am Boden gibt es nur auf Hoch
  *                (Pixelkosten in vollen Räumen); ohne Angabe wie Hoch. Innenräume werden beim ersten Betreten gebaut.
  */
-export function buildInteriorArea(region: RegionDef, areaId: string, mats: MaterialLibrary, cell = 16, quality: 'low' | 'medium' | 'high' = 'high'): BuiltArea {
+export function buildInteriorArea(region: RegionDef, areaId: string, mats: MaterialLibrary, cell = 16, quality: 'low' | 'medium' | 'high' | 'ultra' = 'high'): BuiltArea {
   const area = region.areas.find((a) => a.id === areaId);
   const def = area?.interior;
   if (!def) throw new Error(`Innenraum ${areaId} unbekannt`);
@@ -43,7 +43,7 @@ export function buildInteriorArea(region: RegionDef, areaId: string, mats: Mater
     if (['crate', 'barrel', 'chest_decor'].includes(f.type) && chests.some((c) => Math.hypot(c.pos[0] - f.pos[0], c.pos[1] - f.pos[1]) < 0.35)) continue;
     buildFurniture(f, env);
   }
-  if (quality === 'high') {
+  if (quality === 'high' || quality === 'ultra') {
     if (!temple && def.walls !== 'cave') roomDecor(def, env, openings);
     lightPools(def, ctx);
   }
@@ -781,15 +781,17 @@ function partition(ctx: BuildContext, k: Kit, mats: MaterialLibrary, def: Interi
   }
   piece(cur, len / 2, 0, H, true);
   if (def.walls === 'plaster_timber') {
+    // Pfosten an den Wandenden (freie Enden zeigten sonst nackten Putz bis unter die Decke)
+    for (const sx of [-1, 1]) pk.boxB(mats.timber, 0.14, H, t + 0.05, sx * (len / 2 - 0.05), 0, 0, { uvScale: 1.2 });
     for (const side of [1, -1]) {
       const sk = pk.at(0, 0, side * (t / 2), side > 0 ? 0 : Math.PI);
       timberFrame(sk, mats, b2mats(mats), len, H, ops.map((o) => ({ ...o, u: side > 0 ? o.u : -o.u })));
     }
   }
   for (const op of ops) {
-    // Türrahmen
-    for (const sx of [-1, 1]) pk.boxB(mats.timber, 0.12, op.y1, t + 0.06, op.u + sx * (op.w / 2 + 0.06), 0, 0, { uvScale: 1.2 });
-    pk.boxB(mats.timber, op.w + 0.36, 0.16, t + 0.08, op.u, op.y1, 0, { uvScale: 1.2 });
+    // Türrahmen, 1 cm vor der Laibung (bündig flimmerten Holz und Putz ineinander)
+    for (const sx of [-1, 1]) pk.boxB(mats.timber, 0.13, op.y1, t + 0.06, op.u + sx * (op.w / 2 + 0.055), 0, 0, { uvScale: 1.2 });
+    pk.boxB(mats.timber, op.w + 0.36, 0.17, t + 0.08, op.u, op.y1 - 0.01, 0, { uvScale: 1.2 });
     // offenes Türblatt (statisch)
     const dk = pk.at(op.u - op.w / 2 + 0.03, 0, -t / 2 - 0.02, 1.62);
     const lw = op.w - 0.06;

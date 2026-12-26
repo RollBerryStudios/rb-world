@@ -1,89 +1,151 @@
 /**
- * Hilfe / Steuerung (F1 oder H).
+ * Steuerung und Hilfe (F1 oder H): Tasten, Controller, Regeln – je ein Reiter.
  */
-import type { Layer, UICtx } from './ctx';
-import { esc, glyph, h } from './dom';
-import { createWindow } from './modal';
-import { CAPACITY_RULE } from './inventory';
 import { keyOf } from '../systems/keymap';
+import type { Layer, UICtx } from './ctx';
+import { h } from './dom';
+import { CAPACITY_RULE } from './inventory';
+import { createWindow, tabs } from './modal';
 
-/** Tastenliste mit der gültigen Belegung (systems/keymap.ts) – wird bei jedem Öffnen neu gebaut */
-const controls = (): [string[], string][] => [
-  [[keyOf('forward'), keyOf('left'), keyOf('back'), keyOf('right')], 'Bewegen (oder Pfeiltasten)'],
-  [[keyOf('run')], 'Rennen (gedrückt halten oder – Einstellungen – umschalten; kostet Ausdauer)'],
-  [[keyOf('jump')], 'Springen'],
-  [[keyOf('sneak')], 'Schleichen an/aus'],
-  [['Rechte Maustaste'], 'Gedrückt halten: Kamera drehen'],
-  [['Linke Maustaste'], 'Ziehen: Kamera drehen'],
-  [['Mausrad'], 'Kameraabstand ändern'],
-  [[keyOf('interact'), 'Linksklick'], 'Interagieren: sprechen, öffnen, aufheben, lesen'],
-  [['1', '–', '4'], 'Fähigkeiten deiner Klasse'],
-  [['5', '–', '8'], 'Gegenstände der Fähigkeitenleiste'],
-  [[keyOf('heal')], 'Heiltrank trinken'],
-  [[keyOf('inventory')], 'Inventar'],
-  [[keyOf('hero')], 'Heldenbogen'],
-  [[keyOf('journal')], 'Tagebuch'],
-  [[keyOf('map')], 'Karte'],
-  [[keyOf('levelup')], 'Stufenaufstieg'],
-  [['F5'], 'Schnellspeichern'],
-  [['F9'], 'Schnellladen'],
-  [['Esc'], 'Menü öffnen / Fenster schließen'],
-  [['F1', 'H'], 'Diese Hilfe'],
-  [['1', '–', '9'], 'Im Gespräch: Antwort wählen'],
+type HelpTab = 'keys' | 'pad' | 'rules';
+type Row = [string[], string];
+
+/** Tasten mit der gültigen Belegung (systems/keymap.ts) – wird bei jedem Öffnen neu gebaut */
+const keyGroups = (): [string, Row[]][] => [
+  [
+    'Bewegen',
+    [
+      [[keyOf('forward'), keyOf('left'), keyOf('back'), keyOf('right')], 'Gehen, auch mit den Pfeiltasten'],
+      [[keyOf('run')], 'Rennen, kostet Ausdauer'],
+      [[keyOf('jump')], 'Springen'],
+      [[keyOf('sneak')], 'Schleichen an und aus'],
+      [['Maus ziehen'], 'Kamera drehen'],
+      [['Mausrad'], 'Kameraabstand'],
+    ],
+  ],
+  [
+    'Handeln',
+    [
+      [[keyOf('interact')], 'Sprechen, öffnen, aufheben, lesen, auch mit Linksklick'],
+      [['1 bis 4'], 'Fähigkeiten deiner Klasse'],
+      [['5 bis 8'], 'Gegenstände der Leiste'],
+      [[keyOf('heal')], 'Heiltrank trinken'],
+      [['1 bis 9'], 'Im Gespräch: Antwort wählen'],
+    ],
+  ],
+  [
+    'Fenster',
+    [
+      [[keyOf('inventory')], 'Inventar'],
+      [[keyOf('hero')], 'Held'],
+      [[keyOf('journal')], 'Tagebuch'],
+      [[keyOf('map')], 'Karte'],
+      [[keyOf('levelup')], 'Stufenaufstieg'],
+      [['F5'], 'Schnell speichern'],
+      [['F9'], 'Schnell laden'],
+      [['Esc'], 'Menü öffnen, Fenster schließen'],
+    ],
+  ],
 ];
 
+const padGroups = (): [string, Row[]][] => [
+  [
+    'Bewegen',
+    [
+      [['Linker Stick'], 'Gehen'],
+      [['Rechter Stick'], 'Kamera'],
+      [['X'], 'Springen'],
+      [['LB'], 'Rennen (halten)'],
+      [['LT'], 'Schleichen an und aus'],
+    ],
+  ],
+  [
+    'Handeln',
+    [
+      [['A'], 'Interagieren, bestätigen'],
+      [['B'], 'Zurück, Menü'],
+      [['RB'], 'Heiltrank trinken'],
+      [['Steuerkreuz'], 'Auswahl in Gesprächen und Menüs'],
+    ],
+  ],
+  [
+    'Fenster',
+    [
+      [['Y'], 'Inventar'],
+      [['Ansicht'], 'Tagebuch'],
+      [['RT'], 'Karte'],
+      [['Start'], 'Menü'],
+    ],
+  ],
+];
+
+const rules = (): [string, string][] => [
+  ['Dein Held', 'Volk, Klasse und Hintergrund bestimmen, welche Wege dir offenstehen. Kannst du etwas, gelingt es, ganz ohne Zufall. Fehlt dir ein Talent oder ein Wert, siehst du den Grund und suchst einen anderen Weg.'],
+  ['Kreaturen', `Sie bemerken und verfolgen dich, eine Berührung kostet Leben. Schleiche vorbei (${keyOf('sneak')}), lauf davon, setze Fähigkeiten ein oder verhandle. Getötet wird niemand. Verlierst du alles Leben, wirst du gerettet und erwachst im Tempel.`],
+  ['Fähigkeiten', 'Mit 1 bis 4 setzt du die Fähigkeiten deiner Klasse ein, mit 5 bis 8 Gegenstände wie Weihwasser, Funkenpulver, Fleischköder oder Rauchkugeln. Danach brauchen sie eine Weile, bis sie wieder bereit sind.'],
+  ['Erfahrung und Stufen', `Aufträge, neue Orte, friedlich gelöste Gefahren und Talente bringen Erfahrung. Ist eine Stufe bereit, steigst du mit ${keyOf('levelup')} auf, bis Stufe 5.`],
+  ['Rucksack', `${CAPACITY_RULE} Wer mehr trägt, als Plätze da sind, ist überladen und kommt nur langsam voran.`],
+  ['Handel', 'Händler verlangen einen Aufschlag und kaufen höchstens zum halben Grundwert an. Sie haben nur begrenzt Gold und füllen ihre Waren jeden Morgen auf. Questgegenstände lassen sich weder verkaufen noch ablegen.'],
+  ['Heilung', `Essen und Tränke stellen Leben und Ausdauer wieder her, ${keyOf('heal')} trinkt einen Heiltrank. Ein Zimmer im Goldenen Krug heilt über Nacht vollständig. Schwester Elinor im Tempel hilft gegen Wunden und Flüche.`],
+  ['Speichern', 'Das Spiel speichert regelmäßig von selbst. F5 speichert schnell, im Menü gibt es fünf eigene Plätze. Spielstände lassen sich als Datei sichern.'],
+];
+
+let lastTab: HelpTab = 'keys';
+
 export function createHelp(ctx: UICtx): Layer {
-  const win = createWindow({ title: 'Steuerung & Hilfe', cls: 'help', icon: 'help', onClose: () => layer.requestClose() });
+  let tab: HelpTab = lastTab;
+  const win = createWindow({ title: 'Steuerung', cls: 'help', onClose: () => layer.requestClose(), noFoot: true });
+  const tabsHost = h('div', { class: 'hlp__tabs' });
+  const page = h('div', { class: 'hlp' });
+  win.body.append(tabsHost, page);
 
-  const keyTable = (rows: [string[], string][]) => {
-    const table = h('div', { class: 'hlp__keys' });
-    for (const [keys, action] of rows) {
-      const kc = h('div', { class: 'hlp__kc' });
-      keys.forEach((k, i) => {
-        if (k === '–') {
-          kc.appendChild(h('span', { class: 'hlp__sep', text: '–' }));
-          return;
-        }
-        if (i > 0 && keys[i - 1] !== '–') kc.appendChild(h('span', { class: 'hlp__sep', text: keys.length === 4 ? '' : 'oder' }));
-        kc.appendChild(h('kbd', { class: `ui-key${k.length > 3 ? ' ui-key--wide' : ''}`, text: k }));
-      });
-      table.appendChild(h('div', { class: 'hlp__row' }, kc, h('div', { class: 'hlp__action', text: action })));
-    }
-    return table;
-  };
-  const table = keyTable(controls());
-
-  const tip = (icon: string, title: string, ...paras: string[]) =>
-    h('section', { class: 'hlp__tip' }, h('h4', { class: 'hlp__th', html: `${glyph(icon, 16)}<span>${esc(title)}</span>` }), ...paras.map((p) => h('p', { text: p })));
-
-  win.body.appendChild(
+  const table = (groups: [string, Row[]][]): HTMLElement =>
     h(
       'div',
-      { class: 'hlp' },
-      h('section', { class: 'hlp__col parch' }, h('h3', { class: 'hlp__h', text: 'Tastenbelegung' }), table),
-      h(
-        'section',
-        { class: 'hlp__col parch hlp__col--tips' },
-        h('h3', { class: 'hlp__h', text: 'Gut zu wissen' }),
-        tip('person', 'Dein Held', 'Volk, Klasse und Hintergrund bestimmen, welche Wege dir offenstehen. Kannst du etwas, gelingt es – ganz ohne Zufall. Fehlt dir ein Talent oder ein Wert, siehst du den Grund und suchst dir einen anderen Weg: einen Gegenstand, Gold, einen Umweg oder die Hilfe eines Bewohners.'),
-        tip('eye', 'Kreaturen & Gefahren', 'Wölfe, Goblins, Spinnen und rastlose Tote leben in der Welt. Sie bemerken dich, verfolgen dich, und eine Berührung kostet Leben. Schleiche vorbei (X), lauf davon, verscheuche oder beruhige sie mit deinen Fähigkeiten – oder verhandle. Getötet wird niemand.', 'Verlierst du alles Leben, wirst du gerettet und erwachst im Tempel.'),
-        tip('magic', 'Fähigkeiten', 'Mit 1–4 setzt du die Fähigkeiten deiner Klasse ein, 5 und 6 benutzen Gegenstände wie Weihwasser, Funkenpulver, Fleischköder oder Rauchkugeln. Danach brauchen sie eine Weile, bis sie wieder bereit sind.'),
-        tip('level', 'Erfahrung & Stufen', 'Aufträge, neue Orte, friedlich gelöste Gefahren und Talent-Aktionen bringen Erfahrung. Ist eine neue Stufe bereit, steigst du mit L auf – bis Stufe 5. Dabei wählst du einen Wert, der wächst, und lernst neue Fähigkeiten.'),
-        tip('bag', 'Rucksack', CAPACITY_RULE, 'Stapelbare Dinge wie Brot oder Kräuter teilen sich einen Platz, bis der Stapel voll ist. Wer mehr trägt, als Plätze vorhanden sind, ist überladen und kommt nur langsam voran.'),
-        tip('scales', 'Gold & Handel', 'Sprich mit Händlern und wähle „Handeln“. Sie verlangen einen Aufschlag auf den Grundwert und kaufen höchstens zum halben Grundwert an. Jeder Händler hat nur begrenzt Gold und nimmt nicht alles. Questgegenstände lassen sich weder verkaufen noch ablegen.', 'Händler füllen ihre Waren jeden Morgen wieder auf. Stammkunden bekommen manchmal bessere Preise.'),
-        tip('heart', 'Heilung & Rast', 'Essen und Tränke stellen Lebenspunkte und Ausdauer wieder her – mit Q trinkst du schnell einen Heiltrank. Ein gemietetes Zimmer im Goldenen Krug heilt über Nacht vollständig; Schwester Elinor im Tempel hilft gegen Wunden und Flüche.'),
-        tip('compass', 'Controller', 'Ein angeschlossenes Gamepad wird erkannt, sobald du einen Knopf drückst. Linker Stick: Bewegung · rechter Stick: Kamera · A: Interagieren und Bestätigen · B oder Start: Zurück und Menü · X: Springen · Y: Inventar · LB halten: Rennen · RB: Heiltrank · LT: Schleichen · RT: Karte · Ansicht: Tagebuch · Steuerkreuz: Auswahl in Gesprächen. Die Knöpfe folgen deiner Tastenbelegung.'),
-        tip('save', 'Speichern', 'Das Spiel speichert regelmäßig automatisch. Mit F5 speicherst du schnell, im Menü (Esc → Spielstände) stehen dir fünf eigene Speicherplätze zur Verfügung – und du kannst Spielstände als Datei exportieren.'),
-      ),
-    ),
-  );
+      { class: 'hlp__cols' },
+      groups.map(([title, rows]) => h('section', {}, h('h4', { class: 'csh__h', text: title }), rows.map(([keys, action]) => h('div', { class: 'hlp__row' }, h('span', { class: 'hlp__keys' }, keys.map((k) => h('kbd', { class: 'ui-key', text: k }))), h('span', { text: action }))))),
+    );
+
+  function pick(id: HelpTab): void {
+    if (id === tab) return;
+    tab = lastTab = id;
+    ctx.sound('ui_click');
+    render();
+    page.scrollTop = 0;
+  }
+
+  const TABS: { id: HelpTab; label: string }[] = [
+    { id: 'keys', label: 'Tastatur und Maus' },
+    { id: 'pad', label: 'Controller' },
+    { id: 'rules', label: 'Regeln' },
+  ];
+
+  function render(): void {
+    tabsHost.replaceChildren(tabs<HelpTab>(TABS, tab, pick));
+    if (tab === 'rules') page.replaceChildren(h('div', { class: 'hlp__rules' }, rules().map(([t, text]) => h('section', {}, h('h4', { class: 'csh__h', text: t }), h('p', { text })))));
+    else if (tab === 'pad') page.replaceChildren(table(padGroups()), h('p', { class: 'hlp__note', text: 'Der Controller wird erkannt, sobald du einen Knopf drückst.' }));
+    else page.replaceChildren(table(keyGroups()), h('p', { class: 'hlp__note', text: 'Die Tasten änderst du unter Einstellungen, Steuerung.' }));
+  }
 
   const layer: Layer = {
     kind: 'panel',
     id: 'help',
     el: win.el,
+    onKey: (e) => {
+      const i = TABS.findIndex((t) => t.id === tab);
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        pick(TABS[Math.min(TABS.length - 1, Math.max(0, i + (e.key === 'ArrowRight' ? 1 : -1)))].id);
+        return true;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        page.scrollBy({ top: e.key === 'ArrowDown' ? 70 : -70 });
+        return true;
+      }
+      return false;
+    },
     requestClose: () => ctx.removeLayer(layer),
     dispose: () => win.status.dispose(),
   };
+  render();
   return layer;
 }

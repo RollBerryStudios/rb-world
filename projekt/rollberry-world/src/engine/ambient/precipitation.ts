@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Heightfield } from '../../world/heightfield';
+import { lateObjects } from '../post/late';
 import { probeAt, type HeightProbe } from './habitat';
 import type { ParticlePool } from './particles';
 
@@ -117,6 +118,7 @@ export class Precipitation {
     });
     this.lines = new THREE.LineSegments(g, this.mat);
     this.lines.name = 'ambient.rain';
+    lateObjects.add(this.lines);
     this.lines.frustumCulled = false;
     this.lines.renderOrder = 8;
     this.lines.visible = false;
@@ -190,6 +192,7 @@ export class Precipitation {
   }
 
   dispose(): void {
+    lateObjects.delete(this.lines);
     this.lines.geometry.dispose();
     this.mat.dispose();
     this.roofTex?.dispose();

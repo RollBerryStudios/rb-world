@@ -19,7 +19,7 @@ export const QUESTS: QuestDef[] = [
       {
         id: 'find_tavern',
         journal:
-          'Endlich Eichenfurt! Die Straße führt geradewegs zum Marktplatz. Dort soll der Goldene Krug stehen – wer im Tal Arbeit oder Neuigkeiten sucht, fängt beim Wirt an. Der Stern auf dem Kompass weist mir den Weg.',
+          'Endlich Eichenfurt! Die Straße führt geradewegs zum Marktplatz. Dort soll der Goldene Krug stehen – wer im Tal Arbeit oder Neuigkeiten sucht, fängt beim Wirt an. Die Raute auf der Übersichtskarte zeigt mir den Weg.',
         objectives: [
           {
             id: 'meet_berthold',
@@ -34,7 +34,7 @@ export const QUESTS: QuestDef[] = [
       arrived: {
         title: 'Angekommen',
         journal:
-          'Berthold hat mich begrüßt, als wäre ich schon immer hier gewesen. Wer im Dorf Hilfe braucht, erfahre ich am besten bei ihm – und am Aushang des Dorfrats am Markt. Meine Aufträge stehen hier im Tagebuch (J), Ziele zeigen Kompass und Karte (M).',
+          'Berthold hat mich begrüßt, als wäre ich schon immer hier gewesen. Wer im Dorf Hilfe braucht, erfahre ich am besten bei ihm – und am Aushang des Dorfrats am Markt. Meine Aufträge stehen hier im Tagebuch (J), die Ziele auf der Karte (M).',
         status: 'completed',
         reward: { xp: 25 },
       },

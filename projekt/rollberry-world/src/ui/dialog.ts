@@ -1,19 +1,19 @@
 /**
- * Gesprächsfenster, filmisch inszeniert: dezente Kinobalken, großes Namensschild (Titel, Volk, Stimmungsfarbe),
- * Text Zeichen für Zeichen (Tempo aus den Einstellungen, Pausen an Satzzeichen; Klick/Leertaste vervollständigt),
- * nummerierte Antworten mit farbigen Etiketten (Talent, Wert, Klasse, Volk, Hintergrund – erfüllt leuchtend,
- * sonst ausgegraut mit Grund), Symbolen (Handel, Auftrag, Abschied …), abgedunkelten bereits erkundeten Antworten
- * und aufklappbarem Gesprächsverlauf. Die gewählte Antwort „spricht“ die Spielfigur kurz (Gegenschuss), bevor
- * das Gegenüber antwortet.
+ * Gespräch: die Rede des Gegenübers links, die Antworten rechts, auf einem weichen Schatten am unteren Bildrand.
+ * Der Text erscheint Zeichen für Zeichen (Tempo aus den Einstellungen, Pausen an Satzzeichen; Klick/Leertaste
+ * vervollständigt), erst danach stehen die Antworten da. Talent, Wert, Klasse, Volk oder Hintergrund stehen als
+ * farbiges Wort vor der Antwort; gesperrte Antworten nennen den Grund, schon besprochene sind gedämpft. Der bisherige
+ * Verlauf lässt sich aufklappen (V). Die gewählte Antwort „spricht“ die Spielfigur kurz (Gegenschuss), bevor das
+ * Gegenüber antwortet.
  *
  * Die Phasen (open/speak/listen/reply/close) gehen an die Gesprächsregie (src/engine/dialogCamera.ts →
  * DialogDirector.onPhase) über setDialogPhaseListener().
  */
 import type { DialogOptionIcon, DialogPhase } from '../engine/dialogCamera';
-import { MOOD_STYLE, inferMood, isMood, type Mood } from '../engine/character/mood';
+import { inferMood, isMood, type Mood } from '../engine/character/mood';
 import type { DialogViewUI, Settings } from './api';
 import type { Layer, LayerKind, UICtx } from './ctx';
-import { esc, glyph, h } from './dom';
+import { esc, h } from './dom';
 
 // ───────────────────────────── Zusatzfelder (optional) ─────────────────────────────
 
@@ -34,16 +34,10 @@ export interface DialogViewCine extends DialogViewUI {
   playerName?: string;
 }
 
-const ICON_GLYPH: Record<DialogOptionIcon, { glyph: string; label: string }> = {
-  trade: { glyph: 'scales', label: 'Handel' },
-  quest: { glyph: 'scroll', label: 'Auftrag' },
-  quest_done: { glyph: 'star', label: 'Auftrag abschließen' },
-  service: { glyph: 'heart', label: 'Dienst' },
-  give: { glyph: 'hand', label: 'Übergeben' },
-  farewell: { glyph: 'door', label: 'Gespräch beenden' },
-};
+/** Was eine Antwort auslöst, steht als Wort am Zeilenende – nur dort, wo sich das Spiel danach ändert */
+const KIND_WORD: Partial<Record<DialogOptionIcon, string>> = { trade: 'Handel', quest: 'Auftrag', quest_done: 'Auftrag abschließen' };
 
-/** Symbol aus dem Antworttext schätzen (nur Abschied und Handel sind sicher erkennbar) */
+/** Art der Antwort aus dem Text schätzen (nur Abschied und Handel sind sicher erkennbar) */
 export function guessOptionIcon(text: string): DialogOptionIcon | undefined {
   const t = text.trim().toLowerCase();
   if (/^\(gespräch beenden\)/.test(t)) return 'farewell';
@@ -136,7 +130,6 @@ export function speechSeconds(text: string): number {
 interface HistoryEntry {
   who: string;
   text: string;
-  mood: Mood | null;
   player: boolean;
 }
 
@@ -184,7 +177,6 @@ export class DialogLayer implements Layer {
   private readonly panel: HTMLDivElement;
   private readonly nameEl: HTMLDivElement;
   private readonly subEl: HTMLDivElement;
-  private readonly moodEl: HTMLDivElement;
   private readonly textBox: HTMLDivElement;
   /** je Zeichen: 1 = Regieanweisung in Klammern (kursiv abgesetzt) */
   private stage: Uint8Array = new Uint8Array(0);
@@ -217,15 +209,14 @@ export class DialogLayer implements Layer {
     this.view = view as DialogViewCine;
     this.nameEl = h('div', { class: 'dlg__name' });
     this.subEl = h('div', { class: 'dlg__sub' });
-    this.moodEl = h('div', { class: 'dlg__mood' });
     this.textShown = h('span', { class: 'dlg__shown' });
     this.textFresh = h('span', { class: 'dlg__fresh' });
     this.textRest = h('span', { class: 'dlg__rest', 'aria-hidden': 'true' });
     this.textBox = h('div', { class: 'dlg__text', 'aria-live': 'polite' }, this.textShown, this.textFresh, this.textRest);
     this.optsEl = h('ol', { class: 'dlg__options', role: 'menu' });
     this.histList = h('ol', { class: 'dlg__hist-list' });
-    this.histEl = h('div', { class: 'dlg__hist', 'aria-hidden': 'true' }, h('div', { class: 'dlg__hist-head', text: 'Gesprächsverlauf' }), this.histList);
-    this.histBtn = h('button', { class: 'dlg__histbtn', type: 'button', title: 'Gesprächsverlauf (V)', html: `${glyph('book', 15)}<span>Verlauf</span><kbd class="ui-key">V</kbd>` });
+    this.histEl = h('div', { class: 'dlg__hist', 'aria-hidden': 'true', 'aria-label': 'Gesprächsverlauf' }, this.histList);
+    this.histBtn = h('button', { class: 'dlg__histbtn', type: 'button', text: 'Verlauf (V)' });
     this.histBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.toggleHistory();
@@ -236,16 +227,15 @@ export class DialogLayer implements Layer {
     this.panel = h(
       'div',
       { class: 'dlg__panel' },
-      h('div', { class: 'dlg__head' }, h('div', { class: 'dlg__nameplate' }, h('div', { class: 'dlg__namebox' }, this.nameEl, this.subEl), this.moodEl), this.histBtn),
-      this.histEl,
-      this.textBox,
-      this.optsEl,
-      h('div', {
-        class: 'dlg__hint',
-        html: `<span><kbd class="ui-key">1</kbd>–<kbd class="ui-key">9</kbd> Antwort</span><span><kbd class="ui-key">Leertaste</kbd> weiter</span><span><kbd class="ui-key">V</kbd> Verlauf</span><span><kbd class="ui-key">Esc</kbd> Gespräch beenden</span>`,
-      }),
+      h(
+        'div',
+        { class: 'dlg__grid' },
+        this.histEl,
+        h('div', { class: 'dlg__speech' }, h('div', { class: 'dlg__head' }, this.nameEl, this.subEl, this.histBtn), this.textBox),
+        this.optsEl,
+      ),
     );
-    this.el = h('div', { class: 'dlg is-entering' }, h('div', { class: 'dlg__bar dlg__bar--top' }), catcher, h('div', { class: 'dlg__bar dlg__bar--bottom' }), this.panel);
+    this.el = h('div', { class: 'dlg is-entering' }, catcher, this.panel);
     requestAnimationFrame(() => requestAnimationFrame(() => this.el.classList.remove('is-entering')));
     this.mood = this.moodOf(this.view);
     emit({ kind: 'open', npcId: view.npcId, mood: this.mood });
@@ -264,7 +254,7 @@ export class DialogLayer implements Layer {
     if (v.npcId === this.view.npcId && v.text === this.fullText && !this.typing && this.listened) {
       // gleiche Rede (z. B. Auffrischung) → nur Antworten neu
       this.view = v;
-      this.renderOptions(false);
+      this.renderOptions();
       return;
     }
     this.setView(v, v.npcId !== this.view.npcId);
@@ -286,24 +276,18 @@ export class DialogLayer implements Layer {
     this.view = view;
     this.panel.classList.remove('is-reply');
     this.mood = this.moodOf(view);
-    this.renderPlate(view.npcName, [view.npcTitle, view.npcRace].filter(Boolean).join(' · '), this.mood);
+    this.renderSpeaker(view.npcName, view.npcTitle, this.mood);
     if (newSpeaker) this.replay(this.panel, 'is-in');
     this.highlight = -1;
-    this.pushHistory({ who: view.npcName, text: view.text ?? '', mood: this.mood, player: false });
-    this.renderOptions(true);
+    this.pushHistory({ who: view.npcName, text: view.text ?? '', player: false });
+    this.renderOptions();
     this.startTyping(view.text ?? '');
   }
 
-  private renderPlate(name: string, sub: string, mood: Mood | null): void {
+  private renderSpeaker(name: string, sub: string, mood: Mood | null): void {
     this.nameEl.textContent = name;
     this.subEl.textContent = sub;
-    this.subEl.style.display = sub ? '' : 'none';
-    const st = mood ? MOOD_STYLE[mood] : null;
-    this.panel.style.setProperty('--mood', st?.color ?? '#c8a24a');
     this.panel.dataset.mood = mood ?? 'player';
-    this.moodEl.innerHTML = st ? `<i></i>${esc(st.label)}` : '';
-    this.moodEl.style.display = st ? '' : 'none';
-    this.replay(this.moodEl, 'is-pop');
   }
 
   private replay(el: HTMLElement, cls: string): void {
@@ -403,11 +387,8 @@ export class DialogLayer implements Layer {
 
   // ───────────── Antworten ─────────────
 
-  private renderOptions(animate: boolean): void {
+  private renderOptions(): void {
     this.optsEl.replaceChildren();
-    const n = this.view.options.length;
-    this.optsEl.classList.toggle('is-many', n >= 5);
-    this.optsEl.style.setProperty('--rows', String(Math.ceil(n / 2)));
     this.view.options.forEach((o, i) => {
       const num = i + 1;
       const icon = o.icon ?? guessOptionIcon(o.text);
@@ -418,11 +399,10 @@ export class DialogLayer implements Layer {
       if (icon) cls.push(`is-${icon}`);
       if (i === this.highlight) cls.push('is-hl');
       const b = h('button', { class: cls.join(' '), type: 'button', role: 'menuitem', 'aria-disabled': o.enabled ? 'false' : 'true', 'data-num': String(num) });
-      if (animate) b.style.setProperty('--i', String(i));
-      const ic = icon ? `<span class="dlg__ico" title="${ICON_GLYPH[icon].label}">${glyph(ICON_GLYPH[icon].glyph, 15)}</span>` : '';
-      const tag = o.tag ? `<span class="dlg__tag dlg__tag--${esc(o.tag.kind)}">${esc(o.tag.label)}</span>` : '';
-      const reason = !o.enabled && o.reason ? `<span class="dlg__reason">${glyph(o.tag ? 'cross' : 'warn', 12)}${esc(o.reason)}</span>` : '';
-      b.innerHTML = `<span class="dlg__num">${num <= 9 ? num : '·'}</span>${ic}<span class="dlg__otext">${tag}<span class="dlg__otxt">${esc(o.text)}</span>${reason}</span>`;
+      const tag = o.tag ? `<span class="dlg__tag dlg__tag--${esc(o.tag.kind)}">${esc(o.tag.label)}</span> ` : '';
+      const reason = !o.enabled && o.reason ? `<span class="dlg__reason">${esc(o.reason)}</span>` : '';
+      const kind = icon && KIND_WORD[icon] ? `<span class="dlg__kind">${KIND_WORD[icon]}</span>` : '';
+      b.innerHTML = `<span class="dlg__num">${num <= 9 ? num : ''}</span><span class="dlg__otxt">${tag}${esc(o.text)}${kind}${reason}</span>`;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         this.choose(i);
@@ -476,14 +456,14 @@ export class DialogLayer implements Layer {
     const k = speed === 'slow' ? 1.25 : speed === 'fast' ? 0.6 : speed === 'instant' ? 0 : 1;
     const dur = Math.min(2.2, Math.max(0.75, 0.45 + text.length * 0.02)) * k;
     const who = this.view.playerName || 'Du';
-    this.pushHistory({ who, text, mood: null, player: true });
+    this.pushHistory({ who, text, player: true });
     emit({ kind: 'reply', npcId: this.view.npcId, text, duration: Math.max(0.6, 0.3 + text.length * 0.045), tag: o.tag });
     if (dur <= 0) return;
     this.clearListenTimer();
     this.replying = true;
     this.pending = null;
     this.panel.classList.add('is-reply');
-    this.renderPlate(who, o.tag ? o.tag.label : '', null);
+    this.renderSpeaker(who, o.tag ? o.tag.label : '', null);
     this.fullText = text;
     this.textShown.textContent = text;
     this.textFresh.textContent = '';
@@ -521,7 +501,6 @@ export class DialogLayer implements Layer {
     this.histList.replaceChildren(
       ...items.map((e) => {
         const li = h('li', { class: e.player ? 'is-player' : '' });
-        if (e.mood) li.style.setProperty('--mood', MOOD_STYLE[e.mood].color);
         li.innerHTML = `<b>${esc(e.who)}</b><span>${esc(e.text)}</span>`;
         return li;
       }),

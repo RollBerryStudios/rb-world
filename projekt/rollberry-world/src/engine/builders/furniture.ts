@@ -178,6 +178,8 @@ function shelfCase(e: FurnEnv, k: Kit, w: number, h: number, d: number, shelves:
   if (back) {
     // Rückwand aus einzelnen Brettern
     const n = Math.max(3, Math.round(w / 0.24));
+    // durchgehende dunkle Lage hinter den Fugen – sonst scheint die helle Wand als Lichtschlitz durch
+    k.boxB(W, w - 0.01, h, 0.006, 0, 0, -d / 2 + 0.005, { color: shade(color, 0.3), sharp: true });
     for (let i = 0; i < n; i++) k.boxB(W, w / n - 0.004, h, 0.018, -w / 2 + ((i + 0.5) * w) / n, 0, -d / 2 + 0.009, { color: shade(color, 0.66), sharp: true });
   }
   // Kranz: Platte, Kehle, Leiste
@@ -194,6 +196,7 @@ function plankPanel(e: FurnEnv, k: Kit, w: number, h: number, x: number, y: numb
   const kk = k.at(x, y, z, ry);
   const cnt = n || Math.max(2, Math.round(w / 0.16));
   const pw = w / cnt;
+  kk.boxB(e.W, w - 0.01, h, 0.01, 0, 0, -0.008, { color: shade(color, 0.3), sharp: true });
   for (let i = 0; i < cnt; i++) kk.boxB(e.W, pw - 0.006, h, 0.03, -w / 2 + pw * (i + 0.5), 0, (i % 2) * 0.003, { color: shade(color, 0.92 + ((i * 7) % 3) * 0.05) });
 }
 
@@ -1234,7 +1237,7 @@ const BUILDERS: Record<string, Builder> = {
     const shaft = coloredShaft(e.b2);
     const L = 7.5;
     const dir = new THREE.Vector3(0, -0.5, 0.86).normalize();
-    k.geo(shaftGeo(w * 0.8, h * 0.7, dir, L), shaft, 0, -h * 0.05, 0.08, 1, 1, 1, { uv: 'keep', cast: false, recv: false });
+    k.geo(shaftGeo(w * 0.8, h * 0.7, dir, L, false), shaft, 0, -h * 0.05, 0.08, 1, 1, 1, { uv: 'keep', cast: false, recv: false });
   },
 
   rug(f, e) {
@@ -2038,8 +2041,9 @@ function coloredShaft(b2: B2Mats): THREE.MeshBasicMaterial {
   return coloredShaftMat;
 }
 
-/** Lichtbahn: Prisma von einem Rechteck (Breite w, Höhe h, in XY bei z=0, zentriert) entlang dir, Länge L; u läuft entlang der Bahn */
-export function shaftGeo(w: number, h: number, dir: THREE.Vector3, L: number): THREE.BufferGeometry {
+/** Lichtbahn: Prisma von einem Rechteck (Breite w, Höhe h, in XY bei z=0, zentriert) entlang dir, Länge L; u läuft entlang der Bahn.
+ * `under` = false: ohne untere und schräge Fläche – sie schnitten sichtbar durch Dinge vor dem Fenster (Sonnenscheibe des Altars). */
+export function shaftGeo(w: number, h: number, dir: THREE.Vector3, L: number, under = true): THREE.BufferGeometry {
   const c = [
     new THREE.Vector3(-w / 2, -h / 2, 0),
     new THREE.Vector3(w / 2, -h / 2, 0),
@@ -2049,7 +2053,7 @@ export function shaftGeo(w: number, h: number, dir: THREE.Vector3, L: number): T
   const off = dir.clone().multiplyScalar(L);
   const pos: number[] = [];
   const uv: number[] = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = under ? 0 : 1; i < 4; i++) {
     const a = c[i];
     const b = c[(i + 1) % 4];
     const a2 = a.clone().add(off);
@@ -2060,8 +2064,10 @@ export function shaftGeo(w: number, h: number, dir: THREE.Vector3, L: number): T
   // diagonale Mittelfläche für mehr Volumen
   const d0 = c[0], d2 = c[2];
   const d0b = d0.clone().add(off), d2b = d2.clone().add(off);
-  pos.push(d0.x, d0.y, d0.z, d2.x, d2.y, d2.z, d2b.x, d2b.y, d2b.z, d0.x, d0.y, d0.z, d2b.x, d2b.y, d2b.z, d0b.x, d0b.y, d0b.z);
-  uv.push(0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0);
+  if (under) {
+    pos.push(d0.x, d0.y, d0.z, d2.x, d2.y, d2.z, d2b.x, d2b.y, d2b.z, d0.x, d0.y, d0.z, d2b.x, d2b.y, d2b.z, d0b.x, d0b.y, d0b.z);
+    uv.push(0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

@@ -187,9 +187,28 @@ Bögen Python mit Pillow. Ausgaben landen in `./shots/` des Ordners, aus dem sie
 
 | Datei | Zweck |
 |---|---|
-| `lib.mjs` | Browser öffnen, Konsolenfehler sammeln |
+| `lib.mjs` | Browser öffnen, Konsolenfehler sammeln. Seit 3.4 auf der echten Grafikkarte über das installierte Chrome; `RB_SOFTWARE=1` rechnet wie früher in Software |
 | `figs.mjs`, `sheet.py` | Prüfseiten aus `dev/` aufnehmen und zu einem Bogen zusammensetzen, zum Beispiel Bildfolgen aus `dev/motion.html` |
 | `messung.mjs` | Bildzeit, Aufrufe und Dreiecke in zwölf Szenen, für den Vergleich zweier Fassungen |
 | `messung_tabelle.py` | Vergleichstabellen für Änderungsprotokoll und Prüfbericht aus den Messausgaben |
 | `start_stufen.mjs` | Einzeldatei per `file://` starten, Fehler und Netzanfragen zählen |
 | `spielbilder.mjs` | Bilder aus dem laufenden Spiel |
+
+## Referenzbilder und Messung auf der Grafikkarte ab 3.4 (`referenz/`)
+
+Diese Werkzeuge laufen im installierten Chrome (`RB_KANAL` wählt ein anderes) auf der echten Grafikkarte. `RB_PLAYWRIGHT` nennt
+einen Ordner, in dem Playwright installiert ist.
+
+| Datei | Zweck |
+|---|---|
+| `lib.mjs` | Browser öffnen, neues Spiel, Ort, Uhrzeit, Wetter und Gespräch einstellen, Bild ohne Oberfläche auswerten |
+| `referenzbilder.mjs` | zwölf feste Bilder (sechs Orte, vier Gesichter, zwei Nachtszenen) für den Vergleich zweier Fassungen; meldet Konsolenfehler, Netzzugriffe, leere Texturen |
+| `messung_gpu.mjs` | Grafikzeit je Szene über den eingebauten Leistungstest, mehrere Fassungen abwechselnd im selben Lauf |
+
+## Bilder der Oberfläche ab 3.5 (`oberflaeche/`)
+
+| Datei | Zweck |
+|---|---|
+| `ansichten.mjs` | fotografiert alle Menüs, Fenster, Gespräche und Meldungen im laufenden Spiel; einzelne Teile mit `nur=…` |
+| `controller.mjs` | führt mit einem vorgetäuschten Controller durch Heldenerschaffung (`a`) und Fenster (`b`) und meldet, was gewählt ist |
+| `abschnitt.mjs` | sucht auf dem Prüfstand in 23 Ansichten nach abgeschnittenem Text und Knöpfen außerhalb des Fensters |

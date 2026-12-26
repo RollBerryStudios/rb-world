@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lateObjects } from '../post/late';
 
 /**
  * Partikelsystem für Kampfeffekte: ein THREE.Points-Objekt mit festem Pufferpool
@@ -132,6 +133,7 @@ export class ParticleSystem {
     this.points.renderOrder = additive ? 12 : 11;
     this.points.name = additive ? 'fx-particles-glow' : 'fx-particles-smoke';
     this.points.visible = false;
+    lateObjects.add(this.points);
   }
 
   /** Bildschirmhöhe in Pixeln → Punktgrößenmaßstab (Größe in Metern) */
@@ -243,6 +245,7 @@ export class ParticleSystem {
   }
 
   dispose(): void {
+    lateObjects.delete(this.points);
     this.points.geometry.dispose();
     this.mat.dispose();
   }

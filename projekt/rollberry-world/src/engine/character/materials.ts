@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FIGURE_SHOULDER_GLSL } from '../faceLight';
 
 /**
  * Materialien der Figuren. Pro Figur werden Klone der Basismaterialien verwendet (für die Hervorhebung);
@@ -326,6 +327,7 @@ varying vec2 vRbcUv;
 const FRAG_PARS = FRAG_TRIM + /* glsl */ `
 uniform vec3 uRim;
 uniform vec3 rbcFill;
+uniform vec2 rbcAmb;
 uniform sampler2D rbcDetail;
 uniform float rbcRange;
 uniform float rbcOn;
@@ -417,8 +419,18 @@ vec3 rbcPerturb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir ) {
 
 /** Lichtschleife: Standard-PBR + Hautstreuung, Haarglanz, Samtglanz (nur Direktlicht) */
 const FRAG_LIGHT = /* glsl */ `
-void RE_Direct_Rbc( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+// Porträtlicht: Grundlicht auf dem Gesicht in der Bildmitte; wer davor steht (Schulter im Vordergrund), verliert nur die Hälfte
+float rbcAmbHere() {
+  return mix( 0.5 + 0.5 * rbcAmb.x, rbcAmb.x, smoothstep( rbcAmb.y - 0.65, rbcAmb.y - 0.35, vViewPosition.z ) );
+}
+void RE_Direct_Rbc( const in IncidentLight rbcLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   vec3 specBefore = reflectedLight.directSpecular;
+  IncidentLight directLight = rbcLight;
+#if NUM_DIR_LIGHT_SHADOWS > 1 && defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF )
+  // Porträtlicht: Lampen und Führungslicht treten hinter dem Gesichtslicht zurück
+  if ( ! rbKeyNow ) directLight.color *= rbcAmbHere();
+  rbKeyNow = false;
+#endif
   RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   float nl = dot( geometryNormal, directLight.direction );
   // Haar glänzt über die Glanzbänder, nicht wie Kunststoff
@@ -487,13 +499,41 @@ const FRAG_COLOR = /* glsl */ `
   if ( rbcS == 7 ) diffuseColor.rgb *= vec3( 1.05, 0.96, 0.95 ); // Lippen etwas wärmer
 `;
 
+/**
+ * Kettengeflecht (nur Metall mit laufender Textur): dunkle Lücken, blanke Drähte, jeder Ring etwas anders geneigt und
+ * deshalb verschieden hell – daran erkennt man Ringe statt Gewebe. Mit der Entfernung mitteln sie sich zu dunklem,
+ * rauem Stahl; ohne das spiegelte die glatte Fläche wie eine Blechröhre.
+ */
+const FRAG_MAIL = /* glsl */ `
+#if RBC_KIND == 1 && defined( USE_BUMPMAP )
+  {
+    vec2 rbcMail = fwidth( vBumpMapUv );
+    float d = max( rbcMail.x, rbcMail.y );
+    if ( d > 1e-7 ) {
+      float nah = 1.0 - smoothstep( 0.04, 0.3, d );
+      float row = floor( vBumpMapUv.y * 4.0 + 0.5 );
+      vec2 id = vec2( floor( vBumpMapUv.x * 2.0 + 0.5 - 0.5 * mod( row, 2.0 ) ), row );
+      float glanz = pow( fract( sin( dot( mod( id, 97.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), 3.0 ) * nah;
+      float draht = texture2D( bumpMap, vBumpMapUv ).r;
+      roughnessFactor = 0.55 - 0.2 * glanz;
+      diffuseColor.rgb = mix( vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ), diffuseColor.rgb, 0.4 );
+      diffuseColor.rgb = min( diffuseColor.rgb * mix( 1.0, 0.3 + 1.7 * draht * draht, nah ) * ( 1.0 + 0.7 * glanz ), vec3( 1.0 ) );
+    }
+  }
+#endif
+`;
+
 const FRAG_ROUGH = /* glsl */ `
   if ( rbcK.x >= 0.0 ) roughnessFactor = rbcK.x;
   roughnessFactor = clamp( roughnessFactor + rbcK.z * 2.0 * rbcC, 0.04, 1.0 );
-`;
+` + FRAG_MAIL;
 
 const FRAG_METAL = /* glsl */ `
   if ( rbcK.y >= 0.0 ) metalnessFactor = rbcK.y;
+#if RBC_KIND == 1 && defined( USE_BUMPMAP ) && defined( USE_ENVMAP )
+  // Kettengeflecht ist blankes Metall; ohne Umgebungsspiegelung („Mittel“, „Niedrig“) bliebe es damit schwarz
+  if ( dot( fwidth( vBumpMapUv ), vec2( 1.0 ) ) > 1e-7 ) metalnessFactor = 0.6;
+#endif
 `;
 
 const FRAG_NORMAL = /* glsl */ `
@@ -531,9 +571,10 @@ const FRAG_EMISSIVE = /* glsl */ `
 const FRAG_LIGHT_END = /* glsl */ `
   // Haut: Umgebungslicht leicht wärmer (Streuung im Gewebe)
   if ( rbcSpecial == 1 ) reflectedLight.indirectDiffuse *= vec3( 1.06, 0.97, 0.94 );
+  reflectedLight.indirectDiffuse *= rbcAmbHere();
   // Aufhellung der Figuren (Innenräume, Nacht): gegen schwarze Rückseiten im Gegenlicht
   reflectedLight.indirectDiffuse += material.diffuseContribution * rbcFill;
-`;
+` + FIGURE_SHOULDER_GLSL;
 
 // ───────────── vereinfachte Variante (mittlere und ferne Figuren) ─────────────
 // Gleiche Rauheit/Metallik je Kanal, Lippen, Hautstreuung und Randlicht wie die volle Variante – ohne Atlas-
@@ -583,12 +624,12 @@ const FRAG_COLOR_SIMPLE = /* glsl */ `
 
 const FRAG_ROUGH_SIMPLE = /* glsl */ `
   if ( rbcK.x >= 0.0 ) roughnessFactor = rbcK.x;
-`;
+` + FRAG_MAIL;
 
 const FRAG_LIGHT_END_SIMPLE = /* glsl */ `
   if ( rbcSkin ) reflectedLight.indirectDiffuse *= vec3( 1.06, 0.97, 0.94 );
   reflectedLight.indirectDiffuse += material.diffuseContribution * rbcFill;
-`;
+` + FIGURE_SHOULDER_GLSL;
 
 /** Vereinfachte Variante in ein Standardmaterial einbauen (siehe oben) */
 function addSurfaceShadingSimple(m: THREE.MeshStandardMaterial, kind: SurfKind, u: { value: THREE.Color }): void {
@@ -608,7 +649,7 @@ function addSurfaceShadingSimple(m: THREE.MeshStandardMaterial, kind: SurfKind, 
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FRAG_LIGHT_END_SIMPLE);
   };
-  m.customProgramCacheKey = () => 'rollberry-char-surf-simple-1-' + kind;
+  m.customProgramCacheKey = () => 'rollberry-char-surf-simple-4-' + kind;
 }
 
 /** Materialart → Programmschlüssel (ein Programm je Art für alle Figuren) */
@@ -644,6 +685,7 @@ export function addSurfaceShading(
     sh.uniforms.rbcRange = rangeUniform;
     sh.uniforms.rbcOn = on;
     sh.uniforms.rbcFill = fillUniform;
+    sh.uniforms.rbcAmb = ambUniform;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRbcSurf = surface;\nvRbcPos = position;\nvRbcNrm = normal;\nvRbcUv = uv;');
@@ -657,7 +699,7 @@ export function addSurfaceShading(
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + FRAG_EMISSIVE)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FRAG_LIGHT_END);
   };
-  m.customProgramCacheKey = () => 'rollberry-char-surf-3-' + kind;
+  m.customProgramCacheKey = () => 'rollberry-char-surf-8-' + kind;
   return u;
 }
 
@@ -670,6 +712,13 @@ const fillUniform = { value: new THREE.Color(0, 0, 0) };
  */
 export function setCharacterFill(r: number, g: number, b: number): void {
   fillUniform.value.setRGB(r, g, b);
+}
+
+/** Anteil des Grundlichts auf nahen Figuren: im Porträtlicht („Ultra“) weniger, damit das Gesicht Form bekommt */
+const ambUniform = { value: new THREE.Vector2(1, 0) };
+/** `depth`: Entfernung des Gesichts von der Kamera (m) */
+export function setCharacterAmbient(k: number, depth = 0): void {
+  ambUniform.value.set(k, depth);
 }
 
 /** Helligkeit der gemalten Augen-Glanzlichter (Kanal glint) – gemeinsam für alle Figuren, je Bild vom Spiel gesetzt */

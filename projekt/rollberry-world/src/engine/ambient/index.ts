@@ -19,7 +19,7 @@ export { WeatherLook, WetSurfaces, type WeatherPostHints } from './look';
 export { WEATHER_KINDS, WEATHER_LABEL, WeatherSystem, weatherAt, weatherSeed, type WeatherEvent, type WeatherKind, type WeatherSave, type WeatherState } from './weather';
 export { StepFx } from './fx';
 
-export type AmbientQuality = 'low' | 'medium' | 'high';
+export type AmbientQuality = 'low' | 'medium' | 'high' | 'ultra';
 
 /** Was AmbientLife zum Abspielen von Tierlauten braucht (AudioEngine erfüllt das) */
 export interface AmbientAudio {
@@ -52,14 +52,16 @@ export interface Counts {
   ripples: number;
 }
 
+/** „Ultra“ ändert nur Licht und Schatten: gleiche Fauna wie „Hoch“ */
 const COUNTS: Record<AmbientQuality, Counts> = {
   low: { birds: { flocks: 1, perFlock: 10, crows: 4, raptors: 1, bats: 4 }, insects: { butterflies: 8, dragonflies: 3, fireflies: 30, mothsPerLantern: 2, lanterns: 4 }, rain: 700, splash: 60, fx: 64, ripples: 16 },
   medium: { birds: { flocks: 2, perFlock: 14, crows: 6, raptors: 1, bats: 7 }, insects: { butterflies: 16, dragonflies: 6, fireflies: 70, mothsPerLantern: 3, lanterns: 6 }, rain: 1500, splash: 120, fx: 96, ripples: 28 },
   high: { birds: { flocks: 3, perFlock: 18, crows: 7, raptors: 2, bats: 10 }, insects: { butterflies: 28, dragonflies: 10, fireflies: 120, mothsPerLantern: 4, lanterns: 10 }, rain: 2800, splash: 200, fx: 128, ripples: 40 },
+  ultra: { birds: { flocks: 3, perFlock: 18, crows: 7, raptors: 2, bats: 10 }, insects: { butterflies: 28, dragonflies: 10, fireflies: 120, mothsPerLantern: 4, lanterns: 10 }, rain: 2800, splash: 200, fx: 128, ripples: 40 },
 };
 
 /** Partikelfaktor, auf den die Tabelle abgestimmt ist (= Profilwerte bei Einführung der Profile) */
-const TABLE_PARTICLES: Record<AmbientQuality, number> = { high: 1, medium: 0.6, low: 0.35 };
+const TABLE_PARTICLES: Record<AmbientQuality, number> = { ultra: 1, high: 1, medium: 0.6, low: 0.35 };
 
 /**
  * Budgets je Qualität (PERF2): Fauna aus der Tabelle; Teilchen (Regen, Spritzer, Staub/Atem, Ringe,

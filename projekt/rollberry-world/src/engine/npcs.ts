@@ -204,7 +204,7 @@ export class NpcManager {
     if (this.quality) return;
     // Rückfall: Stufe der Welt (bis das Spiel setQuality aufruft)
     const q = (this.world as unknown as { quality?: GraphicsQuality }).quality;
-    const want = q === 'low' || q === 'medium' || q === 'high' ? q : 'high';
+    const want = q === 'low' || q === 'medium' || q === 'high' || q === 'ultra' ? q : 'high';
     if (this.budgetFor !== want) {
       this.budgetFor = want;
       this.applyProfile(want);

@@ -245,7 +245,7 @@ async function newGameViaCreator(race, name, extra, cls = 'fighter') {
   const input = page.locator('.cr__name').first();
   if (!(await input.isVisible())) await page.locator('.cr__tabs button').first().click();
   await page.locator('.cr__name').first().fill(name);
-  await page.locator('.cr__start').first().click();
+  await page.locator('.cr__tabs button').last().click(); await page.locator('.cr__start').first().click();
   await waitFor(() => window.__game.debug.mode() === 'playing' && !!window.__game.debug.state(), undefined, 60000);
   await frames(4);
 }
@@ -280,10 +280,10 @@ try {
       const p = await g(() => window.__game.debug.player());
       assert(p.area === 'eichenfurt.exterior', 'falscher Startbereich');
       await page.keyboard.down('KeyW');
-      await frames(10);
+      // Taste halten, bis die Figur ein Stück weit ist; mit Software-Rendering vergeht im Spiel weniger Zeit als auf der Uhr
+      const moved = await page.waitForFunction(([x, z]) => { const q = window.__game.debug.player(); return Math.hypot(q.x - x, q.z - z) > 0.4; }, [p.x, p.z], { timeout: 15000, polling: 100 }).then(() => true, () => false);
       await page.keyboard.up('KeyW');
-      const p2 = await g(() => window.__game.debug.player());
-      assert(Math.hypot(p2.x - p.x, p2.z - p.z) > 0.2, 'Figur bewegt sich nicht');
+      assert(moved, 'Figur bewegt sich nicht');
       await shot(`02_race_${race}`);
       assert(errors.length === before, errors.slice(before).join('\n'));
       await quitToMenuViaPause();
@@ -293,7 +293,7 @@ try {
   // Rassenoption im Generator wirkt und wird gespeichert
   await check('Generator: rassenspezifische Option (Tiefling-Hörner) wird übernommen', async () => {
     await newGameViaCreator('tiefling', 'Hornträger', async () => {
-      const tab = page.locator('.cr__tabs button', { hasText: /Merkmale|Rasse/ }).first();
+      const tab = page.locator('.cr__tabs button', { hasText: 'Aussehen' }).first();
       if (await tab.count()) await tab.click();
       await page.locator('button', { hasText: 'Gerade' }).first().click();
       await frames(2);
@@ -606,11 +606,16 @@ try {
     assert(await g(() => window.__game['sneaking'] === false), 'Schleichen nicht beendet');
     const slots = await g(() => window.__game['abilities'].slots());
     assert(slots.some((x) => x.key === '1' && x.kind === 'ability'), `Fähigkeit auf Taste 1 fehlt: ${JSON.stringify(slots)}`);
-    // Leiste: gelernte Fähigkeiten als Knöpfe, noch gesperrte als Vorschau mit Stufe („St. 3“) – keine leeren Plätze
+    // Leiste: nur, was sich benutzen lässt – spätere Fähigkeiten stehen im Fenster „Held“
     const learned = slots.filter((x) => x.kind === 'ability').length;
     assert((await page.locator('.abar__slot--ability').count()) === learned, 'Fähigkeitenleiste fehlt im HUD');
-    assert((await page.locator('.abar__slot.is-locked').count()) + learned >= 3, 'Vorschau gesperrter Fähigkeiten fehlt');
-    assert((await page.locator('.abar__slot.is-empty:not(.is-locked)').count()) === 0, 'leere Plätze in der Leiste');
+    assert((await page.locator('.abar__slot.is-locked, .abar__slot.is-empty').count()) === 0, 'leere oder gesperrte Plätze in der Leiste');
+    await page.keyboard.press('c');
+    await page.locator('.ui-win--character .csh__abil').first().waitFor({ timeout: 5000 });
+    assert((await page.locator('.ui-win--character .csh__abil').count()) >= 3, 'Fähigkeiten fehlen im Fenster „Held“');
+    assert((await page.locator('.ui-win--character .csh__abil.is-locked').count()) >= 1, 'spätere Fähigkeiten fehlen im Fenster „Held“');
+    await page.keyboard.press('Escape');
+    await frames(3);
   });
 
   await check('Quest Wölfe: bemerkt werden, Rudel am Bau mit Kampfschrei vertreiben, Bericht', async () => {
@@ -628,6 +633,8 @@ try {
     assert(pos, 'kein freier Platz am Bau');
     await teleport('eichenfurt.exterior', pos[0], pos[1], 0);
     await g(([x, z]) => window.__game.debug.faceTowards(x, z), c);
+    // Der Ort wird zweimal je Sekunde geprüft; ohne Warten kann das Rudel schon vertrieben sein, bevor der Bau entdeckt ist
+    await waitFor(() => window.__game.debug.state().quests.q_wolves?.stage === 'deal', undefined, 30000);
     await waitFor(() => window.__game['creatures'].nearbyThreat().noticed, undefined, 60000);
     await shot('11_wolves_noticed');
     const r = await g(() => window.__game.useAbility('battle_cry'));
@@ -774,10 +781,12 @@ try {
   });
 
   await check('Treppe ins Obergeschoss: Hinaufgehen wechselt den Raum, Hinabgehen zurück (echte Steuerung)', async () => {
-    await frames(2);
+    // Der letzte Prüfgang endet auf einer Treppe: erst weg von dort, sonst löst sie nach der Sperrzeit einen Raumwechsel
+    // aus, der das Versetzen unten überschreibt
+    const sp = await g((id) => window.__game['world'].region.spawns.find((s) => s.id === id), 'spawn.tavern.in');
+    await teleport(sp.area, sp.pos[0], sp.pos[1], sp.yaw);
     await g(() => new Promise((r) => setTimeout(r, 2100))); // Sperrzeit der Prüfgänge abwarten
     const pt = await g(() => window.__game['world'].region.portals.find((p) => p.id === 'portal.tavern_stairs'));
-    const sp = await g((id) => window.__game['world'].region.spawns.find((s) => s.id === id), 'spawn.tavern.in');
     await teleport('eichenfurt.tavern', pt.a.pos[0], pt.a.pos[1], pt.a.yaw);
     await g((yaw) => window.__game['cam'].snapBehind(yaw), pt.walk.a.rot);
     await page.keyboard.down('w');
@@ -798,7 +807,6 @@ try {
     } finally {
       await page.keyboard.up('w');
     }
-    void sp;
   });
 
   await check('Panels Tagebuch, Karte, Charakter öffnen/schließen', async () => {

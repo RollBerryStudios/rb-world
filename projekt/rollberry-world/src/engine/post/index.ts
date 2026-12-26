@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { sections } from '../perf/sections';
-import { qualityProfile } from '../quality';
+import { qualityProfile, qualityRank } from '../quality';
 import { AO_BLUR_FRAG, AO_COMMON, AO_COMPOSITE, AO_FADE_END, AO_FADE_START, AO_FRAG, AO_RADIUS, AO_STRENGTH } from './ao';
 import { DOF_BLUR_FRAG, DOF_COMPOSITE, DOF_MAX, DOF_PRE_FRAG, DOF_RADIUS } from './dof';
 import { createGrade, gradeFor, gradeInput } from './grade';
+import { inScene, lateObjects } from './late';
+import { UltraPasses, type ShaftLight } from './ultra';
 
 export { createGrade, gradeFor, gradeInput, type Grade, type GradeInput } from './grade';
 
-export type PostQuality = 'low' | 'medium' | 'high';
+export type PostQuality = 'low' | 'medium' | 'high' | 'ultra';
 
 /**
  * Nachbearbeitung (Rolle P, überarbeitet in PERF2): ACES-Tonemapping mit Farbabstimmung je Tageszeit, sanfter
@@ -29,6 +31,9 @@ export type PostQuality = 'low' | 'medium' | 'high';
  *
  * Umgebungsverdeckung (LICHT 1, nur Stufen mit `ao`): zwei Durchgänge in halber Auflösung aus der Tiefentextur
  * (siehe ao.ts); der Abschluss-Durchgang multipliziert das Ergebnis vor dem Tonemapping ins Bild – auch neutral.
+ *
+ * „Ultra“ (3.4, Stufen mit `taa`): Verdeckung mit Lichtabprall, Dunst und ruhige Kanten, siehe ultra.ts – dafür entfallen
+ * dort die einfache Verdeckung und FXAA.
  *
  * Schärfentiefe (LICHT 1, nur Stufen mit `dof` und nur im Gespräch, siehe dof.ts): Unschärfe-Ebene in halber
  * Auflösung, im Abschluss-Durchgang je Pixel nach dessen Entfernung zur Schärfe-Ebene beigemischt.
@@ -81,6 +86,10 @@ export class PostPipeline {
   private lastT = -1;
   /** Ergebnis der Farbabstimmung (wiederverwendet) */
   private readonly grade = createGrade();
+  private ultra: UltraPasses | null = null;
+  private readonly lateScene = new THREE.Scene();
+  /** Sonnenlicht für den Dunst (nur „Ultra“; `null` = kein Dunst) */
+  shaftLight: ShaftLight | null = null;
   /** Bloom-Stärke (0 = aus); wird aus Tageszeit/Innenraum abgeleitet, Faktor für eigene Abstimmung */
   bloomScale = 1;
   /** Zähler: Bilder mit Bloom-Kette (Messung) */
@@ -118,6 +127,7 @@ export class PostPipeline {
       uFadeEnd: { value: AO_FADE_END },
       tDof: { value: null },
       uDof: { value: new THREE.Vector2(2, 0) },
+      uUltra: { value: 0 },
     });
     this.dofPreMat = mk(DOF_PRE_FRAG(AO_COMMON), {
       tScene: { value: null },
@@ -140,6 +150,9 @@ export class PostPipeline {
     });
     this.aoMat.defines = { AO_SAMPLES: 8 };
     this.aoBlurMat = mk(AO_BLUR_FRAG, { tAo: { value: null }, uProj: this.compositeMat.uniforms.uProj, uNearFar: this.compositeMat.uniforms.uNearFar, uFadeEnd: this.compositeMat.uniforms.uFadeEnd });
+    const cu = this.compositeMat.uniforms;
+    this.mkUltra = () => new UltraPasses(mk, (m, t) => this.drawQuad(m, t, false), { uProj: cu.uProj, uNearFar: cu.uNearFar, uFadeEnd: cu.uFadeEnd });
+    this.lateScene.matrixAutoUpdate = this.lateScene.matrixWorldAutoUpdate = false;
     this.overlayMat = mk(OVERLAY, { uDanger: { value: 0 }, uAspect: { value: 1 } }, THREE.NormalBlending);
     const ext = renderer.extensions;
     this.supported = ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float');
@@ -148,6 +161,8 @@ export class PostPipeline {
     this.quadScene.add(this.quad);
     this.applyProfile();
   }
+
+  private readonly mkUltra: () => UltraPasses;
 
   /** Grafikkarte kann in Fließkomma-Ziele rendern (sonst bleibt die Nachbearbeitung aus) */
   readonly supported: boolean;
@@ -181,6 +196,14 @@ export class PostPipeline {
     this.aoProfile = p.ao;
     this.aoSamples = p.aoSamples;
     this.dofProfile = p.dof;
+    if (!p.taa) {
+      for (const m of this.ultra?.materials ?? []) m.dispose();
+      this.ultra?.dispose();
+      this.ultra = null;
+    } else {
+      this.ultra ??= this.mkUltra();
+      this.ultra.setSamples(p.giSamples, p.shaftSteps);
+    }
     if (p.ao && this.aoMat.defines.AO_SAMPLES !== p.aoSamples) {
       this.aoMat.defines.AO_SAMPLES = p.aoSamples;
       this.aoMat.needsUpdate = true;
@@ -201,6 +224,16 @@ export class PostPipeline {
   setFocus(distance: number, strength: number): void {
     this.focusDist = Math.max(0.3, distance);
     this.focusK = Math.min(1, Math.max(0, strength));
+  }
+
+  /** „Ultra“: Phase des Rauschens in diesem Bild (0 = ruhend, andere Stufen) */
+  get phase(): number {
+    return this.enabled && this.ultra ? this.ultra.phase : 0;
+  }
+
+  /** „Ultra“: Fußpunkt der Spielfigur (ihr Bild wandert mit der Kamera) */
+  setFigure(p: THREE.Vector3): void {
+    this.ultra?.figure.copy(p);
   }
 
   /** Schärfentiefe gerade aktiv? */
@@ -244,6 +277,7 @@ export class PostPipeline {
       this.sceneRT.setSize(W, H);
       this.resizeBloom();
       this.resizeAo();
+      this.ultra?.dispose();
       this.disposeDof();
     }
   }
@@ -308,9 +342,43 @@ export class PostPipeline {
     this.ensureTargets();
     const rt = this.sceneRT!;
     const prevTarget = r.getRenderTarget();
+    const persp = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true ? (camera as THREE.PerspectiveCamera) : null;
+    const ultra = !neutral && persp ? this.ultra : null;
+    const late: THREE.Object3D[] = [];
+    if (ultra) {
+      if (!ultra.ready) ultra.resize(this.w, this.h);
+      for (const o of lateObjects) if (inScene(o, scene)) late.push(o);
+      for (const o of late) o.visible = false;
+      ultra.begin(persp!, this.w, this.h);
+    }
     r.setRenderTarget(rt);
     r.render(scene, camera);
     sections.mark('rendern.nachbearbeitung');
+    const cu = this.compositeMat.uniforms;
+    if (persp) {
+      // Projektion für die Rückrechnung der Tiefe in den Blickraum (Verdeckung, Schärfentiefe)
+      const e = persp.projectionMatrix.elements;
+      (cu.uProj.value as THREE.Vector4).set(e[0], e[5], e[8], e[9]);
+      (cu.uNearFar.value as THREE.Vector2).set(persp.near, persp.far);
+    }
+    // „Ultra“: Licht im Bildraum und ruhige Kanten; danach Regen und Funken auf das ruhige Bild
+    let image = rt;
+    if (ultra) {
+      ultra.end(persp!);
+      image = ultra.run(rt, persp!, this.shaftLight, this.aoWanted);
+      for (const o of late) o.visible = true;
+      if (late.length) {
+        ultra.copyTo(image, rt);
+        image = rt;
+        this.lateScene.children = late;
+        this.lateScene.fog = scene instanceof THREE.Scene ? scene.fog : null;
+        const ac = r.autoClear;
+        r.autoClear = false;
+        r.setRenderTarget(rt);
+        r.render(this.lateScene, camera);
+        r.autoClear = ac;
+      }
+    }
 
     // Bloom-Parameter je Tageszeit: tagsüber nur sehr Helles (Sonnenglanz), nachts/innen Laternen, Feuer, Fenster
     const n = this.interior ? 0.85 : this.night;
@@ -318,20 +386,12 @@ export class PostPipeline {
     const strength = neutral ? 0 : this.bloomStrength;
     const useBloom = strength > 0 && this.bloomRT.length > 0;
     if (useBloom) {
-      this.renderBloom(rt.texture, threshold);
+      this.renderBloom(image.texture, threshold);
       this.bloomFrames++;
     }
 
-    const cu = this.compositeMat.uniforms;
     // Umgebungsverdeckung aus der Tiefe (auch neutral: Figur in der Heldenerschaffung)
-    const persp = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true ? (camera as THREE.PerspectiveCamera) : null;
-    if (persp) {
-      // Projektion für die Rückrechnung der Tiefe in den Blickraum (Verdeckung, Schärfentiefe)
-      const e = persp.projectionMatrix.elements;
-      (cu.uProj.value as THREE.Vector4).set(e[0], e[5], e[8], e[9]);
-      (cu.uNearFar.value as THREE.Vector2).set(persp.near, persp.far);
-    }
-    const useAo = this.ao && this.aoRT.length === 2 && !!persp;
+    const useAo = !ultra && this.ao && this.aoRT.length === 2 && !!persp;
     if (useAo) {
       this.renderAo(rt);
       this.aoFrames++;
@@ -340,7 +400,7 @@ export class PostPipeline {
     const useDof = !neutral && this.dof && !!persp;
     (cu.uDof.value as THREE.Vector2).set(this.focusDist, useDof ? this.focusK * DOF_MAX : 0);
     if (useDof) {
-      this.renderDof(rt);
+      this.renderDof(rt, image.texture);
       this.dofFrames++;
     }
     cu.tDof.value = useDof ? this.dofRT[0].texture : null;
@@ -354,7 +414,7 @@ export class PostPipeline {
       cu.uVignette.value = 0;
     } else {
       // Farbabstimmung (LOOK N2): Teiltonung je Tageszeit/Wetter/Innenraum, siehe grade.ts
-      const g = gradeFor(gradeInput, this.interior, this.interior ? 0.16 : this.q === 'high' ? 0.13 : 0.1, this.grade);
+      const g = gradeFor(gradeInput, this.interior, this.interior ? 0.16 : qualityRank(this.q) >= 2 ? 0.13 : 0.1, this.grade);
       cu.uShadowTint.value.setRGB(g.shadow[0], g.shadow[1], g.shadow[2]);
       cu.uHighTint.value.setRGB(g.high[0], g.high[1], g.high[2]);
       cu.uSaturation.value = g.saturation;
@@ -364,14 +424,15 @@ export class PostPipeline {
     cu.uExposure.value = r.toneMappingExposure;
     cu.uDanger.value = edge;
     cu.uAspect.value = this.w / this.h;
-    cu.uFxaa.value = this.fxaa ? 1 : 0;
+    cu.uUltra.value = ultra ? 1 : 0;
+    cu.uFxaa.value = this.fxaa && !ultra ? 1 : 0;
     cu.uTexel.value.set(1 / this.w, 1 / this.h);
-    cu.tScene.value = rt.texture;
+    cu.tScene.value = image.texture;
     cu.tDepth.value = rt.depthTexture;
     cu.uUseBloom.value = useBloom ? 1 : 0;
     cu.tBloom.value = useBloom ? this.bloomRT[0].texture : null;
     // Ausgleich für die kürzere Kette (früher ab halber Auflösung mit einer Stufe mehr)
-    cu.uBloom.value = useBloom ? strength * (this.q === 'high' ? BLOOM_GAIN.high : BLOOM_GAIN.medium) : 0;
+    cu.uBloom.value = useBloom ? strength * (qualityRank(this.q) >= 2 ? BLOOM_GAIN.high : BLOOM_GAIN.medium) : 0;
     this.drawQuad(this.compositeMat, prevTarget, false);
   }
 
@@ -423,7 +484,7 @@ export class PostPipeline {
   }
 
   /** Unschärfe-Ebene (halbe Auflösung): gewichtete Farbe, dann waagerecht und senkrecht weichzeichnen */
-  private renderDof(rt: THREE.WebGLRenderTarget): void {
+  private renderDof(rt: THREE.WebGLRenderTarget, color: THREE.Texture): void {
     if (this.dofRT.length !== 2) {
       const w = Math.max(1, Math.floor(this.w / 2));
       const h = Math.max(1, Math.floor(this.h / 2));
@@ -435,7 +496,7 @@ export class PostPipeline {
     }
     const [a, b] = this.dofRT;
     const pu = this.dofPreMat.uniforms;
-    pu.tScene.value = rt.texture;
+    pu.tScene.value = color;
     pu.tDepth.value = rt.depthTexture;
     pu.uTexel.value.set(1 / this.w, 1 / this.h);
     this.drawQuad(this.dofPreMat, a, false);
@@ -547,6 +608,7 @@ export class PostPipeline {
     this.bloomRT = [];
     for (const t of this.aoRT) t.dispose();
     this.aoRT = [];
+    this.ultra?.dispose();
     this.disposeDof();
   }
 
@@ -562,7 +624,7 @@ export class PostPipeline {
    * erste Bloom-Durchgang nicht ruckelt.
    */
   compile(): void {
-    for (const m of [this.prefilterMat, this.downMat, this.upMat, this.compositeMat, this.overlayMat, this.aoMat, this.aoBlurMat, this.dofPreMat, this.dofBlurMat]) {
+    for (const m of [this.prefilterMat, this.downMat, this.upMat, this.compositeMat, this.overlayMat, this.aoMat, this.aoBlurMat, this.dofPreMat, this.dofBlurMat, ...(this.ultra?.materials ?? [])]) {
       this.quad.material = m;
       this.renderer.compile(this.quadScene, this.quadCam);
     }
@@ -572,7 +634,7 @@ export class PostPipeline {
   dispose(): void {
     this.disposeTargets();
     this.quad.geometry.dispose();
-    for (const m of [this.prefilterMat, this.downMat, this.upMat, this.compositeMat, this.overlayMat, this.aoMat, this.aoBlurMat, this.dofPreMat, this.dofBlurMat]) m.dispose();
+    for (const m of [this.prefilterMat, this.downMat, this.upMat, this.compositeMat, this.overlayMat, this.aoMat, this.aoBlurMat, this.dofPreMat, this.dofBlurMat, ...(this.ultra?.materials ?? [])]) m.dispose();
   }
 }
 
@@ -667,6 +729,7 @@ uniform float uVignette;
 uniform float uDanger;
 uniform float uAspect;
 uniform float uFxaa;
+uniform float uUltra;
 uniform vec2 uTexel;
 varying vec2 vUv;
 ${EDGE}
@@ -680,6 +743,11 @@ float fxLuma(vec3 c) {
 }
 vec3 sceneColor(vec2 uv) {
   vec3 cM = texture2D(tScene, uv).rgb;
+  if (uUltra > 0.5) {
+    // leicht nachschärfen: Die Glättung über mehrere Bilder nimmt Oberflächen etwas Zeichnung
+    float l = fxLuma(cM), a = 0.25 * (fxLuma(texture2D(tScene, uv + vec2(uTexel.x, 0.0)).rgb) + fxLuma(texture2D(tScene, uv - vec2(uTexel.x, 0.0)).rgb) + fxLuma(texture2D(tScene, uv + vec2(0.0, uTexel.y)).rgb) + fxLuma(texture2D(tScene, uv - vec2(0.0, uTexel.y)).rgb));
+    return cM * (1.0 + clamp(1.1 * (l - a) / (l + a + 1e-3), -0.14, 0.14));
+  }
   if (uFxaa < 0.5) return cM;
   vec3 cNW = texture2D(tScene, uv + vec2(-uTexel.x, -uTexel.y)).rgb;
   vec3 cNE = texture2D(tScene, uv + vec2(uTexel.x, -uTexel.y)).rgb;
@@ -728,7 +796,12 @@ void main() {
   c *= mix(ao, 1.0, smoothstep(1.4, 4.0, max(c.r, max(c.g, c.b))));
   vec3 bloom = uUseBloom > 0.5 ? texture2D(tBloom, vUv).rgb * uBloom : vec3(0.0);
   // Himmel (nichts gezeichnet → Tiefe = fern) war nie tonegemappt: unverändert übernehmen
-  vec3 m = depth >= 0.99999 ? clamp(c + bloom * 0.6, 0.0, 1.0) : postAces(c + bloom);
+  vec3 m;
+  if (uUltra > 0.5) {
+    // geglättete Kanten zum Himmel: Anteil der Welt steht im Alphakanal
+    float k = clamp(texture2D(tScene, vUv).a, 0.0, 1.0);
+    m = mix(clamp(c + bloom * 0.6, 0.0, 1.0), postAces(c + bloom), k);
+  } else m = depth >= 0.99999 ? clamp(c + bloom * 0.6, 0.0, 1.0) : postAces(c + bloom);
   float l = dot(m, vec3(0.2126, 0.7152, 0.0722));
   // Sättigung und Teiltonung: Schatten/Lichter weich über die Helligkeit getönt
   m = mix(vec3(l), m, uSaturation) * mix(uShadowTint, uHighTint, smoothstep(0.03, 0.55, l));

@@ -1,0 +1,935 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   RollBerry World – Bedienoberfläche (Version 3.5)
+
+   Grundsatz: Die Welt ist das Bild, die Oberfläche ist nur Schrift auf ruhigem Dunkel.
+   Keine Rahmen, keine Texturen, keine Kästen in Kästen. Trennlinien nur zwischen Listenzeilen.
+
+   Farben aus Eichenfurt: Schiefer (Dächer) als Fläche, Kalk (Putz) als Schrift, Laterne als einziger Akzent
+   für Ziele und besondere Möglichkeiten. Was gewählt ist, steht auf einem hellen Balken mit dunkler Schrift.
+
+   Schriften: Bricolage Grotesque für die Bedienung, Alegreya für alles, was in der Welt gesprochen oder
+   geschrieben steht (Gespräche, Tagebuch, Briefe).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/bricolage-grotesque-400-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/bricolage-grotesque-500-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/bricolage-grotesque-600-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-weight: 800;
+  font-display: swap;
+  src: url('../fonts/bricolage-grotesque-800-latin.woff2') format('woff2');
+}
+
+.ui-root {
+  --slate: #1b2430;
+  --slate-rgb: 20, 27, 37;
+  --slate-2: #283341;
+  --slate-3: #3a4655;
+  --lime: #f2efe8;
+  --lime-rgb: 242, 239, 232;
+  --lime-2: rgba(242, 239, 232, 0.74);
+  --lime-3: rgba(242, 239, 232, 0.54);
+  --line: rgba(242, 239, 232, 0.14);
+  --fill: rgba(242, 239, 232, 0.07);
+  --fill-2: rgba(242, 239, 232, 0.14);
+  --lamp: #ffc65c;
+  --lamp-ink: #7d4f00;
+  --red: #e4574c;
+  --red-soft: #ff9d92;
+  --red-ink: #a3261b;
+  --green: #9ccb5b;
+
+  --f: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --f-read: 'Alegreya', Georgia, 'Times New Roman', serif;
+
+  --r: 4px;
+  --pad: 56px;
+  --shadow-text: 0 1px 2px rgba(10, 14, 20, 0.85), 0 0 10px rgba(10, 14, 20, 0.55);
+
+  --ui-zoom: 1;
+  /* Einstellung „Oberflächengröße“ (setzt das Spiel als Inline-Stil) × automatische Größe nach Bildschirm */
+  --ui-user: 1;
+  --ui-k: calc(var(--ui-zoom) * var(--ui-user));
+  --vw: calc(100vw / var(--ui-k));
+  --vh: calc(100vh / var(--ui-k));
+
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  font-family: var(--f);
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--lime);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ui-root *,
+.ui-root *::before,
+.ui-root *::after {
+  box-sizing: border-box;
+}
+
+.ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  zoom: var(--ui-k);
+}
+
+/* Oberfläche auf großen Bildschirmen mitwachsen lassen */
+@media (min-width: 1600px) and (min-height: 880px) {
+  .ui-root {
+    --ui-zoom: 1.2;
+  }
+}
+
+@media (min-width: 2200px) and (min-height: 1240px) {
+  .ui-root {
+    --ui-zoom: 1.6;
+  }
+}
+
+@media (min-width: 3000px) and (min-height: 1650px) {
+  .ui-root {
+    --ui-zoom: 2.2;
+  }
+}
+
+@media (max-width: 1000px), (max-height: 640px) {
+  .ui-root {
+    --pad: 28px;
+  }
+}
+
+:where(.ui) button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+:where(.ui) button:disabled {
+  cursor: default;
+}
+
+:where(.ui) h1,
+:where(.ui) h2,
+:where(.ui) h3,
+:where(.ui) h4,
+:where(.ui) p,
+:where(.ui) ul,
+:where(.ui) ol,
+:where(.ui) dl,
+:where(.ui) dd {
+  margin: 0;
+  padding: 0;
+  font-weight: inherit;
+}
+
+:where(.ui) ul,
+:where(.ui) ol {
+  list-style: none;
+}
+
+.ui :focus {
+  outline: none;
+}
+
+.ui :focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+:where(.ui) input,
+:where(.ui) select,
+:where(.ui) textarea {
+  font: inherit;
+  color: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+:where(.ui) b {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--lime-3);
+}
+
+/* Bildlaufleisten */
+.ui * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(242, 239, 232, 0.28) transparent;
+}
+
+.ui-glyph {
+  display: inline-block;
+  vertical-align: -0.16em;
+  flex: none;
+}
+
+/* ───────────── Knöpfe ───────────── */
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: var(--r);
+  background: var(--fill-2);
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.ui-btn:hover:not(:disabled) {
+  background: rgba(var(--lime-rgb), 0.24);
+}
+
+.ui-btn:disabled {
+  color: var(--lime-3);
+  background: var(--fill);
+}
+
+.ui-btn--primary {
+  background: var(--lime);
+  color: var(--slate);
+  font-weight: 600;
+}
+
+.ui-btn--primary:hover:not(:disabled) {
+  background: #fff;
+}
+
+.ui-btn--ghost {
+  background: none;
+  color: var(--lime-2);
+  padding-inline: 10px;
+}
+
+.ui-btn--ghost:hover:not(:disabled) {
+  background: var(--fill-2);
+  color: var(--lime);
+}
+
+.ui-btn--danger {
+  background: var(--red);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ui-btn--danger:hover:not(:disabled) {
+  background: #f0675c;
+}
+
+.ui-btn--small {
+  min-height: 34px;
+  padding: 5px 13px;
+  font-size: 15px;
+}
+
+.ui-btn__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Taste */
+.ui-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(var(--lime-rgb), 0.16);
+  color: var(--lime);
+  font: 600 14px/1 var(--f);
+}
+
+.ui-btn--primary .ui-key,
+.ui-btn--danger .ui-key {
+  background: rgba(27, 36, 48, 0.14);
+  color: inherit;
+}
+
+/* ───────────── Reiter ───────────── */
+
+.ui-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 26px;
+}
+
+.ui-tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 6px 0 8px;
+  color: var(--lime-3);
+  font-weight: 500;
+  font-size: 17px;
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: color 0.12s;
+}
+
+.ui-tab:hover {
+  color: var(--lime);
+}
+
+.ui-tab.is-active {
+  color: var(--lime);
+  box-shadow: inset 0 -2px 0 var(--lime);
+}
+
+.ui-tab__count {
+  font-size: 14px;
+  color: var(--lime-3);
+}
+
+/* ───────────── Auswahl, Regler, Schalter, Felder ───────────── */
+
+.ui-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ui-choice {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--r);
+  background: var(--fill);
+  color: var(--lime-2);
+  font-weight: 500;
+  font-size: 15px;
+  text-align: center;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.ui-choice:hover {
+  background: var(--fill-2);
+  color: var(--lime);
+}
+
+.ui-choice.is-active {
+  background: var(--lime);
+  color: var(--slate);
+}
+
+.ui-range {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: linear-gradient(90deg, var(--lime) var(--pos, 50%), rgba(var(--lime-rgb), 0.2) var(--pos, 50%)) center / 100% 3px no-repeat;
+  cursor: pointer;
+}
+
+.ui-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+.ui-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+.ui-toggle {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 13px;
+  background: rgba(var(--lime-rgb), 0.2);
+  transition: background-color 0.14s;
+}
+
+.ui-toggle.is-on {
+  background: var(--lime);
+}
+
+.ui-toggle__knob {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--lime);
+  transition: transform 0.14s, background-color 0.14s;
+}
+
+.ui-toggle.is-on .ui-toggle__knob {
+  transform: translateX(20px);
+  background: var(--slate);
+}
+
+.ui-input,
+.ui-select {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--fill-2);
+  color: var(--lime);
+  font-size: 17px;
+}
+
+.ui-input::placeholder {
+  color: var(--lime-3);
+}
+
+.ui-input:focus,
+.ui-select:focus {
+  outline: 2px solid var(--lime);
+  outline-offset: 0;
+}
+
+.ui-input.is-invalid {
+  outline: 2px solid var(--red);
+}
+
+.ui-select option {
+  background: var(--slate-2);
+  color: var(--lime);
+}
+
+.ui-empty {
+  color: var(--lime-3);
+}
+
+/* Mengenwähler */
+.ui-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ui-qty__btn,
+.ui-qty__max {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  height: 38px;
+  border-radius: var(--r);
+  background: var(--fill-2);
+}
+
+.ui-qty__max {
+  padding: 0 12px;
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.ui-qty__btn:hover:not(:disabled),
+.ui-qty__max:hover:not(:disabled) {
+  background: rgba(var(--lime-rgb), 0.24);
+}
+
+.ui-qty__btn:disabled,
+.ui-qty__max:disabled {
+  opacity: 0.4;
+}
+
+.ui-qty__input {
+  width: 64px;
+  height: 38px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  text-align: center;
+  font-size: 19px;
+  font-weight: 600;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.ui-qty__input::-webkit-outer-spin-button,
+.ui-qty__input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Gold */
+.ui-gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ───────────── Fenster ───────────── */
+
+.ui-layers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ui-win {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  display: flex;
+  justify-content: center;
+  background: rgba(var(--slate-rgb), 0.95);
+  transition: opacity 0.14s;
+}
+
+.ui-win.is-entering {
+  opacity: 0;
+}
+
+.ui-win.is-covered {
+  visibility: hidden;
+}
+
+.ui-win__frame {
+  display: flex;
+  flex-direction: column;
+  width: min(1180px, calc(var(--vw) - 2 * var(--pad)));
+  height: 100%;
+  padding: 30px 0 26px;
+}
+
+.ui-win__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 48px;
+  margin-bottom: 26px;
+}
+
+.ui-win__titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-win__title {
+  font-weight: 600;
+  font-size: 30px;
+  line-height: 1.2;
+}
+
+.ui-win__sub {
+  color: var(--lime-3);
+}
+
+.ui-win__headx {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  color: var(--lime-2);
+}
+
+.ui-win__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  margin-right: -10px;
+  border-radius: 50%;
+  color: var(--lime-2);
+}
+
+.ui-win__close:hover {
+  background: var(--fill-2);
+  color: var(--lime);
+}
+
+.ui-win__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-win__foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 40px;
+  margin-top: 18px;
+}
+
+.ui-win__actions {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* Navigation der vier Spielfenster */
+.ui-nav {
+  flex: 1;
+  display: flex;
+  gap: 34px;
+}
+
+.ui-nav__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 9px;
+  color: var(--lime-3);
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.3;
+  transition: color 0.12s;
+}
+
+.ui-nav__item:hover {
+  color: var(--lime-2);
+}
+
+.ui-nav__item.is-active {
+  color: var(--lime);
+}
+
+.ui-where {
+  display: flex;
+  gap: 18px;
+  white-space: nowrap;
+}
+
+.ui-where__gold {
+  color: var(--lime);
+  font-size: 18px;
+}
+
+.ui-nav__key {
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--lime-3);
+}
+
+/* Statuszeile */
+.ui-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--lime-2);
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+
+.ui-status.is-visible {
+  opacity: 1;
+}
+
+.ui-status--bad {
+  color: var(--red-soft);
+}
+
+/* ───────────── Rückfrage und Menge ───────────── */
+
+.ui-win--confirm {
+  align-items: center;
+  background: rgba(var(--slate-rgb), 0.72);
+}
+
+.cfm__box {
+  width: min(480px, calc(var(--vw) - 40px));
+  max-height: calc(var(--vh) - 40px);
+  overflow: auto;
+  padding: 30px 32px 26px;
+  border-radius: 8px;
+  background: var(--slate-2);
+}
+
+.cfm__title {
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.cfm__text {
+  margin-top: 10px;
+  color: var(--lime-2);
+  line-height: 1.5;
+}
+
+.cfm__text p + p {
+  margin-top: 8px;
+}
+
+.cfm__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.qty-dlg__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.qty-dlg__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.qty-dlg__of {
+  color: var(--lime-3);
+}
+
+/* ───────────── Erklärung am Mauszeiger ───────────── */
+
+.ui-tooltip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 200;
+  max-width: 320px;
+  padding: 9px 13px;
+  border-radius: 6px;
+  background: #0f151d;
+  color: var(--lime);
+  font-size: 15px;
+  line-height: 1.4;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ui-tooltip.is-visible {
+  visibility: visible;
+  opacity: 1;
+}
+
+.ui-tooltip--rich {
+  padding: 13px 16px;
+}
+
+.tip-item__head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.tip-item__name,
+.tip-rule__title,
+.tip-ab__name,
+.tip-item__cat,
+.tip-ab__kind {
+  display: block;
+  color: var(--lime-3);
+  font-size: 14px;
+}
+
+.tip-item__desc,
+.tip-rule__text,
+.tip-ab__desc,
+.tip-item__stats,
+.tip-item__foot,
+.tip-rule__extra,
+.tip-rule__extra,
+.tip-item__note {
+  color: var(--lime-3);
+  font-size: 14px;
+}
+
+.tip-item__note {
+  margin-top: 6px;
+}
+
+.tip-item__note.is-bad,
+.tip-ab__state.is-bad {
+  color: var(--red-soft);
+}
+
+.tip-ab__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.tip-ab__qty {
+  color: var(--lime-3);
+}
+
+.tip-ab__state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+
+/* ───────────── Meldungen ───────────── */
+
+.ui-notes {
+  position: absolute;
+  z-index: 40;
+  left: 28px;
+  bottom: calc(44px + var(--vitals-h, 40px));
+  width: min(380px, calc(var(--vw) - 56px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.ui-note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 100%;
+  padding: 8px 14px 8px 12px;
+  border-radius: 6px;
+  background: rgba(var(--slate-rgb), 0.78);
+  font-size: 15px;
+  line-height: 1.4;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.ui-note.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+.ui-note.is-out {
+  opacity: 0;
+}
+
+.ui-note__icon {
+  flex: none;
+  display: inline-flex;
+  margin-top: 2px;
+  color: var(--lime-3);
+}
+
+.ui-note--warning .ui-note__icon,
+.ui-note--error .ui-note__icon {
+  color: var(--red-soft);
+}
+
+.ui-note--quest .ui-note__icon,
+.ui-note--discover .ui-note__icon {
+  color: var(--lamp);
+}
+
+.ui-note__count {
+  color: var(--lime-3);
+}
+
+/* In Fenstern und Menüs stehen Meldungen unten in der Mitte, im Gespräch oben links */
+.ui-has-modal .ui-notes,
+.ui-mode-menu .ui-notes {
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  margin: 0 auto;
+  align-items: center;
+}
+
+.ui-has-modal .ui-note,
+.ui-mode-menu .ui-note {
+  background: var(--slate-3);
+}
+
+.ui-has-dialog .ui-notes {
+  top: 26px;
+  bottom: auto;
+  left: 28px;
+  right: auto;
+  margin: 0;
+  align-items: flex-start;
+}
+
+.ui-has-dialog .ui-note {
+  background: rgba(var(--slate-rgb), 0.78);
+}
+
+/* ───────────── Überblenden ───────────── */
+
+.ui-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  background: #0c1118;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 400ms linear;
+}
+
+.ui-fade.is-black {
+  opacity: 1;
+}
+
+@keyframes ui-shake {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes ui-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui *,
+  .ui *::before,
+  .ui *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

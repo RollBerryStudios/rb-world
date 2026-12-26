@@ -4,8 +4,10 @@
  */
 import type { MapInfo } from './api';
 import type { Layer, UICtx } from './ctx';
-import { clamp, esc, glyph, h, uiScale } from './dom';
+import { clamp, glyph, h, uiScale } from './dom';
 import { createWindow } from './modal';
+
+const FONT = "'Bricolage Grotesque', 'Segoe UI', sans-serif";
 
 interface View {
   scale: number;
@@ -28,7 +30,7 @@ export function createMap(ctx: UICtx): Layer {
   let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
   let disposed = false;
 
-  const win = createWindow({ title: 'Karte', cls: 'map', icon: 'map', onClose: () => layer.requestClose() });
+  const win = createWindow({ title: 'Karte', cls: 'map', onClose: () => layer.requestClose(), nav: { ctx, active: 'map' }, noFoot: true });
   const canvas = h('canvas', { class: 'map__canvas' });
   const g = canvas.getContext('2d')!;
   const note = h('div', { class: 'map__note' });
@@ -36,9 +38,9 @@ export function createMap(ctx: UICtx): Layer {
   const zoomOut = h('button', { class: 'map__zbtn', type: 'button', tip: 'Herauszoomen (−)', html: glyph('minus', 16), 'aria-label': 'Herauszoomen' });
   const center = h('button', { class: 'map__zbtn', type: 'button', tip: 'Auf mich zentrieren (Leertaste)', html: glyph('target', 16), 'aria-label': 'Zentrieren' });
   const fit = h('button', { class: 'map__zbtn', type: 'button', tip: 'Ganze Karte zeigen (0)', html: glyph('map', 16), 'aria-label': 'Ganze Karte' });
-  const stage = h('div', { class: 'map__stage' }, canvas, note, h('div', { class: 'map__zoom' }, zoomIn, zoomOut, center, fit), h('div', { class: 'map__compass', html: '<span>N</span>' }));
-  const legend = h('aside', { class: 'map__legend parch' });
-  win.body.appendChild(h('div', { class: 'map' }, stage, legend));
+  const stage = h('div', { class: 'map__stage' }, canvas, h('div', { class: 'map__zoom' }, zoomIn, zoomOut, center, fit));
+  const side = h('aside', { class: 'map__side' });
+  win.body.appendChild(h('div', { class: 'map' }, stage, h('div', { class: 'map__info' }, note, side)));
 
   zoomIn.addEventListener('click', () => zoomAt(1.35, W / 2, H / 2));
   zoomOut.addEventListener('click', () => zoomAt(1 / 1.35, W / 2, H / 2));
@@ -52,62 +54,47 @@ export function createMap(ctx: UICtx): Layer {
       info = null;
       console.warn('Karte nicht verfügbar', err);
     }
-    renderLegend();
+    renderSide();
     renderNote();
+    win.setGold(api.getState()?.inventory.gold ?? 0);
     dirty = true;
   }
 
   function renderNote(): void {
     if (info?.interior) {
-      note.innerHTML = `${glyph('door', 15)}<span>Du befindest dich in: <b>${esc(info.interior.name)}</b></span>`;
+      note.textContent = `Du bist in: ${info.interior.name}`;
       note.style.display = '';
     } else note.style.display = 'none';
   }
 
-  function renderLegend(): void {
-    legend.replaceChildren(
-      h('h4', { class: 'map__lh', text: 'Legende' }),
+  /** Rechts: Ziele, entdeckte Orte (anklickbar) und eine kurze Zeichenerklärung */
+  function renderSide(): void {
+    side.replaceChildren();
+    if (info) {
+      const show = (x: number, z: number): void => {
+        view.cx = x;
+        view.cz = z;
+        view.scale = Math.max(view.scale, fitScale * 2.2);
+        clampView();
+        dirty = true;
+      };
+      const place = (name: string, x: number, z: number, cls = ''): HTMLElement => {
+        const b = h('button', { type: 'button', class: `lst__row ${cls}` }, h('span', { class: 'lst__main', text: name }));
+        b.addEventListener('click', () => show(x, z));
+        return b;
+      };
+      if (info.questMarkers.length) side.append(h('h4', { class: 'lst__head', text: 'Ziel' }), ...info.questMarkers.map((q) => place(q.label, q.x, q.z, 'is-goal')));
+      const found = info.locations.filter((l) => l.discovered);
+      side.append(h('h4', { class: 'lst__head', text: `Orte (${found.length} von ${info.locations.length} entdeckt)` }), ...found.map((l) => place(l.name, l.x, l.z)));
+    }
+    side.appendChild(
       h(
         'ul',
-        { class: 'map__legendlist' },
-        h('li', { html: '<span class="map__lg map__lg--player"></span><span>Deine Position</span>' }),
-        h('li', { html: '<span class="map__lg map__lg--enter"></span><span>Betretbares Gebäude</span>' }),
-        h('li', { html: '<span class="map__lg map__lg--building"></span><span>Gebäude</span>' }),
-        h('li', { html: '<span class="map__lg map__lg--service"></span><span>Anlaufstelle (Taverne, Laden …)</span>' }),
-        h('li', { html: '<span class="map__lg map__lg--quest"></span><span>Questziel</span>' }),
-        h('li', { html: '<span class="map__lg map__lg--loc"></span><span>Entdeckter Ort</span>' }),
+        { class: 'map__key' },
+        h('li', {}, h('i', { class: 'map__sign map__sign--enter' }), 'Haus, das du betreten kannst'),
+        h('li', {}, h('i', { class: 'map__sign map__sign--house' }), 'Übrige Häuser'),
       ),
     );
-    if (info) {
-      const found = info.locations.filter((l) => l.discovered);
-      legend.appendChild(h('h4', { class: 'map__lh', text: `Entdeckte Orte (${found.length}/${info.locations.length})` }));
-      const ul = h('ul', { class: 'map__places' });
-      for (const l of info.locations) {
-        if (!l.discovered) continue;
-        const li = h('li');
-        {
-          const b = h('button', { type: 'button', class: 'map__placebtn', text: l.name, tip: 'Auf der Karte zeigen' });
-          b.addEventListener('click', () => {
-            view.cx = l.x;
-            view.cz = l.z;
-            view.scale = Math.max(view.scale, fitScale * 2.2);
-            clampView();
-            dirty = true;
-          });
-          li.appendChild(b);
-        }
-        ul.appendChild(li);
-      }
-      // statt einer Liste gleicher Platzhalter: eine Zeile mit der Zahl der noch unbekannten Orte
-      const unknown = info.locations.length - found.length;
-      if (unknown > 0) ul.appendChild(h('li', { class: 'is-unknown', text: unknown === 1 ? 'Noch ein Ort unentdeckt' : `Noch ${unknown} Orte unentdeckt` }));
-      legend.appendChild(ul);
-      if (info.questMarkers.length) {
-        legend.appendChild(h('h4', { class: 'map__lh', text: 'Questziele' }));
-        legend.appendChild(h('ul', { class: 'map__places map__places--quest' }, info.questMarkers.map((q) => h('li', { html: `${glyph('star', 12)}<span>${esc(q.label)}</span>` }))));
-      }
-    }
-    legend.appendChild(h('p', { class: 'map__help', text: 'Mausrad: zoomen · Ziehen: verschieben' }));
   }
 
   // ───────────── Ansicht ─────────────
@@ -199,10 +186,10 @@ export function createMap(ctx: UICtx): Layer {
   function draw(t: number): void {
     if (!info) {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.fillStyle = '#2a1d14';
+      g.fillStyle = '#1b2430';
       g.fillRect(0, 0, W, H);
-      g.fillStyle = '#e9dcc0';
-      g.font = '16px Alegreya, Georgia, serif';
+      g.fillStyle = '#f2efe8';
+      g.font = `500 16px ${FONT}`;
       g.textAlign = 'center';
       g.fillText('Keine Karte verfügbar.', W / 2, H / 2);
       return;
@@ -267,20 +254,17 @@ export function createMap(ctx: UICtx): Layer {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const lfs = clamp(10 + (view.scale / fitScale) * 0.9, 11, 15);
-    g.font = `700 ${lfs.toFixed(0)}px Alegreya, Georgia, serif`;
+    g.font = `600 ${lfs.toFixed(0)}px ${FONT}`;
     for (const b of info.buildings) {
       if (!b.label) continue;
       const [sx, sy] = toScreen(b.x, b.z);
-      const tw = g.measureText(b.label).width + 12;
+      const tw = g.measureText(b.label).width + 14;
       const th = lfs + 6;
-      g.fillStyle = 'rgba(46, 30, 16, 0.86)';
+      g.fillStyle = 'rgba(27, 36, 48, 0.9)';
       g.beginPath();
-      g.roundRect(sx - tw / 2, sy - th / 2, tw, th, th / 2);
+      g.roundRect(sx - tw / 2, sy - th / 2, tw, th, 4);
       g.fill();
-      g.strokeStyle = 'rgba(232, 196, 110, 0.9)';
-      g.lineWidth = 1;
-      g.stroke();
-      g.fillStyle = '#f6e6bc';
+      g.fillStyle = '#f2efe8';
       g.fillText(b.label, sx, sy + 0.5);
     }
 
@@ -298,7 +282,7 @@ export function createMap(ctx: UICtx): Layer {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const fs = clamp(11 + view.scale / fitScale * 1.2, 12, 18);
-    g.font = `700 ${fs.toFixed(0)}px Cinzel, Georgia, serif`;
+    g.font = `600 ${fs.toFixed(0)}px ${FONT}`;
     for (const l of info.locations) {
       if (!l.discovered) continue;
       const [sx, sy] = toScreen(l.x, l.z);
@@ -306,23 +290,24 @@ export function createMap(ctx: UICtx): Layer {
       g.lineWidth = 4;
       g.strokeStyle = 'rgba(244, 232, 204, 0.9)';
       g.strokeText(l.name, sx, sy);
-      g.fillStyle = '#3a2412';
+      g.fillStyle = '#1b2430';
       g.fillText(l.name, sx, sy);
     }
 
-    // Questmarken
+    // Ziele des verfolgten Auftrags: Raute wie auf der Übersichtskarte
     info.questMarkers.forEach((q, i) => {
       const [sx, sy] = toScreen(q.x, q.z);
-      const r = 8 + pulse * 2;
+      const r = 10 + pulse * 2;
       g.beginPath();
-      g.arc(sx, sy, r + 7, 0, Math.PI * 2);
-      g.fillStyle = `rgba(255, 210, 90, ${0.18 + pulse * 0.22})`;
+      g.moveTo(sx, sy - r);
+      g.lineTo(sx + r, sy);
+      g.lineTo(sx, sy + r);
+      g.lineTo(sx - r, sy);
+      g.closePath();
+      g.fillStyle = hover?.kind === 'quest' && hover.idx === i ? '#ffdc97' : '#ffc65c';
+      g.strokeStyle = '#1b2430';
+      g.lineWidth = 2.5;
       g.fill();
-      star(sx, sy, r, r * 0.45);
-      g.fillStyle = hover?.kind === 'quest' && hover.idx === i ? '#fff2b0' : '#f2c040';
-      g.fill();
-      g.lineWidth = 1.6;
-      g.strokeStyle = '#4a2a08';
       g.stroke();
     });
 
@@ -332,10 +317,6 @@ export function createMap(ctx: UICtx): Layer {
       const [sx, sy] = toScreen(p.x, p.z);
       g.save();
       g.translate(sx, sy);
-      g.beginPath();
-      g.arc(0, 0, 16 + pulse * 3, 0, Math.PI * 2);
-      g.fillStyle = 'rgba(255,255,255,0.16)';
-      g.fill();
       g.rotate(-p.yaw);
       g.beginPath();
       g.moveTo(0, 13);
@@ -343,33 +324,15 @@ export function createMap(ctx: UICtx): Layer {
       g.lineTo(0, -3.5);
       g.lineTo(-8.5, -8);
       g.closePath();
-      g.fillStyle = '#c0261c';
+      g.fillStyle = '#f2efe8';
       g.fill();
-      g.lineWidth = 2;
-      g.strokeStyle = '#fff6e0';
+      g.lineWidth = 2.5;
+      g.strokeStyle = '#1b2430';
+      g.lineJoin = 'round';
       g.stroke();
       g.restore();
     }
 
-    // Vignette
-    const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    vg.addColorStop(0, 'rgba(40,24,10,0)');
-    vg.addColorStop(1, 'rgba(40,24,10,0.45)');
-    g.fillStyle = vg;
-    g.fillRect(0, 0, W, H);
-  }
-
-  function star(cx: number, cy: number, r1: number, r2: number): void {
-    g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? r1 : r2;
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      const x = cx + Math.cos(a) * r;
-      const y = cy + Math.sin(a) * r;
-      if (i === 0) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    }
-    g.closePath();
   }
 
   function loop(t: number): void {

@@ -3,7 +3,10 @@ import { clamp, smoothstep } from '../../core/math';
 import { SimplexNoise } from '../../core/noise';
 import type { TerrainLayout, Vec2 } from '../../data/types';
 import { pointInPolygon, type Heightfield } from '../../world/heightfield';
-import { dirtTexture, furrowTexture, plazaCobbleTexture } from './textures';
+import { PLAZA_REPEAT } from '../builders/groundData';
+import { SLOPE_RANGE } from '../builders/surfaceData';
+import { GROUND_NEAR, GROUND_TILT, groundDetailReady, groundTex } from './groundTex';
+import { dirtTexture, furrowTexture } from './textures';
 
 /** Chaikin-Glättung (Endpunkte bleiben erhalten) */
 export function chaikin(pts: readonly Vec2[], iterations: number): Vec2[] {
@@ -59,29 +62,78 @@ export function resample(pts: readonly Vec2[], step: number): { x: number; z: nu
  */
 export const decalFade = { value: new THREE.Vector2(200, 260) };
 
-function decalMaterial(map: THREE.Texture, alphaLo: number, alphaHi: number, key: string): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({
-    map,
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -4,
-  });
+/** Feuchte des Bodens (0 … 1); nur die glänzende Fassung („Ultra“) wertet sie aus */
+export const groundWet = { value: 0 };
+
+type DecalKind = 'road' | 'field' | 'plaza';
+
+/** Weicher Rand (Beginn und volle Deckung der Alphawerte); aus der Nähe bestimmen Krume und Kiesel die Kante */
+const softEdge = (lo: number, hi: number): string => /* glsl */ `
+  float decalA = diffuseColor.a;
+  diffuseColor.a = smoothstep(${lo.toFixed(3)}, ${hi.toFixed(3)}, decalA);
+  #if DECAL_NEAR
+  float decalN = 1.0 - smoothstep(16.0, 30.0, vDecalD);
+  if (decalN > 0.0) {
+    vec4 gn = groundNear(vDecalXZ);
+    float m = ${((lo + hi) / 2).toFixed(3)} - (gn.g - 0.5) * 0.7;
+    diffuseColor.a = mix(diffuseColor.a, smoothstep(m - 0.06, m + 0.08, decalA), decalN);
+    diffuseColor.rgb *= 1.0 + (gn.g - 0.5) * 1.1 * decalN;
+    decalSl = (gn.ba * 2.0 - 1.00392) * ${SLOPE_RANGE.toFixed(1)} * decalN;
+  }
+  #endif`;
+
+const DECAL_COLOR: Record<DecalKind, string> = {
+  // Pflaster: der Rand löst sich nach der Steinhöhe auf – zuerst verschwinden Fugen und niedrige Steine
+  plaza: /* glsl */ `
+  float decalH = sampledDiffuseColor.a;
+  diffuseColor.a = smoothstep(0.0, 0.1, vColor.a * 1.1 - (1.0 - decalH));
+  #if DECAL_NEAR
+  decalSl = (texture2D(uPlazaSurf, vMapUv).rg * 2.0 - 1.00392) * ${SLOPE_RANGE.toFixed(1)};
+  #endif`,
+  road: softEdge(0.16, 0.52),
+  field: softEdge(0.05, 0.6),
+};
+
+/** Rauheit der glänzenden Fassung: trocken → nass */
+const WET_ROUGH: Record<DecalKind, string> = {
+  plaza: 'mix(texture2D(uPlazaSurf, vMapUv).a, 0.16 + 0.24 * decalH, uGroundWet * 0.9)',
+  road: 'mix(0.95, 0.42, uGroundWet * 0.9)',
+  field: 'mix(0.97, 0.6, uGroundWet * 0.9)',
+};
+
+const DECAL_MAP: Record<DecalKind, () => THREE.Texture> = { road: dirtTexture, field: furrowTexture, plaza: () => groundTex.plazaMap };
+
+/**
+ * Material der Boden-Aufkleber. `gloss`: physikalisches Material mit Glanz (Himmelslicht auf dem Pflaster, nasser
+ * Boden bei Regen) – nur „Ultra“, sonst matt wie bisher.
+ */
+function decalMaterial(kind: DecalKind, gloss = false): THREE.Material {
+  const p: THREE.MeshLambertMaterialParameters = { map: DECAL_MAP[kind](), vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
+  const m = gloss ? new THREE.MeshStandardMaterial({ ...p, roughness: 1, metalness: 0 }) : new THREE.MeshLambertMaterial(p);
+  m.name = `nature.${kind}`;
+  const near = () => (groundDetailReady() ? 1 : 0);
+  const vary = 'varying float vDecalD;\nvarying vec2 vDecalXZ;';
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDecalFade = decalFade;
+    sh.uniforms.uGroundWet = groundWet;
+    sh.uniforms.uGroundNear = { value: groundTex.detail };
+    sh.uniforms.uPlazaSurf = { value: groundTex.plazaSurf };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vDecalD;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvDecalD = length(mvPosition.xyz);');
+      .replace('#include <common>', `#include <common>\n${vary}`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvDecalD = length(mvPosition.xyz);\nvDecalXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec2 uDecalFade;\nvarying float vDecalD;')
+      .replace(
+        '#include <common>',
+        `#include <common>\n#define DECAL_NEAR ${near()}\nuniform vec2 uDecalFade;\nuniform float uGroundWet;\nuniform sampler2D uPlazaSurf;\n${vary}\nvec2 decalSl = vec2(0.0);\n${GROUND_NEAR}${GROUND_TILT}`,
+      )
       .replace(
         '#include <color_fragment>',
-        `#include <color_fragment>\ndiffuseColor.a = smoothstep(${alphaLo.toFixed(3)}, ${alphaHi.toFixed(3)}, diffuseColor.a) * (1.0 - smoothstep(uDecalFade.x, uDecalFade.y, vDecalD));`,
-      );
+        `#include <color_fragment>\n${DECAL_COLOR[kind]}\ndiffuseColor.a *= 1.0 - smoothstep(uDecalFade.x, uDecalFade.y, vDecalD);${gloss ? '\ndiffuseColor.rgb *= 1.0 - 0.42 * uGroundWet;' : ''}`,
+      )
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#if DECAL_NEAR\nnormal = groundTilt(normal, decalSl);\n#endif')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = ${WET_ROUGH[kind]};`);
   };
-  m.customProgramCacheKey = () => `nature-decal-${key}`;
+  m.customProgramCacheKey = () => `nature-decal-${kind}-${gloss ? 1 : 0}-${near()}`;
   return m;
 }
 
@@ -114,6 +166,17 @@ const ROAD_STYLE: Record<'road' | 'path' | 'trail', { color: string; edge: numbe
   path: { color: '#b49c78', edge: 0.6, center: 1, rut: 0.82, grassCenter: 0.35, ridge: 1.03, rim: 1.05 },
   trail: { color: '#9c8664', edge: 0.55, center: 0.9, rut: 0.86, grassCenter: 0.6, ridge: 1.0, rim: 1.04 },
 };
+
+/** Höhe der Pflasterfläche über dem Gelände (m) */
+const PLAZA_LIFT = 0.045;
+/** So weit stehen Halme am Pflasterrand höher, damit ihre Füße nicht unter den Steinen verschwinden */
+export function plazaLift(plazas: readonly { pos: Vec2; radius: number }[], x: number, z: number): number {
+  for (const p of plazas) {
+    const over = p.radius + 1.4 - Math.hypot(x - p.pos[0], z - p.pos[1]);
+    if (over > 0) return (PLAZA_LIFT + 0.015) * Math.min(1, over / 0.7); // Büschel beginnen 1,5 cm unter ihrem Fußpunkt
+  }
+  return 0;
+}
 
 /** Straßen, Wege und Pfade als geländefolgende Bänder (ein Drawcall) */
 export function buildRoads(hf: Heightfield): THREE.Mesh {
@@ -202,7 +265,7 @@ export function buildRoads(hf: Heightfield): THREE.Mesh {
       }
     }
   }
-  const mesh = new THREE.Mesh(toGeometry(b), decalMaterial(dirtTexture(), 0.16, 0.52, 'road'));
+  const mesh = new THREE.Mesh(toGeometry(b), decalMaterial('road'));
   mesh.name = 'nature.roads';
   mesh.receiveShadow = true;
   mesh.renderOrder = -3;
@@ -223,13 +286,13 @@ export function buildPlazas(hf: Heightfield): THREE.Mesh | null {
     // Mittelpunkt
     const centerIdx = start;
     const pushV = (x: number, z: number, a: number) => {
-      const y = hf.heightAt(x, z) + 0.045;
+      const y = hf.heightAt(x, z) + PLAZA_LIFT;
       const n = hf.normalAt(x, z);
       b.pos.push(x, y, z);
       b.nor.push(n[0], n[1], n[2]);
       const v = 0.95 + noise.noise2(x * 0.15, z * 0.15) * 0.08;
       b.col.push(v, v * 0.985, v * 0.96, a);
-      b.uv.push(x / 2.6, z / 2.6);
+      b.uv.push(x / PLAZA_REPEAT, z / PLAZA_REPEAT);
     };
     pushV(p.pos[0], p.pos[1], 1);
     for (let r = 1; r <= rings; r++) {
@@ -256,7 +319,7 @@ export function buildPlazas(hf: Heightfield): THREE.Mesh | null {
       }
     }
   }
-  const mesh = new THREE.Mesh(toGeometry(b), decalMaterial(plazaCobbleTexture(), 0.34, 0.62, 'plaza'));
+  const mesh = new THREE.Mesh(toGeometry(b), decalMaterial('plaza'));
   mesh.name = 'nature.plaza';
   mesh.receiveShadow = true;
   mesh.renderOrder = -2;
@@ -349,7 +412,7 @@ export function buildFieldDecals(hf: Heightfield): THREE.Mesh | null {
     }
   }
   if (!b.idx.length) return null;
-  const mesh = new THREE.Mesh(toGeometry(b), decalMaterial(furrowTexture(), 0.05, 0.6, 'field'));
+  const mesh = new THREE.Mesh(toGeometry(b), decalMaterial('field'));
   mesh.name = 'nature.fields';
   mesh.receiveShadow = true;
   mesh.renderOrder = -4;
@@ -364,6 +427,9 @@ export function buildFieldDecals(hf: Heightfield): THREE.Mesh | null {
 export class DecalTiles {
   readonly group = new THREE.Group();
   private tiles: { mesh: THREE.Mesh; minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
+  private gloss = false;
+  private matte = new Map<THREE.Mesh, THREE.Material>();
+  private shiny = new Map<DecalKind, THREE.Material>();
 
   constructor(meshes: THREE.Mesh[], tile = 80) {
     this.group.name = 'nature.decals';
@@ -384,6 +450,26 @@ export class DecalTiles {
     }
   }
 
+  /** glänzende Fassung („Ultra“) oder matte; die glänzende entsteht beim ersten Gebrauch */
+  setGloss(on: boolean): void {
+    // die Nahstruktur kann mit der Stufe gekommen oder gegangen sein (groundTex.ts)
+    for (const { mesh } of this.tiles) (this.matte.get(mesh) ?? (mesh.material as THREE.Material)).needsUpdate = true;
+    for (const m of this.shiny.values()) m.needsUpdate = true;
+    if (on === this.gloss) return;
+    this.gloss = on;
+    for (const { mesh } of this.tiles) {
+      const matte = this.matte.get(mesh) ?? (mesh.material as THREE.Material);
+      this.matte.set(mesh, matte);
+      let m = matte;
+      if (on) {
+        const kind = matte.name.slice('nature.'.length) as DecalKind;
+        m = this.shiny.get(kind) ?? decalMaterial(kind, true);
+        this.shiny.set(kind, m);
+      }
+      mesh.material = m;
+    }
+  }
+
   /** Kacheln jenseits der Ausblendung ausblenden (Kamera in XZ) */
   update(camX: number, camZ: number): void {
     const far = decalFade.value.y;
@@ -395,7 +481,7 @@ export class DecalTiles {
   }
 
   dispose(): void {
-    const mats = new Set<THREE.Material>();
+    const mats = new Set<THREE.Material>([...this.matte.values(), ...this.shiny.values()]);
     for (const t of this.tiles) {
       t.mesh.geometry.dispose();
       mats.add(t.mesh.material as THREE.Material);

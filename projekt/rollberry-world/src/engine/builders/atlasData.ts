@@ -1,3 +1,4 @@
+import { surfaceFromHeight } from './surfaceData';
 import { makeCanvas } from './texgen';
 
 /**
@@ -10,6 +11,7 @@ export interface AtlasData {
   size: number;
   layers: number;
   map: Uint8Array;
+  /** Oberflächenkarten RGBA (Neigung u, v, Höhe, Rauheit), siehe surfaceData.ts */
   bump: Uint8Array;
 }
 
@@ -24,9 +26,10 @@ export function extractAtlasData(pairs: { map: Src; bump: Src }[]): AtlasData | 
   }
   const layers = pairs.length + 1;
   const map = new Uint8Array(size * size * 4 * layers);
-  const bump = new Uint8Array(size * size * layers);
+  const bump = new Uint8Array(size * size * 4 * layers);
+  const height = new Uint8Array(size * size);
   map.fill(255, 0, size * size * 4);
-  bump.fill(128, 0, size * size);
+  bump.fill(128, 0, size * size * 4);
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null;
   if (!ctx) return null;
@@ -45,11 +48,11 @@ export function extractAtlasData(pairs: { map: Src; bump: Src }[]): AtlasData | 
     for (let y = 0; y < size; y++) map.set(c.subarray(y * row, (y + 1) * row), o + (size - 1 - y) * row);
     const b = read(pairs[i].bump);
     if (!b) return null;
-    const ob = (i + 1) * size * size;
     for (let y = 0; y < size; y++) {
-      const src = y * row, dst = ob + (size - 1 - y) * size;
-      for (let x = 0; x < size; x++) bump[dst + x] = b[src + x * 4];
+      const src = y * row, dst = (size - 1 - y) * size;
+      for (let x = 0; x < size; x++) height[dst + x] = b[src + x * 4];
     }
+    surfaceFromHeight(bump, i + 1, size, height);
   }
   return { size, layers, map, bump };
 }

@@ -1,45 +1,42 @@
 /**
- * Heldenbogen (C) mit Reitern
- *  - Held: Werte (Leben, Ausdauer, Kraft, Geschick, Magie mit Erklärung), Schutz, Fähigkeiten (Taste, Abklingzeit),
- *    Talente mit Herkunft und Nutzen, Besonderheiten von Volk und Hintergrund
- *  - Ausrüstung: Ausrüstungsplätze (ablegen/anlegen) und Schutz
- *  - Herkunft: Aussehen, Volk, Hintergrund, Leiden, Chronik
- * Daten kommen aus `api.heroSheet()`; ohne Heldendaten bleiben Ausrüstung und Herkunft nutzbar.
+ * Held (C) mit zwei Reitern
+ *  - Held: Figur, Stufe und Erfahrung, Werte, Zustände, Fähigkeiten (auch spätere), Talente und Besonderheiten
+ *  - Herkunft: Volk, Hintergrund, Aussehen, Spielzeit
+ * Daten kommen aus `api.heroSheet()`; ohne Heldendaten bleibt die Herkunft nutzbar. Ausrüstung liegt im Inventar.
  */
 import { CONFIG } from '../config';
 import { RACE_HERO, TALENT_MAP } from '../data/hero';
-import { CATEGORY_LABELS, ITEM_MAP, OUTFITS, SLOT_LABELS } from '../data/items';
+import { OUTFITS } from '../data/items';
 import { BEARD_STYLE_LABELS, BODY_PRESETS, HAIR_STYLE_LABELS, RACE_MAP } from '../data/races';
-import { EQUIP_SLOTS, type EquipSlot, type IconShape } from '../data/types';
-import { formatClock } from '../systems/time';
-import type { ActionResult } from '../systems/state';
+import { keyOf } from '../systems/keymap';
 import type { HeroAbilityUI, HeroSheetUI } from './api';
 import type { Layer, UICtx } from './ctx';
-import { abilityIconHtml, classEmblemHtml } from './abilityIcons';
-import { button, esc, fmtDec, fmtNum, fmtPlayTime, glyph, goldHtml, h, itemTipHtml, setRichTip } from './dom';
+import { abilityIconHtml } from './abilityIcons';
+import { button, esc, fmtDec, fmtNum, fmtPlayTime, h, setRichTip } from './dom';
 import { STAT_INFO, protectionPercent, protectionTipHtml, termTipHtml } from './glossary';
 import { fmtCooldown } from './heroData';
-import { iconSvg } from './icons';
-import { dollFigure } from './inventory';
+import { heroFigure } from './inventory';
 import { createWindow, tabs } from './modal';
 
-type SheetTab = 'hero' | 'gear' | 'origin';
-
-const SLOT_GLYPH: Record<EquipSlot, IconShape> = { head: 'helmet', body: 'tunic', legs: 'trousers', feet: 'boots', cloak: 'cloak', mainHand: 'sword', offHand: 'shield_round', amulet: 'amulet' };
+type SheetTab = 'hero' | 'origin';
 
 let lastTab: SheetTab = 'hero';
+
+/** Wert als Punktreihe: gefüllt, was vorhanden ist */
+export function dots(value: number, max: number, plus = 0): HTMLElement {
+  const el = h('span', { class: 'dots', 'aria-hidden': 'true' });
+  for (let i = 1; i <= max; i++) el.appendChild(h('i', { class: i <= value ? 'is-on' : i <= value + plus ? 'is-plus' : '' }));
+  return el;
+}
 
 export function createCharacter(ctx: UICtx): Layer {
   const api = ctx.api;
   let tab: SheetTab = lastTab;
-  let busy = false;
-  const win = createWindow({ title: 'Held', cls: 'character', icon: 'person', onClose: () => layer.requestClose() });
+  const win = createWindow({ title: 'Held', cls: 'character', onClose: () => layer.requestClose(), nav: { ctx, active: 'character' } });
   const tabsHost = h('div', { class: 'csh__tabs' });
-  const banner = h('div', { class: 'csh__banner' });
   const content = h('div', { class: 'csh__content' });
-  win.body.append(banner, tabsHost, content);
-
-  const swatch = (c: string) => `<span class="chr__swatch" style="background:${esc(c)}"></span>`;
+  const side = h('div', { class: 'csh__side' });
+  win.body.append(h('div', { class: 'csh' }, side, h('div', { class: 'csh__main' }, tabsHost, content)));
 
   function sheet(): HeroSheetUI | null {
     try {
@@ -50,203 +47,113 @@ export function createCharacter(ctx: UICtx): Layer {
     }
   }
 
-  async function run(fn: () => Promise<ActionResult> | ActionResult, okSound: 'equip' | 'ui_click' = 'ui_click'): Promise<void> {
-    if (busy) return;
-    busy = true;
-    let r: ActionResult;
-    try {
-      r = await fn();
-    } catch (err) {
-      r = { ok: false, reason: `Aktion fehlgeschlagen: ${String((err as Error)?.message ?? err)}` };
-    }
-    busy = false;
-    if (!ctx.hasLayer(layer)) return;
-    if (r.ok) {
-      ctx.sound(okSound);
-      if (r.message) win.status.show(r.message, 'ok');
-    } else {
-      ctx.sound('ui_error');
-      win.status.show(r.reason, 'bad');
-    }
-    render();
-  }
+  // ───────────── Links: Figur, Name, Stufe ─────────────
 
-  // ───────────── Kopf ─────────────
-
-  function renderHead(s: HeroSheetUI | null): void {
-    win.headExtra.replaceChildren();
+  function renderSide(s: HeroSheetUI | null, name: string): void {
+    side.replaceChildren(heroFigure(api.heroPortrait()), h('h3', { class: 'csh__name', text: name }));
     if (!s) return;
+    side.appendChild(h('p', { class: 'csh__who', text: `${s.raceName}, ${s.className}, ${s.backgroundName}` }));
+    const top = s.xpNext === null;
     const pct = s.xpNext === null ? 100 : Math.max(0, Math.min(100, ((s.xp - s.xpPrev) / Math.max(1, s.xpNext - s.xpPrev)) * 100));
     const xp = h(
       'div',
       { class: 'csh__xp' },
-      h('div', { class: 'csh__xp-row' }, h('span', { class: 'csh__xp-label', text: `Stufe ${s.level}` }), h('span', { class: 'csh__xp-num', text: s.xpNext === null ? `${fmtNum(s.xp)} EP · höchste Stufe` : `${fmtNum(s.xp)} / ${fmtNum(s.xpNext)} EP` })),
-      h('div', { class: `csh__xp-bar${s.xpNext === null ? ' is-max' : ''}` }, h('div', { class: 'csh__xp-fill', style: { width: `${pct.toFixed(1)}%` } })),
+      h('div', { class: 'csh__xprow' }, h('span', { class: 'csh__level', text: `Stufe ${s.level}` }), h('span', { class: 'csh__xpnum', text: top ? 'Höchste Stufe' : `${fmtNum(s.xp)} von ${fmtNum(s.xpNext!)} EP` })),
+      top ? null : h('div', { class: 'meter' }, h('div', { class: 'meter__fill', style: { width: `${pct.toFixed(1)}%` } })),
     );
     setRichTip(xp, () => termTipHtml('xp', s.xpNext === null ? 'Du hast die höchste Stufe erreicht.' : `Noch ${fmtNum(Math.max(0, s.xpNext - s.xp))} EP bis Stufe ${s.level + 1}.`));
-    win.headExtra.appendChild(xp);
+    side.appendChild(xp);
     if (s.levelUpReady && !s.needsSetup) {
-      const lb = button(h('span', { class: 'ui-btn__label', html: `${glyph('level', 15)}<span>Aufsteigen</span>` }), () => {
-        if (ctx.isNoticed()) {
-          ctx.sound('ui_error');
-          win.status.show('Nicht jetzt – du wirst verfolgt! Bring dich erst in Sicherheit.', 'bad');
-          return;
-        }
-        ctx.openSubPanel('levelup');
-      }, { variant: 'primary small', tip: 'Stufenaufstieg (L)', key: 'L', cls: 'csh__lvlbtn' });
-      win.headExtra.appendChild(lb);
+      side.appendChild(
+        button('Stufe aufsteigen', () => {
+          if (ctx.isNoticed()) {
+            ctx.sound('ui_error');
+            win.status.show('Nicht jetzt, du wirst verfolgt! Bring dich erst in Sicherheit.', 'bad');
+            return;
+          }
+          ctx.openSubPanel('levelup');
+        }, { variant: 'primary', key: keyOf('levelup'), cls: 'csh__lvlbtn' }),
+      );
     }
   }
 
   // ───────────── Reiter: Held ─────────────
 
-  function meter(cls: string, icon: string, label: string, value: number, max: number, tipKey: string): HTMLElement {
-    const pct = Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100));
-    const el = h(
-      'div',
-      { class: `csh__meter csh__meter--${cls}` },
-      h('div', { class: 'csh__meter-row' }, h('span', { class: 'csh__meter-label', html: `${glyph(icon, 14)}<span>${esc(label)}</span>` }), h('span', { class: 'csh__meter-num', html: `<b>${Math.round(value)}</b> / ${Math.round(max)}` })),
-      h('div', { class: 'csh__meter-bar' }, h('div', { class: 'csh__meter-fill', style: { width: `${pct.toFixed(1)}%` } })),
-    );
-    setRichTip(el, () => termTipHtml(tipKey));
+  const head = (text: string, tipKey?: string): HTMLElement => {
+    const el = h('h4', { class: 'csh__h', text });
+    if (tipKey) setRichTip(el, () => termTipHtml(tipKey));
     return el;
-  }
+  };
 
-  function renderStats(s: HeroSheetUI): HTMLElement {
-    const box = h('section', { class: 'csh__col csh__box parch' }, h('h4', { class: 'chr__h', text: 'Werte' }));
-    box.append(meter('hp', 'heart', 'Leben', s.hp, s.maxHp, 'hp'), meter('st', 'bolt', 'Ausdauer', s.stamina, s.maxStamina, 'stamina'));
+  function statRows(s: HeroSheetUI): HTMLElement {
+    const box = h('dl', { class: 'facts' });
+    const row = (label: string, value: Node | string, tip: () => string, cls = ''): void => {
+      const el = h('div', { class: `facts__row ${cls}` }, h('dt', { text: label }), h('dd', {}, value));
+      setRichTip(el, tip);
+      box.appendChild(el);
+    };
+    row('Leben', `${Math.round(s.hp)} von ${Math.round(s.maxHp)}`, () => termTipHtml('hp'));
+    row('Ausdauer', `${Math.round(s.stamina)} von ${Math.round(s.maxStamina)}`, () => termTipHtml('stamina'));
+    row('Schutz', s.protection > 0 ? `${s.protection} (−${protectionPercent(s.protection)} %)` : '0', () => protectionTipHtml(s.protection));
     for (const st of s.stats) {
       const info = STAT_INFO[st.id];
-      const base = st.value - st.fromRace - st.fromLevels;
-      const cells = h('span', { class: 'hero-stat__cells hero-stat__cells--big' });
-      for (let i = 1; i <= st.max; i++) cells.appendChild(h('i', { class: `hero-stat__cell${i <= base ? ' is-on' : i <= base + st.fromRace ? ' is-race' : i <= st.value ? ' is-level' : ''}` }));
-      const parts = [`Klasse ${st.fromClass}`];
-      if (st.fromRace) parts.push(`Volk +${st.fromRace}`);
-      if (st.fromLevels) parts.push(`Stufen +${st.fromLevels}`);
-      const row = h(
-        'div',
-        { class: `csh__stat csh__stat--${st.id}` },
-        h('div', { class: 'csh__stat-top' }, h('span', { class: 'csh__stat-icon', html: glyph(info?.icon ?? 'star', 16) }), h('span', { class: 'csh__stat-name', text: st.label || info?.label || st.id }), cells, h('span', { class: 'csh__stat-val', text: String(st.value) })),
-        h('p', { class: 'csh__stat-desc', text: st.description || info?.text || '' }),
+      const parts = [`Klasse ${st.fromClass}`, st.fromRace ? `Volk +${st.fromRace}` : '', st.fromLevels ? `Stufen +${st.fromLevels}` : ''].filter(Boolean).join(', ');
+      row(
+        st.label || info?.label || st.id,
+        h('span', { class: 'facts__stat' }, dots(st.value, st.max), h('b', { text: String(st.value) })),
+        () => `<div class="tip-rule"><div class="tip-rule__title">${esc(st.label)} ${st.value} von ${st.max}</div><div class="tip-rule__text">${esc(st.description || info?.text || '')}</div><div class="tip-rule__extra">${esc(parts)}. Beim Stufenaufstieg wächst ein Wert deiner Wahl um 1.</div></div>`,
       );
-      setRichTip(row, () => `<div class="tip-rule"><div class="tip-rule__title">${esc(st.label)} ${st.value} von ${st.max}</div><div class="tip-rule__text">${esc(parts.join(' · '))}</div><div class="tip-rule__extra">Beim Stufenaufstieg wächst ein Wert deiner Wahl um 1.</div></div>`);
-      box.appendChild(row);
     }
-    const prot = h(
-      'div',
-      { class: `csh__prot${s.protection > 0 ? '' : ' is-none'}` },
-      h('span', { class: 'csh__prot-badge', html: glyph('shield', 34) }, h('b', { text: String(s.protection) })),
-      h('span', { class: 'csh__prot-text' }, h('b', { text: 'Schutz' }), h('span', { text: s.protection > 0 ? `Berührungen kosten dich ${protectionPercent(s.protection)} % weniger Leben.` : 'Rüstung, Schild oder Helm würden dich schützen.' })),
-    );
-    setRichTip(prot, () => protectionTipHtml(s.protection));
-    box.appendChild(prot);
     return box;
+  }
+
+  /** Flüche, Überladung, Segen – nur wenn es etwas zu melden gibt */
+  function conditions(): HTMLElement[] {
+    const st = api.getState();
+    if (!st) return [];
+    const out: HTMLElement[] = [];
+    const add = (name: string, text: string, bad: boolean): void => {
+      out.push(h('div', { class: `csh__item${bad ? ' is-bad' : ''}` }, h('div', { class: 'csh__itemname', text: name }), h('p', { class: 'csh__text', text })));
+    };
+    const cap = api.getCapacity();
+    if (st.player.cursed) add('Fluch der Alten Warte', `Raubt dir langsam Leben, bis auf ${Math.round(CONFIG.curse.floor * 100)} %, und halbiert die Erholung der Ausdauer. Schwester Elinor im Tempel kann ihn aufheben, ebenso ein Reinigungstrank.`, true);
+    if (cap && cap.used > cap.capacity) add('Überladen', `${cap.used} von ${cap.capacity} Plätzen belegt: Du bewegst dich nur mit ${Math.round(CONFIG.player.overloadedSpeed * 100)} % Tempo.`, true);
+    if (st.world.flags['blessing.elinor']) add('Segen des Morgenlichts', 'Schwester Elinor hat dich gesegnet. Du hältst mehr aus als zuvor.', false);
+    return out;
   }
 
   function abilityRow(a: HeroAbilityUI): HTMLElement {
     return h(
       'div',
       { class: `csh__abil${a.unlocked ? '' : ' is-locked'}` },
-      h('span', { class: 'csh__abil-icon', html: abilityIconHtml({ id: a.id, icon: a.icon, size: 44 }) }, a.unlocked && a.key ? h('kbd', { class: 'ui-key csh__abil-key', text: a.key }) : null),
+      h('span', { class: 'csh__abilicon', html: abilityIconHtml({ id: a.id, icon: a.icon, size: 50 }) }),
       h(
-        'span',
-        { class: 'csh__abil-text' },
-        h('span', { class: 'csh__abil-head' }, h('b', { class: 'csh__abil-name', text: a.name }), a.unlocked ? h('span', { class: 'csh__abil-cd', html: `${glyph('hourglass', 12)}<span>${esc(fmtCooldown(a.cooldown))}</span>` }) : h('span', { class: 'csh__abil-lock', html: `${glyph('level', 12)}<span>ab Stufe ${a.level}</span>` })),
-        h('span', { class: 'csh__abil-desc', text: a.description }),
+        'div',
+        {},
+        h('div', { class: 'csh__abilhead' }, h('span', { class: 'csh__itemname', text: a.name }), h('span', { class: 'csh__meta', text: a.unlocked ? [a.key ? `Taste ${a.key}` : '', `alle ${fmtCooldown(a.cooldown)}`].filter(Boolean).join(', ') : `ab Stufe ${a.level}` })),
+        h('p', { class: 'csh__text', text: a.description }),
       ),
     );
   }
 
-  function renderAbilities(s: HeroSheetUI): HTMLElement {
-    const box = h('section', { class: 'csh__col csh__box parch' }, h('h4', { class: 'chr__h', text: 'Fähigkeiten' }));
-    const list = h('div', { class: 'csh__abils' });
-    const sorted = [...s.abilities].sort((a, b) => Number(b.unlocked) - Number(a.unlocked) || (a.key ?? '9').localeCompare(b.key ?? '9') || a.level - b.level);
-    for (const a of sorted) list.appendChild(abilityRow(a));
-    if (!s.abilities.length) list.appendChild(h('p', { class: 'ui-empty', text: 'Noch keine Fähigkeiten.' }));
-    box.append(list, h('p', { class: 'csh__hint', html: `${glyph('info', 13)}<span>Tasten <kbd class="ui-key">1</kbd>–<kbd class="ui-key">4</kbd> setzen Fähigkeiten ein, <kbd class="ui-key">5</kbd>–<kbd class="ui-key">8</kbd> hilfreiche Gegenstände.</span>` }));
-    return box;
-  }
-
-  function renderTalents(s: HeroSheetUI): HTMLElement {
-    const box = h('section', { class: 'csh__col csh__box parch' });
-    const head = h('h4', { class: 'chr__h has-tip', text: `Talente (${s.talents.length})` });
-    setRichTip(head, () => termTipHtml('talents'));
-    box.appendChild(head);
-    const list = h('div', { class: 'csh__talents' });
-    for (const t of s.talents) {
-      const def = TALENT_MAP[t.id];
-      list.appendChild(
-        h(
-          'div',
-          { class: 'csh__talent', style: { '--tc': def?.color ?? '#8a6a3a' } as Record<string, string> },
-          h('span', { class: 'csh__talent-icon', html: def ? iconSvg({ shape: def.icon, color: def.color }, 26) : glyph('star', 18) }),
-          h('span', { class: 'csh__talent-text' }, h('span', { class: 'csh__talent-head' }, h('b', { text: t.name }), ...t.sources.map((src) => h('span', { class: 'csh__src', text: src }))), h('span', { class: 'csh__talent-desc', text: t.description })),
-        ),
-      );
-    }
-    if (!s.talents.length) list.appendChild(h('p', { class: 'ui-empty', text: 'Noch keine Talente.' }));
-    box.appendChild(list);
-    box.appendChild(h('h4', { class: 'chr__h', text: 'Besonderheiten' }));
-    const pas = h('div', { class: 'csh__passives' });
-    for (const p of s.passives) pas.appendChild(h('div', { class: 'hero-feature' }, h('span', { class: 'hero-feature__icon', html: glyph('star', 15) }), h('span', {}, h('b', { text: p.name }), h('span', { class: 'hero-feature__src', text: ` (${p.source})` }), h('span', { text: ` – ${p.description}` }))));
-    const bf = s.backgroundFeature;
-    if (bf?.name && !s.passives.some((p) => p.name === bf.name)) pas.appendChild(h('div', { class: 'hero-feature' }, h('span', { class: 'hero-feature__icon', html: glyph('scroll', 15) }), h('span', {}, h('b', { text: bf.name }), h('span', { class: 'hero-feature__src', text: ` (${s.backgroundName})` }), h('span', { text: ` – ${bf.description}` }))));
-    if (!pas.childElementCount) pas.appendChild(h('p', { class: 'ui-empty', text: 'Keine.' }));
-    box.appendChild(pas);
-    return box;
-  }
-
   function renderHero(s: HeroSheetUI): void {
-    content.appendChild(h('div', { class: 'csh__grid' }, renderStats(s), renderAbilities(s), renderTalents(s)));
-  }
-
-  // ───────────── Reiter: Ausrüstung ─────────────
-
-  function renderGear(s: HeroSheetUI | null): void {
-    const st = api.getState();
-    if (!st) return;
-    const doll = h('div', { class: 'inv__doll csh__doll' }, dollFigure(api.heroPortrait('body')));
-    const protItems: { name: string; armor: number }[] = [];
-    for (const slot of EQUIP_SLOTS) {
-      const id = st.inventory.equipment[slot];
-      const def = id ? ITEM_MAP[id] : undefined;
-      const b = h('button', { class: `inv__slot inv__slot--${slot}${def ? '' : ' is-empty'}`, type: 'button', 'aria-label': SLOT_LABELS[slot] });
-      if (def && id) {
-        if (def.stats?.armor) protItems.push({ name: def.name, armor: def.stats.armor });
-        b.innerHTML = iconSvg(def.icon, 46);
-        setRichTip(b, () => itemTipHtml(id, { note: 'Klicken zum Ablegen in den Rucksack' }));
-        b.addEventListener('click', () => void run(() => api.unequip(slot), 'equip'));
-      } else {
-        b.innerHTML = `<span class="inv__slotghost">${iconSvg({ shape: SLOT_GLYPH[slot], color: '#6a5536' }, 40)}</span>`;
-        setRichTip(b, () => `<div class="tip-simple"><b>${esc(SLOT_LABELS[slot])}</b><br><span class="muted">Nichts ausgerüstet</span></div>`);
-      }
-      doll.appendChild(h('div', { class: `inv__slotwrap inv__slotwrap--${slot}` }, b, h('span', { class: 'inv__slotlabel', text: SLOT_LABELS[slot] })));
-    }
-    const list = h('div', { class: 'csh__gearlist' });
-    const equippable = st.inventory.stacks.filter((x) => ITEM_MAP[x.id]?.category === 'equipment' && ITEM_MAP[x.id]?.slot);
-    for (const x of equippable) {
-      const def = ITEM_MAP[x.id];
-      const extra = [def.stats?.armor ? `Schutz ${def.stats.armor}` : '', def.stats?.light ? `Licht ${def.stats.light} m` : ''].filter(Boolean).join(' · ');
-      const row = h('button', { class: 'csh__gear', type: 'button' }, h('span', { class: 'ui-slot ui-slot--equipment csh__gear-icon', html: iconSvg(def.icon, 36) }), h('span', { class: 'csh__gear-text' }, h('span', { class: 'csh__gear-name', text: def.name }), h('span', { class: 'csh__gear-slot', text: `${SLOT_LABELS[def.slot!] ?? ''}${extra ? ` · ${extra}` : ''}` })), h('span', { class: 'csh__gear-act', text: 'Anlegen' }));
-      setRichTip(row, () => itemTipHtml(x.id, { qty: x.qty, note: 'Klicken zum Anlegen' }));
-      row.addEventListener('click', () => void run(() => api.equip(x.id), 'equip'));
-      list.appendChild(row);
-    }
-    if (!equippable.length) list.appendChild(h('p', { class: 'ui-empty', text: 'Keine weitere Ausrüstung im Rucksack.' }));
-    const prot = s?.protection ?? protItems.reduce((n, p) => n + p.armor, 0);
-    const protInfo = h(
-      'div',
-      { class: `csh__prot csh__prot--wide${prot > 0 ? '' : ' is-none'}` },
-      h('span', { class: 'csh__prot-badge', html: glyph('shield', 40) }, h('b', { text: String(prot) })),
-      h('span', { class: 'csh__prot-text' }, h('span', { text: prot > 0 ? `Berührungen von Kreaturen kosten dich ${protectionPercent(prot)} % weniger Leben.` : 'Du trägst nichts, was dich schützt.' }), protItems.length ? h('span', { class: 'csh__prot-items', text: protItems.map((p) => `${p.name} +${p.armor}`).join(' · ') } ) : null),
-    );
-    setRichTip(protInfo, () => protectionTipHtml(prot));
-    content.appendChild(
+    const abilities = [...s.abilities].sort((a, b) => Number(b.unlocked) - Number(a.unlocked) || (a.key ?? '9').localeCompare(b.key ?? '9') || a.level - b.level);
+    const talents = s.talents.map((t) => {
+      const el = h('div', { class: 'csh__item' }, h('div', { class: 'csh__itemname', text: t.name }), h('p', { class: 'csh__text', text: t.description }));
+      setRichTip(el, () => `<div class="tip-simple">Von: ${esc(t.sources.join(', '))}</div>`);
+      return el;
+    });
+    const special = s.passives.map((p) => ({ name: p.name, source: p.source, description: p.description }));
+    const bf = s.backgroundFeature;
+    if (bf?.name && !special.some((p) => p.name === bf.name)) special.push({ name: bf.name, source: s.backgroundName, description: bf.description });
+    const cond = conditions();
+    content.replaceChildren(
       h(
         'div',
-        { class: 'csh__gearwrap' },
-        h('section', { class: 'csh__box csh__dollbox' }, h('h4', { class: 'chr__h chr__h--light', text: 'Angelegt' }), doll),
-        h('section', { class: 'csh__box parch csh__gearside' }, h('h4', { class: 'chr__h', text: 'Schutz' }), protInfo, h('h4', { class: 'chr__h', text: `Im Rucksack (${CATEGORY_LABELS.equipment})` }), list, h('p', { class: 'csh__hint', html: `${glyph('info', 13)}<span>Weitere Gegenstände findest du im Inventar (<kbd class="ui-key">I</kbd>).</span>` })),
+        { class: 'csh__cols' },
+        h('section', {}, head('Werte'), statRows(s), ...(cond.length ? [head('Zustände'), ...cond] : []), ...(special.length ? [head('Besonderheiten')] : []), ...special.map((p) => h('div', { class: 'csh__item' }, h('div', { class: 'csh__itemname', text: p.name }), h('p', { class: 'csh__text', text: p.description })))),
+        h('section', {}, head('Fähigkeiten'), ...(abilities.length ? abilities.map(abilityRow) : [h('p', { class: 'ui-empty', text: 'Noch keine Fähigkeiten.' })])),
+        h('section', {}, head('Talente', 'talents'), ...(talents.length ? talents : [h('p', { class: 'ui-empty', text: 'Noch keine Talente.' })])),
       ),
     );
   }
@@ -261,73 +168,48 @@ export function createCharacter(ctx: UICtx): Layer {
     const rh = RACE_HERO[a.race];
     const [lo, hi] = race.heightRange;
     const height = race.body.height * (lo + (hi - lo) * a.height) * (a.bodyType === 'f' ? 0.96 : 1);
-    const face = race.facePresets.find((f) => f.id === a.facePreset)?.label ?? a.facePreset;
-    const body = BODY_PRESETS.find((b) => b.id === a.bodyPreset)?.label ?? a.bodyPreset;
-    const outfit = OUTFITS.find((o) => o.id === st.character.outfit)?.name ?? st.character.outfit;
+    const swatch = (c: string): HTMLElement => h('span', { class: 'csh__swatch', style: { background: c } });
     const hasHair = !(race.hair.styles.length === 1 && race.hair.styles[0] === 'none');
-    const hasBeard = race.beard.styles.some((b) => b !== 'none');
-    const rows: [string, string][] = [
-      ['Körperbau', a.bodyType === 'f' ? 'Weiblich' : 'Männlich'],
-      ['Statur', esc(body)],
-      ['Gesichtszüge', esc(face)],
+    const rows: [string, Node | string][] = [
+      ['Körperbau', `${a.bodyType === 'f' ? 'Weiblich' : 'Männlich'}, ${BODY_PRESETS.find((b) => b.id === a.bodyPreset)?.label ?? a.bodyPreset}`],
       ['Größe', `${fmtDec(height, 2)} m`],
+      ['Gesichtszüge', race.facePresets.find((f) => f.id === a.facePreset)?.label ?? a.facePreset],
       [race.skin.label, swatch(a.skin)],
       ['Augenfarbe', swatch(a.eyeColor)],
     ];
-    if (hasHair) rows.push(['Frisur', `${esc(HAIR_STYLE_LABELS[a.hairStyle] ?? a.hairStyle)} ${a.hairStyle !== 'bald' && a.hairStyle !== 'none' ? swatch(a.hairColor) : ''}`]);
-    if (hasBeard) rows.push(['Bart', esc(BEARD_STYLE_LABELS[a.beardStyle] ?? a.beardStyle)]);
-    rows.push(['Startkleidung', esc(outfit)]);
-    const raceHero = rh
-      ? h(
-          'div',
-          { class: 'chr__racehero' },
-          h('span', { class: 'chr__rh-item', html: `${glyph('plus', 13)}<span>${esc(Object.entries(rh.statBonus).map(([k, v]) => `+${v} ${STAT_INFO[k as keyof typeof STAT_INFO]?.label ?? k}`).join(', '))}</span>` }),
-          ...rh.talents.map((t) => h('span', { class: 'chr__rh-item', html: `${glyph('check', 13)}<span>${esc(TALENT_MAP[t]?.name ?? t)}</span>` })),
-          h('span', { class: 'chr__rh-item chr__rh-item--passive', html: `${glyph('star', 13)}<span><b>${esc(rh.passive.name)}</b> – ${esc(rh.passive.description)}</span>` }),
-        )
-      : null;
-    const left = h(
-      'div',
-      { class: 'chr__left parch' },
-      h('div', { class: 'chr__namebox' }, s ? h('span', { class: 'chr__emblem', html: classEmblemHtml(s.classId, 46) }) : null, h('div', {}, h('div', { class: 'chr__name', text: st.character.name }), h('div', { class: 'chr__race', text: `${race.name} · ${a.bodyType === 'f' ? 'weiblich' : 'männlich'}${s ? ` · ${s.className}` : ''}` }))),
-      h('div', { class: 'ui-divider ui-divider--ink' }),
-      h('h4', { class: 'chr__h', text: `Volk: ${race.plural}` }),
-      h('p', { class: 'chr__desc', text: race.description }),
-      raceHero,
-      h('h4', { class: 'chr__h', text: 'Aussehen' }),
-      h('dl', { class: 'chr__dl' }, rows.map(([k, v]) => [h('dt', { text: k }), h('dd', { html: v })])),
-    );
-    const right = h('div', { class: 'chr__right' });
-    if (s) {
-      right.appendChild(
+    if (hasHair) rows.push(['Frisur', h('span', { class: 'csh__hair' }, HAIR_STYLE_LABELS[a.hairStyle] ?? a.hairStyle, a.hairStyle !== 'bald' && a.hairStyle !== 'none' ? swatch(a.hairColor) : null)]);
+    if (race.beard.styles.some((b) => b !== 'none')) rows.push(['Bart', BEARD_STYLE_LABELS[a.beardStyle] ?? a.beardStyle]);
+    rows.push(['Startkleidung', OUTFITS.find((o) => o.id === st.character.outfit)?.name ?? st.character.outfit]);
+    const facts = (list: [string, Node | string][]): HTMLElement => h('dl', { class: 'facts' }, list.map(([k, v]) => h('div', { class: 'facts__row' }, h('dt', { text: k }), h('dd', {}, v))));
+    const quests = Object.values(st.quests);
+    const raceBits = rh ? [Object.entries(rh.statBonus).map(([k, v]) => `+${v} ${STAT_INFO[k as keyof typeof STAT_INFO]?.label ?? k}`).join(', '), ...rh.talents.map((t) => TALENT_MAP[t]?.name ?? t)].filter(Boolean).join(', ') : '';
+    content.replaceChildren(
+      h(
+        'div',
+        { class: 'csh__cols csh__cols--origin' },
         h(
           'section',
-          { class: 'chr__box parch' },
-          h('h4', { class: 'chr__h', text: `Hintergrund: ${s.backgroundName}` }),
-          h('div', { class: 'hero-feature' }, h('span', { class: 'hero-feature__icon', html: glyph('star', 15) }), h('span', {}, h('b', { text: s.backgroundFeature.name }), h('span', { text: ` – ${s.backgroundFeature.description}` }))),
+          {},
+          head(`Volk: ${race.name}`),
+          h('p', { class: 'csh__read', text: race.description }),
+          raceBits ? h('p', { class: 'csh__text', text: raceBits }) : null,
+          ...(rh ? [h('div', { class: 'csh__item' }, h('div', { class: 'csh__itemname', text: rh.passive.name }), h('p', { class: 'csh__text', text: rh.passive.description }))] : []),
+          ...(s ? [head(`Hintergrund: ${s.backgroundName}`), h('div', { class: 'csh__item' }, h('div', { class: 'csh__itemname', text: s.backgroundFeature.name }), h('p', { class: 'csh__text', text: s.backgroundFeature.description }))] : []),
         ),
-      );
-    }
-    const cap = api.getCapacity();
-    const over = !!cap && cap.used > cap.capacity;
-    const effects = h('div', { class: 'chr__effects' });
-    if (st.player.cursed) {
-      effects.appendChild(h('div', { class: 'chr__effect chr__effect--curse' }, h('div', { class: 'chr__effect-icon', html: glyph('skull', 22) }), h('div', {}, h('div', { class: 'chr__effect-name', text: 'Fluch der Alten Warte' }), h('p', { text: `Eine eisige Kälte nagt an dir: Der Fluch raubt dir langsam Leben – bis auf ${Math.round(CONFIG.curse.floor * 100)} % – und halbiert deine Ausdauerregeneration.` }), h('p', { class: 'chr__effect-cure', html: `${glyph('info', 13)}<span>Heilung: Schwester Elinor im Tempel des Morgenlichts kann ihn aufheben, ebenso ein Reinigungstrank.</span>` }))));
-    }
-    if (over) effects.appendChild(h('div', { class: 'chr__effect chr__effect--over' }, h('div', { class: 'chr__effect-icon', html: glyph('weight', 22) }), h('div', {}, h('div', { class: 'chr__effect-name', text: 'Überladen' }), h('p', { text: `Dein Rucksack ist übervoll (${cap?.used} von ${cap?.capacity} Plätzen). Du bewegst dich nur mit ${Math.round(CONFIG.player.overloadedSpeed * 100)} % Tempo.` }))));
-    if (st.world.flags['blessing.elinor']) effects.appendChild(h('div', { class: 'chr__effect chr__effect--bless' }, h('div', { class: 'chr__effect-icon', html: glyph('sun', 22) }), h('div', {}, h('div', { class: 'chr__effect-name', text: 'Segen des Morgenlichts' }), h('p', { text: 'Schwester Elinor hat dich gesegnet – du hältst mehr aus als zuvor.' }))));
-    if (!effects.childElementCount) effects.appendChild(h('p', { class: 'chr__none', html: `${glyph('check', 14)}<span>Keine Flüche, Leiden oder Segnungen. Du bist wohlauf.</span>` }));
-    right.appendChild(h('section', { class: 'chr__box parch' }, h('h4', { class: 'chr__h', text: 'Zustände & Segen' }), effects));
-    const quests = Object.values(st.quests);
-    right.appendChild(
-      h(
-        'section',
-        { class: 'chr__box parch' },
-        h('h4', { class: 'chr__h', text: 'Chronik' }),
-        h('dl', { class: 'chr__dl chr__dl--general' }, h('dt', { text: 'Spielzeit' }), h('dd', { text: fmtPlayTime(st.playTime) }), h('dt', { text: 'Tag' }), h('dd', { text: `Tag ${st.world.day}, ${formatClock(st.world.minute)} Uhr` }), h('dt', { text: 'Gold' }), h('dd', { html: goldHtml(st.inventory.gold, 15) }), h('dt', { text: 'Aufträge' }), h('dd', { text: `${quests.filter((q) => q.status === 'active').length} aktiv · ${quests.filter((q) => q.status === 'completed').length} abgeschlossen` })),
+        h(
+          'section',
+          {},
+          head('Aussehen'),
+          facts(rows),
+          head('Bisher'),
+          facts([
+            ['Spielzeit', fmtPlayTime(st.playTime)],
+            ['Tag', String(st.world.day)],
+            ['Aufträge', `${quests.filter((q) => q.status === 'active').length} aktiv, ${quests.filter((q) => q.status === 'completed').length} abgeschlossen`],
+          ]),
+        ),
       ),
     );
-    content.appendChild(h('div', { class: 'chr' }, left, right));
   }
 
   // ───────────── Gesamt ─────────────
@@ -335,44 +217,43 @@ export function createCharacter(ctx: UICtx): Layer {
   function render(): void {
     const st = api.getState();
     const s = sheet();
-    content.replaceChildren();
-    banner.replaceChildren();
     if (!st) {
-      content.appendChild(h('p', { class: 'ui-empty', text: 'Kein Spiel geladen.' }));
+      side.replaceChildren();
+      content.replaceChildren(h('p', { class: 'ui-empty', text: 'Kein Spiel geladen.' }));
       return;
     }
-    win.setTitle(st.character.name, s ? `${s.raceName} · ${s.className} · Stufe ${s.level} · ${s.backgroundName}` : undefined);
-    renderHead(s);
-    if (s?.needsSetup) {
-      banner.appendChild(
-        h(
-          'div',
-          { class: 'csh__setup' },
-          h('span', { class: 'csh__setup-icon', html: glyph('person', 22) }),
-          h('span', { class: 'csh__setup-text', html: '<b>Dein Spielstand stammt aus einer früheren Version.</b><span>Lege Klasse und Hintergrund fest, um Talente und Fähigkeiten zu nutzen.</span>' }),
-          button('Jetzt festlegen', () => ctx.openSubPanel('setup'), { variant: 'primary small' }),
-        ),
-      );
-    }
-    const items: { id: SheetTab; label: string; tip?: string }[] = [
-      { id: 'hero', label: 'Held', tip: 'Werte, Fähigkeiten, Talente und Besonderheiten' },
-      { id: 'gear', label: 'Ausrüstung', tip: 'Angelegte Ausrüstung und Schutz' },
-      { id: 'origin', label: 'Herkunft', tip: 'Volk, Aussehen, Hintergrund, Chronik' },
-    ];
+    win.setGold(st.inventory.gold);
+    renderSide(s, st.character.name);
     if (!s && tab === 'hero') tab = 'origin';
     tabsHost.replaceChildren(
-      tabs(items, tab, (id) => {
-        if (id === tab) return;
-        tab = id;
-        lastTab = id;
-        ctx.sound('ui_click');
-        render();
-      }),
+      tabs<SheetTab>(
+        [
+          { id: 'hero', label: 'Werte und Fähigkeiten' },
+          { id: 'origin', label: 'Herkunft' },
+        ],
+        tab,
+        (id) => {
+          if (id === tab) return;
+          tab = lastTab = id;
+          ctx.sound('ui_click');
+          render();
+          content.scrollTop = 0;
+        },
+      ),
     );
     const scroll = content.scrollTop;
     if (tab === 'hero' && s) renderHero(s);
-    else if (tab === 'gear') renderGear(s);
     else renderOrigin(s);
+    if (s?.needsSetup) {
+      content.prepend(
+        h(
+          'div',
+          { class: 'csh__setup' },
+          h('p', { text: 'Dein Spielstand stammt aus einer früheren Version. Lege Klasse und Hintergrund fest, um Talente und Fähigkeiten zu nutzen.' }),
+          button('Jetzt festlegen', () => ctx.openSubPanel('setup'), { variant: 'primary' }),
+        ),
+      );
+    }
     content.scrollTop = scroll;
   }
 
@@ -381,6 +262,26 @@ export function createCharacter(ctx: UICtx): Layer {
     id: 'character',
     el: win.el,
     refresh: render,
+    onKey: (e) => {
+      const up = e.key === 'Enter' ? win.el.querySelector<HTMLButtonElement>('.csh__lvlbtn') : null;
+      if (up) {
+        up.click();
+        return true;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        content.scrollBy({ top: e.key === 'ArrowDown' ? 70 : -70 });
+        return true;
+      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
+      const next: SheetTab = e.key === 'ArrowLeft' ? 'hero' : 'origin';
+      if (next !== tab) {
+        tab = lastTab = next;
+        ctx.sound('ui_click');
+        render();
+        content.scrollTop = 0;
+      }
+      return true;
+    },
     requestClose: () => ctx.removeLayer(layer),
     dispose: () => win.status.dispose(),
   };

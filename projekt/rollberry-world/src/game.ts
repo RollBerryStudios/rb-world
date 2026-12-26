@@ -25,9 +25,10 @@ import { PlayerController } from './engine/player';
 import type { LightAnchor } from './engine/types';
 import { World, type AreaRuntime } from './engine/world';
 import { playerDetailTier } from './engine/character/lod';
-import { setCharacterFill, setCharacterGlintLight } from './engine/character/materials';
+import { setCharacterAmbient, setCharacterFill, setCharacterGlintLight } from './engine/character/materials';
 import { setFigureWind } from './engine/character/swing';
-import { lowerQuality, qualityProfile } from './engine/quality';
+import { faceKeyIntensity } from './engine/faceLight';
+import { lowerQuality, qualityProfile, QUALITY_NAME } from './engine/quality';
 import { autoQualityInfo, loadSettings, saveSettings, DEFAULT_SETTINGS, sanitizeSettings, setAutoQuality } from './settings';
 import { evalAll, getFlag, isFlagSet, locationFlag, setDialogScene, setFlag } from './systems/conditions';
 import { applyEffects, chooseOption, genderForm, performService, startDialog, type DialogServices, type DialogView } from './systems/dialog';
@@ -76,7 +77,6 @@ import {
   luckyCoins,
   maxHpOf,
   protectionOf,
-  upcomingAbilities,
   validateHero,
   xpBounds,
 } from './rules/hero';
@@ -105,6 +105,7 @@ import { DialogDirector, dialogViewHints } from './engine/dialogCamera';
 import { CHRONICLE_READABLE, MAIN_QUEST, chronicleText, chronicleWritten } from './systems/chronicle';
 import { actionForCode, activeKeymap, keyOf, setActiveKeymap, setKeyLayout } from './systems/keymap';
 import { setDialogPhaseListener, type DialogViewCine } from './ui/dialog';
+import { groundWet } from './engine/nature/ground_decals';
 import { AmbientLife, BarkSystem, WeatherLook, WeatherSystem, WetSurfaces, breathChill, weatherSeed } from './engine/ambient';
 import { natureUniforms } from './engine/nature/uniforms';
 import { BarkLayer } from './ui/barks';
@@ -187,8 +188,12 @@ function wrapDrawProfiler(renderer: THREE.WebGLRenderer): () => void {
   };
 }
 
+/** Porträtlicht im Gespräch („Ultra“): Grundstärke des Seitenlichts und Abzug am Grundlicht der Figuren */
+const PORTRAIT_KEY = 2.8;
+const PORTRAIT_SHADE = 0.68;
+
 export class Game implements UIGameApi {
-  readonly version = '3.3.0';
+  readonly version = '3.5.0';
   private graphics: Graphics;
   private input: Input;
   private audio = new AudioEngine();
@@ -201,10 +206,10 @@ export class Game implements UIGameApi {
   private studio = new CreatorStudio();
   /** Controller: sendet Tastendrücke, der rechte Stick dreht die Kamera */
   private pad = new GamepadInput();
+  private padClock = 0;
   private padLook = { dx: 0, dy: 0 };
-  /** Standbilder der Spielfigur für die Oberfläche (Inventar/Heldenbogen: ganze Figur; HUD: Brustbild) */
+  /** Standbild der Spielfigur für die Oberfläche (Inventar und Held: ganze Figur, freigestellt) */
   private portraitBody: HTMLCanvasElement | null = null;
-  private portraitBust: HTMLCanvasElement | null = null;
   /** Standbilder neu aufnehmen (nach Laden, Ausrüsten, Ablegen) */
   private portraitDirty = true;
   private player: PlayerController | null = null;
@@ -318,7 +323,7 @@ export class Game implements UIGameApi {
       setAutoQuality(q, dir === 'up' ? 'Genug Leistungsreserve gemessen – automatisch angehoben' : 'Bildrate zu niedrig – automatisch gesenkt');
       if (!this.settings.autoQuality) return;
       this.updateSettings({ quality: q });
-      const name = q === 'low' ? 'Niedrig' : q === 'medium' ? 'Mittel' : 'Hoch';
+      const name = QUALITY_NAME[q];
       this.ui.notify(dir === 'up' ? `Grafik automatisch auf „${name}“ angehoben.` : `Grafik automatisch auf „${name}“ gesenkt.`, 'info');
     };
     this.installRobustness();
@@ -354,7 +359,7 @@ export class Game implements UIGameApi {
       if (this.settings.autoQuality) setAutoQuality(q, 'Sicherer Start nach unerwartetem Ende', q);
       this.settings = sanitizeSettings({ ...this.settings, quality: q, msaa: false, adaptiveResolution: true });
       saveSettings(this.settings);
-      const name = q === 'low' ? 'Niedrig' : q === 'medium' ? 'Mittel' : 'Hoch';
+      const name = QUALITY_NAME[q];
       safeNote = `${this.safeStart}. Die Grafik startet vorsichtshalber auf „${name}“ – unter Einstellungen änderbar.`;
     }
     this.applyGraphicsSettings();
@@ -471,6 +476,12 @@ export class Game implements UIGameApi {
   private loop = () => {
     requestAnimationFrame(this.loop);
     const now = performance.now();
+    // Controller bei jedem Bildschirmtakt abfragen, auch wenn Fenster und Menüs nur selten neu zeichnen – sonst gehen
+    // kurze Tastendrücke zwischen zwei Bildern verloren
+    const look = this.pad.poll((now - this.padClock) / 1000);
+    this.padClock = now;
+    this.padLook.dx += look.dx;
+    this.padLook.dy += look.dy;
     // Rendern nur bei Bedarf: Hauptmenü gedrosselt, bildschirmfüllende Fenster fast angehalten, Tab unsichtbar → nichts
     this.graphics.setDemand(this.renderDemand());
     if (!this.graphics.frameDue(now)) return;
@@ -499,7 +510,9 @@ export class Game implements UIGameApi {
         this.ui.notify('Ein unerwarteter Fehler ist aufgetreten. Falls etwas hakt: den letzten Spielstand laden.', 'error');
       }
     }
-    this.padLook = this.pad.poll(dt);
+    // rechter Stick dreht in der Heldenerschaffung die Figur
+    if (this.mode === 'creator' && this.padLook.dx) this.preview.rotateBy(this.padLook.dx * 0.005);
+    this.padLook = { dx: 0, dy: 0 };
     sections.mark('klang');
     this.audio.update(dt);
     sections.mark('rendern');
@@ -514,6 +527,10 @@ export class Game implements UIGameApi {
       if (this.portraitDirty && this.mode === 'playing' && this.state && this.graphics.willDraw) this.capturePortraits();
       this.graphics.post.setInterior(this.world.active.kind === 'interior');
       this.graphics.post.setTimeOfDay(this.world.sky.nightFactor);
+      if (this.graphics.willDraw) this.world.updateEnvironment(this.state?.world.minute ?? 720, this.player?.position ?? this.graphics.camera.position);
+      this.graphics.post.shaftLight = this.world.sky.shaftLight();
+      if (this.player) this.graphics.post.setFigure(this.player.position);
+      this.world.sky.near.color.r = this.graphics.post.phase;
       this.graphics.render(this.world.scene, this.graphics.camera);
       // Vorschaubild eines eben gespeicherten Standes: direkt nach dem Zeichnen (der Zeichenpuffer ist nur bis zum
       // Ende dieses Bildes gültig)
@@ -716,9 +733,19 @@ export class Game implements UIGameApi {
     this.director.update(dt, this.graphics.camera);
     // Gesichtslicht im Gespräch (ein Platz des Punktlicht-Pools, keine Zusatzkosten): innen und nachts kräftiger
     {
-      const k = this.director.keyLight(dt, this.graphics.camera, this.tmpKey);
+      // „Ultra“: Porträtlicht von der Seite, das selbst Schatten wirft; dafür weniger Grundlicht auf den Figuren
+      const film = this.settings.quality === 'ultra', pool = this.world.lightPool, pt = this.world.sky.portrait;
+      const k = this.director.keyLight(dt, this.graphics.camera, this.tmpKey, film ? (h, sx, sz) => pool.brighterSide(h, sx, sz) : undefined);
       const dark = area.kind === 'interior' || s.world.minute < 6 * 60 + 30 || s.world.minute > 19 * 60 + 30;
-      this.world?.lightPool.setKey(this.tmpKey, k * (dark ? 1.6 : 0.9));
+      // nur auffüllen, was am Gesicht fehlt – in hellen Räumen überstrahlte ein festes Gesichtslicht die Haut
+      let want = dark && k > 0 ? faceKeyIntensity(pool.levelAt(this.tmpKey, this.world.sky.hemi, this.world.sky.sun)) : 0.9;
+      if (film) want = dark ? PORTRAIT_KEY + 0.6 * want : 1.7;
+      pool.setKey(this.tmpKey, k * want);
+      pt.weight = film ? k : 0;
+      pt.key = dark;
+      pt.head.copy(this.director.keyHead);
+      pt.from.copy(this.tmpKey);
+      setCharacterAmbient(film && dark ? 1 - PORTRAIT_SHADE * k : 1, this.director.focusDistance);
       // Schärfentiefe im filmischen Gespräch: scharf auf das Gesicht in der Bildmitte (nur Stufen mit `dof`)
       this.graphics.post.setFocus(this.director.focusDistance, k);
       // Augen-Glanzlichter folgen dem Umgebungslicht (sonst leuchten sie in dunklen Räumen); das Gesichtslicht im
@@ -726,7 +753,8 @@ export class Game implements UIGameApi {
       const base = area.dungeon ? 0.3 : area.kind === 'interior' ? 0.5 : 1 - 0.7 * this.world.sky.nightFactor;
       setCharacterGlintLight(Math.max(base, 0.85 * k));
       // Aufhellung der Figuren: innen warm (Lampenlicht von vorn, Rückseiten sonst schwarz), nachts mondkühl
-      if (area.kind === 'interior') setCharacterFill(0.1, 0.075, 0.05);
+      const fill = film && dark ? 1 - 0.6 * k : 1;
+      if (area.kind === 'interior') setCharacterFill(0.1 * fill, 0.075 * fill, 0.05 * fill);
       else {
         const nf = this.world.sky.nightFactor;
         setCharacterFill(0.012 * nf, 0.016 * nf, 0.024 * nf);
@@ -954,22 +982,14 @@ export class Game implements UIGameApi {
   }
 
   /** Canvas eines Standbilds der Spielfigur; wird bei jeder Aufnahme an Ort und Stelle neu gefüllt */
-  heroPortrait(kind: 'body' | 'bust'): HTMLCanvasElement | null {
+  heroPortrait(): HTMLCanvasElement | null {
     if (typeof document === 'undefined') return null;
-    if (kind === 'body') {
-      if (!this.portraitBody) {
-        this.portraitBody = document.createElement('canvas');
-        this.portraitBody.width = 300;
-        this.portraitBody.height = 600;
-      }
-      return this.portraitBody;
+    if (!this.portraitBody) {
+      this.portraitBody = document.createElement('canvas');
+      this.portraitBody.width = 620;
+      this.portraitBody.height = 960;
     }
-    if (!this.portraitBust) {
-      this.portraitBust = document.createElement('canvas');
-      this.portraitBust.width = 128;
-      this.portraitBust.height = 128;
-    }
-    return this.portraitBust;
+    return this.portraitBody;
   }
 
   /** Gesichter der Völkerwahl: werden in der Charaktererstellung nacheinander aufgenommen, eines je paar Bilder */
@@ -1005,13 +1025,12 @@ export class Game implements UIGameApi {
     }
   }
 
-  /** Standbilder der Spielfigur auf der Studiobühne aufnehmen (einmal je Änderung von Aussehen oder Ausrüstung) */
+  /** Standbild der Spielfigur auf der Studiobühne aufnehmen (einmal je Änderung von Aussehen oder Ausrüstung) */
   private capturePortraits(): void {
     const s = this.state;
-    const body = this.heroPortrait('body');
-    const bust = this.heroPortrait('bust');
+    const body = this.heroPortrait();
     this.portraitDirty = false;
-    if (!s || !body || !bust) return;
+    if (!s || !body) return;
     try {
       this.studio.setCharacter(s.character.appearance, s.inventory.equipment);
       setCharacterGlintLight(1);
@@ -1019,7 +1038,6 @@ export class Game implements UIGameApi {
       const src = this.graphics.renderer.domElement;
       const draw = (scene: THREE.Scene, cam: THREE.PerspectiveCamera): void => this.graphics.renderAside(scene, cam);
       this.studio.snapshot('body', src, draw, body);
-      this.studio.snapshot('bust', src, draw, bust);
     } catch {
       /* Vorschau ist entbehrlich */
     }
@@ -1562,7 +1580,7 @@ export class Game implements UIGameApi {
       return;
     }
     if (!view.open) {
-      const reasons = view.ways.map((w) => `${w.label} – ${w.reason ?? ''}`).join(' · ');
+      const reasons = view.ways.map((w) => `${w.label} – ${w.reason ?? ''}`).join('; ');
       this.ui.notify(`${def.blockedText}${reasons ? ` (${reasons})` : ''}`, 'info');
       this.audio.play('ui_error', { volume: 0.35 });
       return;
@@ -1837,7 +1855,7 @@ export class Game implements UIGameApi {
         range: CONFIG.interaction.npcRange,
         // Der Name steht immer da – auch vor dem ersten Gespräch (vorher nur „Ansprechen“ mit Volk und Beruf)
         label: () => `Mit ${n.def.name.split(' ')[0]} sprechen`,
-        sub: () => `${n.def.title} · ${raceLabel(n.def.appearance.race, n.def.appearance.bodyType)}`,
+        sub: () => `${n.def.title}, ${raceLabel(n.def.appearance.race, n.def.appearance.bodyType)}`,
         blocked: () => (asleep ? `${n.def.name.split(' ')[0]} schläft tief und fest.` : null),
         action: () => this.talkTo(n),
       });
@@ -2405,7 +2423,7 @@ export class Game implements UIGameApi {
     await sleep(150);
     await this.ui.fade(false, 900);
     this.ui.banner('Eichenfurt', 'Ein Dorf an der Furt des Silberlaufs');
-    // Einstiegsauftrag: ein klares erstes Ziel (Kompass, Karte, Tagebuch) statt nur eines Hinweises
+    // Einstiegsauftrag: ein klares erstes Ziel (Übersichtskarte, Karte, Tagebuch) statt nur eines Hinweises
     this.handleQuestEvents(startQuest(st, START_QUEST));
     this.tracked = START_QUEST;
     this.autosave(true);
@@ -2550,7 +2568,7 @@ export class Game implements UIGameApi {
       const d = e.data as { type?: string; opts?: BenchOptions } | null;
       if (e.source !== window.parent || !d || d.type !== 'rollberry-bench-run') return;
       const o = d.opts ?? {};
-      const q = o.quality === 'low' || o.quality === 'medium' || o.quality === 'high' ? o.quality : undefined;
+      const q = o.quality === 'low' || o.quality === 'medium' || o.quality === 'high' || o.quality === 'ultra' ? o.quality : undefined;
       const fl = o.frameLimit === 'auto' || o.frameLimit === '30' || o.frameLimit === '60' ? o.frameLimit : undefined;
       const opts: BenchOptions = { split: !!o.split, gpuTimer: o.gpuTimer !== false, parts: o.parts !== false, quality: q, adaptive: !!o.adaptive, frameLimit: fl, sampleMs: typeof o.sampleMs === 'number' ? Math.min(20000, Math.max(1000, o.sampleMs)) : undefined };
       this.runBenchmark(opts).catch((err: unknown) => {
@@ -2947,6 +2965,7 @@ export class Game implements UIGameApi {
     g.onContextRestored = () => {
       clearTimeout(lostTimer);
       this.ui.hideLoading();
+      this.world.resetEnvironment();
       void this.warmShaders('Die Grafik wird wiederhergestellt …');
     };
     g.onFrameCap = (cap, reason) => {
@@ -3174,7 +3193,7 @@ export class Game implements UIGameApi {
   }
 
   /** Weltposition (Außenbereich), an der sich ein Bereich bzw. Knoten befindet */
-  private areaAnchor(area: string, nodeId?: string): [number, number] | null {
+  private areaAnchor(area: string, nodeId?: string, via: string[] = []): [number, number] | null {
     const region = this.world.region;
     if (area === this.world.exteriorId) return null;
     if (area === OFFSTAGE_AREA && nodeId) {
@@ -3187,7 +3206,17 @@ export class Game implements UIGameApi {
     const interiorId = area.replace(/^eichenfurt\./, '');
     if (interiorId === 'crypt') return [128, -141];
     const b = this.buildingForInterior(interiorId);
-    return b ? doorPoint(b, 1) : null;
+    if (b) return doorPoint(b, 1);
+    // Obergeschosse, Stollen: den Ausgängen folgen, bis einer ins Freie führt (früher galt hier die Mitte des Tals)
+    if (via.includes(area)) return null;
+    let on: [number, number] | null = null;
+    for (const p of region.portals) {
+      const to = p.a.area === area ? p.b : p.b.area === area ? p.a : null;
+      if (!to) continue;
+      if (to.area === this.world.exteriorId) return [to.pos[0], to.pos[1]];
+      on ??= this.areaAnchor(to.area, undefined, [...via, area]);
+    }
+    return on;
   }
 
   private questTarget(): { x: number; z: number; label: string } | null {
@@ -3317,7 +3346,6 @@ export class Game implements UIGameApi {
       noticed: threat.noticed,
       danger: threat.danger,
       abilities: this.abilities?.slots() ?? [],
-      abilityPreview: upcomingAbilities(s).map((a) => ({ key: a.key, name: a.name, level: a.level })),
       heroName: s.character.name,
       effects: this.abilities?.activeEffects() ?? [],
     };
@@ -3365,7 +3393,7 @@ export class Game implements UIGameApi {
     const r = applyLevelUp(s, choice);
     if (!r.ok) return r;
     this.audio.play('quest_complete');
-    this.ui.banner(`Stufe ${s.character.hero.level}`, `${classNameOf(s)} · Leben ${maxHpOf(s)}`);
+    this.ui.banner(`Stufe ${s.character.hero.level}`, `${classNameOf(s)}, ${maxHpOf(s)} Leben`);
     if (before !== s.character.hero.level) this.levelUpAnnounced = false;
     this.checkLevelUpReady();
     this.autosave(true);
@@ -3402,6 +3430,7 @@ export class Game implements UIGameApi {
     if (!opts.inside) {
       this.wLook?.apply(w, this.world.sky.nightFactor, false);
       this.wet?.apply(w.wetness);
+      groundWet.value = w.wetness;
     }
     this.ambientLife?.update({
       dt,

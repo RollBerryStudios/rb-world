@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { SHADOW_PROXY_LAYER } from './cull';
 import { clamp, smoothstep } from '../../core/math';
 import { gradeInput } from '../post/grade';
+import type { ShaftLight } from '../post/ultra';
 import { qualityProfile } from '../quality';
 import { tileNoise } from './textures';
 import { natureUniforms, nightFactorAt, type Quality } from './uniforms';
@@ -82,6 +84,18 @@ export function shadowSector(dirX: number, dirZ: number, prev: number, n = SHADO
 export class SkySystem {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
+  /**
+   * Träger der feinen Schattenkarte rund um die Figur (nur „Ultra“, sonst unsichtbar und damit für den Shader nicht
+   * vorhanden). Leuchtet nicht; Farbe = (Rauschphase, Anteil des gerichteten Raumlichts, Stärke des Porträtschattens),
+   * siehe lightFx.ts.
+   */
+  readonly near: THREE.DirectionalLight;
+  /**
+   * Nahaufnahme im Gespräch (vom Spiel gesetzt): Die feine Schattenkarte gilt dann nur dem Kopf. `key`: Schatten des
+   * Gesichtslichts von `from` (innen, nachts), sonst Schatten der Sonne.
+   */
+  readonly portrait = { weight: 0, key: false, head: new THREE.Vector3(), from: new THREE.Vector3() };
+  private nearMode = -1;
   nightFactor = 0;
   /** gemeinsame Uniforms (Wasser/Rauch/Wolken lesen hieraus) */
   readonly uniforms = natureUniforms;
@@ -147,9 +161,16 @@ export class SkySystem {
     sh.camera.far = 320;
     sh.bias = -0.0004;
     sh.normalBias = 0.035;
+    this.near = new THREE.DirectionalLight(0x000000, 1);
+    this.near.name = 'sky.near';
+    this.near.castShadow = true;
+    this.near.visible = false;
+    this.near.shadow.camera.near = 1;
+    this.near.shadow.camera.far = 320;
+    this.near.shadow.bias = -0.00012;
     this.hemi = new THREE.HemisphereLight(0xc6dcf6, 0x6e5e42, 1.5);
     this.hemi.name = 'sky.hemi';
-    scene.add(this.sun, this.sun.target, this.hemi);
+    scene.add(this.sun, this.sun.target, this.near, this.near.target, this.hemi);
     renderer.shadowMap.enabled = true;
 
     // Nebel
@@ -196,6 +217,16 @@ export class SkySystem {
     }
     // Normalen-Versatz mit der Texelgröße (Hoch ≈ 4 cm, Mittel ≈ 6 cm): kein Schattenakne, kein Ablösen
     this.sun.shadow.normalBias = Math.max(0.03, ((2 * this.shadowExt) / size) * 0.92);
+    const n = this.near.shadow, ns = p.nearShadowSize;
+    this.near.visible = ns > 0;
+    if (ns > 0) {
+      this.nearMode = -1;
+    }
+    if (ns !== n.mapSize.x) {
+      if (ns > 0) n.mapSize.set(ns, ns);
+      n.map?.dispose();
+      n.map = null;
+    }
     // Wolken: feine Ballen und Lichtabtastung nach Partikelbudget
     const c = cloudBudget(q).detail;
     if (this.cloudMat.defines.CLOUD_DETAIL !== c) {
@@ -213,6 +244,18 @@ export class SkySystem {
     c.bottom = -e;
     c.updateProjectionMatrix();
   }
+
+  /** Sonnen- oder Mondlicht für den Dunst (post/ultra.ts): morgens und abends dichter, in Räumen keiner */
+  shaftLight(): ShaftLight {
+    const s = this.sun, l = this.shaft;
+    l.map = s.shadow.map?.depthTexture ?? null;
+    l.matrix.copy(s.shadow.matrix);
+    l.dir.subVectors(s.position, s.target.position).normalize();
+    l.color.copy(s.color).multiplyScalar(s.intensity);
+    l.density = this.interior ? 0 : 0.0035 + 0.0075 * smoothstep(0.55, 0.12, l.dir.y);
+    return l;
+  }
+  private readonly shaft: ShaftLight = { map: null, matrix: new THREE.Matrix4(), dir: new THREE.Vector3(), color: new THREE.Color(), density: 0 };
 
   /** `daylight`: Tageslichtanteil des Raums (1 = Fenster, 0 = unter Tage) */
   setInterior(on: boolean, ambientColor?: number, daylight = 1): void {
@@ -260,6 +303,7 @@ export class SkySystem {
     this.sun.intensity = roomy ? 0.4 + 0.75 * day : 0.28;
     this.sun.position.copy(this.sun.target.position).addScaledVector(SkySystem.INTERIOR_KEY_DIR, 40);
     this.sun.shadow.intensity = 0;
+    this.near.color.g = 0.6;
   }
 
   update(minuteOfDay: number, dt: number, focus: THREE.Vector3, camera: THREE.Camera): void {
@@ -281,6 +325,7 @@ export class SkySystem {
     const e = this.sunDirection.y;
     if (this.interior) {
       this.interiorLight();
+      this.placeNear(focus, null);
       return;
     }
 
@@ -307,6 +352,7 @@ export class SkySystem {
     keyColor(HEMI_GROUND, e, this.hemi.groundColor);
     this.hemi.intensity = keyNum(HEMI_I, e);
 
+    this.near.color.g = 0.5;
     U.uSunDir.value.copy(lightDir);
     U.uSunColor.value.copy(this.sun.color).multiplyScalar(this.sun.intensity);
     U.uSkyColor.value.copy(zen);
@@ -371,31 +417,65 @@ export class SkySystem {
       f.x += Math.cos(a) * this.shadowExt * SHADOW_AHEAD;
       f.z += Math.sin(a) * this.shadowExt * SHADOW_AHEAD;
     }
-    this.placeShadowCamera(f, lightDir);
+    this.placeShadowCamera(this.sun, f, lightDir, this.shadowExt, qualityProfile(this.quality).shadowSnap);
+    this.placeNear(focus, lightDir);
   }
 
-  private placeShadowCamera(focus: THREE.Vector3, dir: THREE.Vector3) {
-    const dist = 150;
+  /** Ausschnitt der feinen Schattenkarte: rund um die Spielfigur oder im Gespräch auf den Kopf in der Bildmitte */
+  private placeNear(focus: THREE.Vector3, sunDir: THREE.Vector3 | null): void {
+    if (!this.near.visible) return;
+    const P = this.portrait, sh = this.near.shadow;
+    const mode = P.weight > 0 && P.key ? 2 : P.weight > 0.3 && sunDir ? 1 : 0;
+    const e = mode === 2 ? 0.8 : mode === 1 ? 1.7 : qualityProfile(this.quality).nearShadowExtent;
+    if (mode !== this.nearMode) {
+      this.nearMode = mode;
+      const cam = sh.camera;
+      Object.assign(cam, { left: -e, right: e, top: e, bottom: -e, near: mode === 2 ? 0.1 : 1, far: mode === 2 ? 4 : 320 });
+      cam.updateProjectionMatrix();
+      sh.bias = [-0.00012, -0.00003, -0.0006][mode];
+      sh.normalBias = mode === 2 ? 0.003 : ((2 * e) / sh.mapSize.x) * (mode === 1 ? 2.4 : 0.9);
+      sh.radius = [2.6, 4, 9][mode];
+      // Gesichtslicht: nur Figuren werfen Schatten (Wände und Decken stünden zwischen Licht und Kopf)
+      cam.layers.set(SHADOW_PROXY_LAYER);
+      if (mode !== 2) cam.layers.enable(0);
+    }
+    this.near.color.b = mode === 2 ? P.weight : 0;
+    if (mode === 2) {
+      this.placeShadowCamera(this.near, P.head, this.tFwd.copy(P.from).sub(P.head).normalize(), e, 0, 2);
+      return;
+    }
+    if (!sunDir) return;
+    const g = this.tFocus.copy(mode === 1 ? P.head : focus);
+    if (mode === 0 && this.sector >= 0) {
+      const a = (this.sector / SHADOW_SECTORS) * Math.PI * 2;
+      g.x += Math.cos(a) * e * 0.35;
+      g.z += Math.sin(a) * e * 0.35;
+    }
+    this.placeShadowCamera(this.near, g, sunDir, e, mode === 1 ? 0 : 0.25);
+  }
+
+  private placeShadowCamera(light: THREE.DirectionalLight, focus: THREE.Vector3, dir: THREE.Vector3, ext: number, snap: number, dist = 150) {
     const eye = this.tEye.copy(dir).multiplyScalar(dist);
     const look = this.tM.lookAt(eye, SkySystem.ORIGIN, SkySystem.UP);
     const X = this.tX.setFromMatrixColumn(look, 0);
     const Y = this.tY.setFromMatrixColumn(look, 1);
     const Z = this.tZ.setFromMatrixColumn(look, 2);
-    const texel = (2 * this.shadowExt) / this.sun.shadow.mapSize.x;
+    const texel = (2 * ext) / light.shadow.mapSize.x;
     // Raster je Stufe (Vielfaches der Texelgröße – kein Flimmern): seltener neue Schattenkarten beim Gehen
-    const step = texel * Math.max(1, Math.round(qualityProfile(this.quality).shadowSnap / texel));
+    const step = texel * Math.max(1, Math.round(snap / texel));
     const fx = Math.round(focus.dot(X) / step) * step;
     const fy = Math.round(focus.dot(Y) / step) * step;
     const fz = focus.dot(Z);
     const center = X.multiplyScalar(fx).add(Y.multiplyScalar(fy)).add(Z.multiplyScalar(fz));
-    this.sun.target.position.copy(center);
-    this.sun.position.copy(center).addScaledVector(dir, dist);
-    this.sun.target.updateMatrixWorld();
-    this.sun.updateMatrixWorld();
+    light.target.position.copy(center);
+    light.position.copy(center).addScaledVector(dir, dist);
+    light.target.updateMatrixWorld();
+    light.updateMatrixWorld();
   }
 
   dispose(): void {
-    this.scene.remove(this.sun, this.sun.target, this.hemi, this.object);
+    this.near.shadow.map?.dispose();
+    this.scene.remove(this.sun, this.sun.target, this.near, this.near.target, this.hemi, this.object);
     this.dome.geometry.dispose();
     this.domeMat.dispose();
     this.cloudMat.dispose();

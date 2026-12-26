@@ -38,7 +38,7 @@ export interface AbilityCreaturesLike {
 
 export interface AbilityHost {
   getState(): GameState | null;
-  getSettings?(): { quality?: 'low' | 'medium' | 'high' };
+  getSettings?(): { quality?: 'low' | 'medium' | 'high' | 'ultra' };
   readonly scene: THREE.Scene;
   readonly camera: THREE.Camera;
   /** Spielfigur: Position (Füße), Blickrichtung (yaw, 0 = +Z), Modell (playAction 'cast' | 'cast_heal' | 'throw') */

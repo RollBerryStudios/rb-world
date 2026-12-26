@@ -5,19 +5,18 @@
 import type { StatId } from '../data/types';
 import type { LevelUpUI } from './api';
 import type { Layer, UICtx } from './ctx';
-import { abilityIconHtml } from './abilityIcons';
-import { button, glyph, h, setTip } from './dom';
+import { dots } from './character';
+import { button, h, setTip } from './dom';
 import { STAT_INFO } from './glossary';
-import { abilityIdByName } from './heroData';
 import { createWindow } from './modal';
 import { keyOf } from '../systems/keymap';
 
 export function createLevelUp(ctx: UICtx): Layer {
   const api = ctx.api;
-  const win = createWindow({ title: 'Stufenaufstieg', cls: 'levelup', icon: 'level', onClose: () => layer.requestClose() });
+  const win = createWindow({ title: 'Stufenaufstieg', cls: 'levelup', onClose: () => layer.requestClose() });
   const body = h('div', { class: 'lvl' });
   win.body.appendChild(body);
-  const confirmBtn = button(h('span', { class: 'ui-btn__label', html: `${glyph('level', 16)}<span>Aufsteigen</span>` }), () => void confirm(), { variant: 'primary' });
+  const confirmBtn = button('Aufsteigen', () => void confirm(), { variant: 'primary' });
   win.actions.append(button('Später', () => layer.requestClose(), { variant: 'ghost', tip: `Du kannst jederzeit mit ${keyOf('levelup')} aufsteigen.` }), confirmBtn);
 
   let ui: LevelUpUI | null = null;
@@ -52,67 +51,38 @@ export function createLevelUp(ctx: UICtx): Layer {
     body.replaceChildren();
     if (!ui) {
       win.setTitle('Stufenaufstieg');
-      body.appendChild(h('div', { class: 'lvl__none', html: `${glyph('level', 40)}<p>Du hast noch nicht genug Erfahrung für die nächste Stufe gesammelt.</p>` }));
+      body.appendChild(h('p', { class: 'ui-empty', text: 'Du hast noch nicht genug Erfahrung für die nächste Stufe gesammelt.' }));
       confirmBtn.disabled = true;
       return;
     }
     const u = ui;
-    win.setTitle('Stufenaufstieg', `${u.className} · Stufe ${u.from} → ${u.to}`);
+    win.setTitle(`Stufe ${u.to}`, 'Welcher Wert soll um 1 steigen?');
 
-    body.appendChild(
-      h(
-        'div',
-        { class: 'lvl__hero' },
-        h('div', { class: 'lvl__emblem' }, h('span', { class: 'lvl__emblem-label', text: 'Stufe' }), h('span', { class: 'lvl__emblem-num', text: String(u.to) })),
-        h('div', { class: 'lvl__herotext' }, h('div', { class: 'lvl__title', text: `Du erreichst Stufe ${u.to}!` }), h('p', { class: 'lvl__lead', text: 'Deine Erlebnisse haben dich wachsen lassen. Wähle, worin du dich weiterentwickelst.' })),
-      ),
-    );
-
-    const cols = h('div', { class: 'lvl__cols' });
-    const left = h('section', { class: 'lvl__sec parch' }, h('h4', { class: 'chr__h', html: `${glyph('plus', 14)}<span>Wähle einen Wert (+1)</span>` }));
     const grid = h('div', { class: 'lvl__stats', role: 'radiogroup', 'aria-label': 'Wert wählen' });
     u.stats.forEach((s, i) => {
       const info = STAT_INFO[s.id];
       const full = s.value >= s.max;
       const on = stat === s.id;
-      const pips = h('span', { class: 'lvl__pips' });
-      for (let k = 1; k <= s.max; k++) pips.appendChild(h('i', { class: `lvl__pip${k <= s.value ? ' is-on' : ''}${on && k === s.value + 1 ? ' is-new' : ''}` }));
       const card = h(
         'button',
-        { class: `lvl__stat${on ? ' is-active' : ''}${full ? ' is-full' : ''}`, type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', disabled: full },
-        h('span', { class: 'lvl__stat-key', text: String(i + 1) }),
-        h('span', { class: 'lvl__stat-icon', html: glyph(info?.icon ?? 'star', 22) }),
-        h('span', { class: 'lvl__stat-name', text: s.label || info?.label || s.id }),
-        h('span', { class: 'lvl__stat-val', html: on ? `${s.value} <i>→</i> <b>${s.value + 1}</b>` : full ? `${s.value} <small>Höchstwert</small>` : String(s.value) }),
-        pips,
-        h('span', { class: 'lvl__stat-desc', text: info?.text ?? '' }),
+        { class: `lvl__stat${on ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', disabled: full },
+        h('span', { class: 'lvl__key', text: String(i + 1) }),
+        h('span', { class: 'lvl__name', text: s.label || info?.label || s.id }),
+        h('span', { class: 'lvl__val' }, dots(s.value, s.max, on ? 1 : 0), full ? 'Höchstwert' : on ? `${s.value + 1}` : String(s.value)),
+        h('span', { class: 'lvl__desc', text: info?.text ?? '' }),
       );
-      if (full) setTip(card, `${s.label} hat schon den Höchstwert ${s.max}.`);
       card.addEventListener('click', () => pick(s.id));
       grid.appendChild(card);
     });
-    left.appendChild(grid);
 
-    const right = h('section', { class: 'lvl__sec parch' }, h('h4', { class: 'chr__h', html: `${glyph('star', 14)}<span>Das erwartet dich</span>` }));
-    const list = h('ul', { class: 'lvl__news' });
-    if (u.hpGain > 0) list.appendChild(h('li', { class: 'lvl__new lvl__new--hp' }, h('span', { class: 'lvl__new-icon', html: glyph('heart', 16) }), h('span', {}, h('b', { text: `+${u.hpGain} Leben` }), h('span', { class: 'lvl__new-desc', text: 'Du hältst mehr aus, bevor dich eine Gefahr in die Knie zwingt.' }))));
-    if (stat === 'kraft') list.appendChild(h('li', { class: 'lvl__new lvl__new--hp' }, h('span', { class: 'lvl__new-icon', html: glyph('fist', 16) }), h('span', {}, h('b', { text: 'Kraft stärkt auch dein Leben' }), h('span', { class: 'lvl__new-desc', text: 'Jeder Punkt Kraft schenkt dir zusätzlich 2 Leben.' }))));
-    if (u.newAbility) {
-      const id = abilityIdByName(u.newAbility.name);
-      list.appendChild(
-        h(
-          'li',
-          { class: 'lvl__new lvl__new--ability' },
-          h('span', { class: 'lvl__new-ab', html: abilityIconHtml({ id: id ?? 'inspiration', size: 44 }) }),
-          h('span', {}, h('span', { class: 'lvl__new-tag', text: 'Neue Fähigkeit' }), h('b', { text: u.newAbility.name }), h('span', { class: 'lvl__new-desc', text: u.newAbility.description })),
-        ),
-      );
-    }
-    for (const up of u.upgrades) list.appendChild(h('li', { class: 'lvl__new lvl__new--up' }, h('span', { class: 'lvl__new-icon', html: glyph('level', 15) }), h('span', { class: 'lvl__new-desc lvl__new-desc--main', text: up })));
-    if (!list.childElementCount) list.appendChild(h('li', { class: 'lvl__new', text: 'Mehr Leben und neue Kraft für dein Abenteuer.' }));
-    right.appendChild(list);
-    cols.append(left, right);
-    body.appendChild(cols);
+    const news = h('ul', { class: 'lvl__news' });
+    const add = (name: string, text: string): void => {
+      news.appendChild(h('li', {}, h('b', { text: name }), h('span', { text })));
+    };
+    if (u.hpGain > 0) add(`+${u.hpGain} Leben`, stat === 'kraft' ? 'Kraft bringt zusätzlich 2 Leben je Punkt.' : '');
+    if (u.newAbility) add(`Neue Fähigkeit: ${u.newAbility.name}`, u.newAbility.description);
+    for (const up of u.upgrades) add('', up);
+    body.append(grid, h('h4', { class: 'csh__h', text: 'Außerdem bekommst du' }), news);
 
     const noticed = ctx.isNoticed();
     const miss = !stat ? 'Wähle zuerst einen Wert, der wächst.' : noticed ? 'Nicht jetzt – du wirst verfolgt! Bring dich erst in Sicherheit.' : null;
@@ -121,7 +91,7 @@ export function createLevelUp(ctx: UICtx): Layer {
     if (miss) win.status.show(miss, noticed && stat ? 'bad' : 'info', 0);
     else {
       const chosen = u.stats.find((s) => s.id === stat);
-      win.status.show(`${chosen?.label || STAT_INFO[stat!]?.label || ''} steigt auf ${(chosen?.value ?? 0) + 1}. Bereit zum Aufstieg!`, 'ok', 0);
+      win.status.show(`${chosen?.label || STAT_INFO[stat!]?.label || ''} steigt auf ${(chosen?.value ?? 0) + 1}.`, 'ok', 0);
     }
   }
 
@@ -178,6 +148,13 @@ export function createLevelUp(ctx: UICtx): Layer {
     onKey: (e) => {
       if (e.key === 'Enter' && !confirmBtn.disabled) {
         void confirm();
+        return true;
+      }
+      if (ui && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        const open = ui.stats.filter((s) => s.value < s.max);
+        const i = open.findIndex((s) => s.id === stat);
+        const next = open[(i < 0 ? 0 : i + (e.key === 'ArrowRight' ? 1 : -1) + open.length) % open.length];
+        if (next) pick(next.id);
         return true;
       }
       const n = Number(e.key);

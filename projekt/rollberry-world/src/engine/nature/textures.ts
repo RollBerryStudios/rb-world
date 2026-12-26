@@ -214,67 +214,6 @@ export function dirtTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Kopfsteinpflaster für den Marktplatz (Alpha: Steine 1, Fugen ~0.55 → Steine „zerfallen“ am Rand) */
-export function plazaCobbleTexture(): THREE.CanvasTexture {
-  return cached('plazaCobble', () => {
-    const S = 512;
-    const rnd = mulberry32(705);
-    const [c, x] = makeCanvas(S);
-    const [mc, m] = makeCanvas(S);
-    x.fillStyle = '#5d564c';
-    x.fillRect(0, 0, S, S);
-    m.fillStyle = '#000';
-    m.fillRect(0, 0, S, S);
-    const cell = 32;
-    const n = S / cell;
-    const palette = ['#a59d90', '#9c9384', '#b1a898', '#8f887c', '#a89a86', '#9a958c', '#b8ad9a'];
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const cx = (i + 0.5 + (j % 2) * 0.5) * cell + (rnd() - 0.5) * 6;
-        const cy = (j + 0.5) * cell + (rnd() - 0.5) * 6;
-        const w = cell * (0.40 + rnd() * 0.06);
-        const h = cell * (0.38 + rnd() * 0.07);
-        const rot = (rnd() - 0.5) * 0.4;
-        const col = palette[Math.floor(rnd() * palette.length)];
-        wrapDraw(S, cx, cy, cell, (px, py) => {
-          // Stein mit leicht gerundeten Kanten und Licht von oben
-          x.save();
-          x.translate(px, py);
-          x.rotate(rot);
-          const grd = x.createRadialGradient(-w * 0.25, -h * 0.3, 1, 0, 0, w * 1.2);
-          grd.addColorStop(0, col);
-          grd.addColorStop(1, shadeHex(col, 0.72));
-          x.fillStyle = grd;
-          roundRect(x, -w, -h, w * 2, h * 2, Math.min(w, h) * 0.55);
-          x.fill();
-          x.restore();
-          m.save();
-          m.translate(px, py);
-          m.rotate(rot);
-          m.fillStyle = '#fff';
-          roundRect(m, -w, -h, w * 2, h * 2, Math.min(w, h) * 0.55);
-          m.fill();
-          m.restore();
-        });
-      }
-    }
-    // Schmutz/Moos in den Fugen + Flecken
-    const blot = tileNoise(S, 8, 4, 706);
-    const img = x.getImageData(0, 0, S, S);
-    const mask = m.getImageData(0, 0, S, S).data;
-    for (let i = 0; i < S * S; i++) {
-      const f = 0.86 + blot[i] * 0.26;
-      const stone = mask[i * 4] / 255;
-      img.data[i * 4] *= f;
-      img.data[i * 4 + 1] *= f * (stone > 0.5 ? 1 : 1.04);
-      img.data[i * 4 + 2] *= f * 0.96;
-      img.data[i * 4 + 3] = Math.round((0.5 + 0.5 * stone) * 255);
-    }
-    x.putImageData(img, 0, 0);
-    return canvasTex(c);
-  });
-}
-
 /** Ackerfurchen (u quer zu den Furchen, 4 Furchen pro Kachel), neutral – Farbe kommt aus Vertexfarben */
 export function furrowTexture(): THREE.CanvasTexture {
   return cached('furrow', () => {
@@ -521,20 +460,6 @@ export function waterNormalTexture(): THREE.DataTexture {
     }
     return dataTex(data, S, false);
   });
-}
-
-function roundRect(x: CanvasRenderingContext2D, px: number, py: number, w: number, h: number, r: number) {
-  x.beginPath();
-  x.moveTo(px + r, py);
-  x.lineTo(px + w - r, py);
-  x.quadraticCurveTo(px + w, py, px + w, py + r);
-  x.lineTo(px + w, py + h - r);
-  x.quadraticCurveTo(px + w, py + h, px + w - r, py + h);
-  x.lineTo(px + r, py + h);
-  x.quadraticCurveTo(px, py + h, px, py + h - r);
-  x.lineTo(px, py + r);
-  x.quadraticCurveTo(px, py, px + r, py);
-  x.closePath();
 }
 
 function shadeHex(hex: string, f: number): string {

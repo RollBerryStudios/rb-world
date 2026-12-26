@@ -43,7 +43,7 @@ export class Minimap {
     this.canvas = h('canvas', { class: 'hud-mini__map' });
     this.canvas.width = this.canvas.height = Math.round(MINIMAP_SIZE * this.dpr);
     this.g = this.canvas.getContext('2d');
-    this.el = h('button', { class: 'hud-mini', type: 'button', 'aria-label': 'Karte öffnen' }, this.canvas, h('span', { class: 'hud-mini__ring' }));
+    this.el = h('button', { class: 'hud-mini', type: 'button', 'aria-label': 'Karte öffnen' }, this.canvas);
     this.el.addEventListener('click', () => this.onOpen());
     this.label();
   }
@@ -140,21 +140,13 @@ export class Minimap {
     }
     g.restore();
 
-    // Rand abdunkeln (liest sich als Lupe); im Innenraum zusätzlich gedämpft
-    g.save();
-    g.beginPath();
-    g.arc(c, c, c, 0, TAU);
-    g.clip();
-    const vg = g.createRadialGradient(c, c, c * 0.55, c, c, c);
-    vg.addColorStop(0, 'rgba(40, 26, 12, 0)');
-    vg.addColorStop(1, 'rgba(40, 26, 12, 0.42)');
-    g.fillStyle = vg;
-    g.fillRect(0, 0, W, W);
+    // im Innenraum gedämpft: Die Umgebung draußen ist gerade nicht wichtig
     if (interior) {
-      g.fillStyle = 'rgba(30, 20, 10, 0.3)';
-      g.fillRect(0, 0, W, W);
+      g.beginPath();
+      g.arc(c, c, c, 0, TAU);
+      g.fillStyle = 'rgba(27, 36, 48, 0.45)';
+      g.fill();
     }
-    g.restore();
 
     // Norden am Rand
     {
@@ -163,14 +155,11 @@ export class Minimap {
       g.save();
       g.translate(c + nx * r, c + ny * r);
       g.beginPath();
-      g.arc(0, 0, 7.5 * u, 0, TAU);
-      g.fillStyle = 'rgba(28, 18, 10, 0.88)';
+      g.arc(0, 0, 8.5 * u, 0, TAU);
+      g.fillStyle = 'rgba(27, 36, 48, 0.85)';
       g.fill();
-      g.lineWidth = u;
-      g.strokeStyle = 'rgba(214, 176, 92, 0.9)';
-      g.stroke();
-      g.fillStyle = '#f0d58c';
-      g.font = `700 ${Math.round(9.5 * u)}px Georgia, serif`;
+      g.fillStyle = '#f2efe8';
+      g.font = `600 ${Math.round(12 * u)}px 'Bricolage Grotesque', 'Segoe UI', sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText('N', 0, 0.5 * u);
@@ -196,8 +185,8 @@ export class Minimap {
         g.lineTo(5 * u, -4.5 * u);
         g.lineTo(-5 * u, -4.5 * u);
         g.closePath();
-        g.fillStyle = '#f4d47a';
-        g.strokeStyle = '#2a1a0c';
+        g.fillStyle = '#ffc65c';
+        g.strokeStyle = '#1b2430';
         g.lineWidth = 1.2 * u;
         g.fill();
         g.stroke();
@@ -209,8 +198,8 @@ export class Minimap {
       g.lineTo(0, r);
       g.lineTo(-r, 0);
       g.closePath();
-      g.fillStyle = '#f4d47a';
-      g.strokeStyle = '#2a1a0c';
+      g.fillStyle = '#ffc65c';
+      g.strokeStyle = '#1b2430';
       g.lineWidth = 1.5 * u;
       g.fill();
       g.stroke();
@@ -220,10 +209,6 @@ export class Minimap {
     // Spielfigur: Pfeil in der Mitte, zeigt in ihre Laufrichtung (oben = Blickrichtung der Kamera)
     g.save();
     g.translate(c, c);
-    g.beginPath();
-    g.arc(0, 0, 11 * u, 0, TAU);
-    g.fillStyle = 'rgba(255, 255, 255, 0.2)';
-    g.fill();
     g.rotate(heading - yaw);
     g.beginPath();
     g.moveTo(0, -8.5 * u);
@@ -231,9 +216,9 @@ export class Minimap {
     g.lineTo(0, 2.6 * u);
     g.lineTo(-5.8 * u, 6 * u);
     g.closePath();
-    g.fillStyle = '#c0261c';
-    g.strokeStyle = '#fff3d6';
-    g.lineWidth = 1.4 * u;
+    g.fillStyle = '#f2efe8';
+    g.strokeStyle = '#1b2430';
+    g.lineWidth = 2 * u;
     g.lineJoin = 'round';
     g.fill();
     g.stroke();

@@ -13,11 +13,13 @@ import type { CreatureMarker } from './sim';
 
 type MarkerKind = Exclude<CreatureMarker, 'none'>;
 
-const MARKER_STYLE: Record<MarkerKind, { glyph: string; fill: string; ring: string; ink: string; font: string }> = {
-  alert: { glyph: '!', fill: '#c8401e', ring: '#ffd27a', ink: '#fff6e0', font: 'bold 92px Georgia, serif' },
-  question: { glyph: '?', fill: '#6a5a2a', ring: '#f0dc9a', ink: '#fff4d0', font: 'bold 84px Georgia, serif' },
-  calm: { glyph: '♪', fill: '#2f6a3a', ring: '#bfe8a8', ink: '#f0ffe8', font: 'bold 80px Georgia, serif' },
-  parley: { glyph: '…', fill: '#5a3a22', ring: '#e8c890', ink: '#fff0d8', font: 'bold 80px Georgia, serif' },
+// Farben und Schrift wie die Oberfläche (ui/css/base.css)
+const MARKER_FONT = '"Bricolage Grotesque", system-ui, sans-serif';
+const MARKER_STYLE: Record<MarkerKind, { glyph: string; fill: string; ink: string; font: string }> = {
+  alert: { glyph: '!', fill: '#d8463b', ink: '#ffffff', font: `800 78px ${MARKER_FONT}` },
+  question: { glyph: '?', fill: '#1b2430', ink: '#f2efe8', font: `800 70px ${MARKER_FONT}` },
+  calm: { glyph: '♪', fill: '#1b2430', ink: '#f2efe8', font: `600 70px ${MARKER_FONT}` },
+  parley: { glyph: '…', fill: '#1b2430', ink: '#f2efe8', font: `800 74px ${MARKER_FONT}` },
 };
 
 let markerMats: Record<MarkerKind, THREE.SpriteMaterial> | null = null;
@@ -28,30 +30,18 @@ function markerTexture(kind: MarkerKind): THREE.Texture {
   c.width = c.height = 128;
   const g = c.getContext('2d')!;
   g.clearRect(0, 0, 128, 128);
-  // weicher Schein
-  const glow = g.createRadialGradient(64, 64, 26, 64, 64, 63);
-  glow.addColorStop(0, 'rgba(0,0,0,0.0)');
-  glow.addColorStop(0.7, 'rgba(0,0,0,0.25)');
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = glow;
-  g.fillRect(0, 0, 128, 128);
-  // Plakette
   g.beginPath();
-  g.arc(64, 64, 44, 0, Math.PI * 2);
+  g.arc(64, 64, 46, 0, Math.PI * 2);
   g.fillStyle = s.fill;
   g.fill();
-  g.lineWidth = 7;
-  g.strokeStyle = s.ring;
-  g.stroke();
   g.font = s.font;
   g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineWidth = 6;
-  g.strokeStyle = 'rgba(20,10,4,0.7)';
-  const y = kind === 'parley' ? 58 : kind === 'calm' ? 70 : 68;
-  g.strokeText(s.glyph, 64, y);
   g.fillStyle = s.ink;
-  g.fillText(s.glyph, 64, y);
+  // nach der gezeichneten Form ausrichten, nicht nach der Schriftlinie – so sitzt jedes Zeichen in der Mitte
+  g.textBaseline = 'alphabetic';
+  const m = g.measureText(s.glyph);
+  const up = m.actualBoundingBoxAscent || 50, down = m.actualBoundingBoxDescent || 0;
+  g.fillText(s.glyph, 64, 64 + (up - down) / 2);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 2;

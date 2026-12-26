@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as T from './textures';
 import type { AtlasData } from './atlasData';
+import type { GroundData } from './groundData';
 import { ATLAS_TEXTURE_KEYS, LIBRARY_TEXTURE_KEYS, generateLibraryTexture, type LibraryTextureKey } from './libraryTextures';
 import type { TexWorkerResult } from './texWorker';
 
@@ -62,6 +63,10 @@ export interface MaterialLibrary {
   readonly ready: Promise<void>;
   /** Atlas-Pixel aus dem Worker (null: im Hauptthread erzeugt – dann liest der Atlas die Leinwände selbst) */
   readonly atlasData: AtlasData | null;
+  /** Feinstruktur der Oberflächen aus dem Worker (surfaceData.ts), sonst null */
+  readonly detailData: Uint8Array | null;
+  /** Bodentexturen aus dem Worker (groundData.ts), sonst null */
+  readonly groundData: GroundData | null;
   /** Dauer der Texturerzeugung im Worker (ms), sonst null */
   readonly workerMs: number | null;
 }
@@ -72,9 +77,9 @@ let shared: MaterialLibrary | null = null;
  * @param quality Qualitätsstufe beim ersten Aufbau: auf Mittel/Niedrig werden die Bautexturen mit halber Kantenlänge
  *                hochgeladen (¼ Grafikspeicher); die Bibliothek wird einmal je Sitzung erzeugt.
  */
-export function createMaterialLibrary(quality: 'low' | 'medium' | 'high' = 'high'): MaterialLibrary {
+export function createMaterialLibrary(quality: 'low' | 'medium' | 'high' | 'ultra' = 'high'): MaterialLibrary {
   if (shared) return shared;
-  const scale = quality === 'high' ? 1 : 0.5;
+  const scale = quality === 'high' || quality === 'ultra' ? 1 : 0.5;
   T.setTextureUploadScale(scale);
   // Bautexturen: im Browser im Hintergrund (Worker) – die Materialien entstehen sofort mit leeren Texturen, die
   // Pixel folgen; sonst (Tests, alte Browser, Worker-Fehler) wie bisher im Hauptthread
@@ -82,11 +87,15 @@ export function createMaterialLibrary(quality: 'low' | 'medium' | 'high' = 'high
   const tex = {} as Record<LibraryTextureKey, T.TexturePair>;
   for (const k of LIBRARY_TEXTURE_KEYS) tex[k] = background ? placeholderPair(k) : generateLibraryTexture(k);
   let atlasData: AtlasData | null = null;
+  let detail: Uint8Array | null = null;
+  let ground: GroundData | null = null;
   let workerMs: number | null = null;
   const ready: Promise<void> = background
     ? generateInBackground(scale, tex).then(
         (r) => {
           atlasData = r.atlas;
+          detail = r.detail;
+          ground = r.ground;
           workerMs = r.ms;
         },
         () => {
@@ -188,6 +197,12 @@ export function createMaterialLibrary(quality: 'low' | 'medium' | 'high' = 'high
     ready,
     get atlasData() {
       return atlasData;
+    },
+    get detailData() {
+      return detail;
+    },
+    get groundData() {
+      return ground;
     },
     get workerMs() {
       return workerMs;

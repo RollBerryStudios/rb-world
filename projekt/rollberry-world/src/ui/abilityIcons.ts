@@ -1,10 +1,10 @@
 /**
- * Symbole der Heldenfähigkeiten (Tasten 1–4) und der Fähigkeits-Gegenstände (Tasten 5–8) sowie Klassenwappen.
- * Fähigkeiten: einfarbige Glyphen (currentColor) auf einem Siegel in der Farbe ihrer Klasse.
+ * Symbole der Heldenfähigkeiten (Tasten 1–4) und der Fähigkeits-Gegenstände (Tasten 5–8).
+ * Fähigkeiten: einfarbige Glyphen (currentColor) in der Farbe ihrer Klasse.
  * Gegenstände: das farbige Gegenstandssymbol aus icons.ts, sofern der Gegenstand bekannt ist.
  */
 import { ITEM_MAP } from '../data/items';
-import type { ClassId, IconSpec } from '../data/types';
+import type { IconSpec } from '../data/types';
 import { esc, glyph } from './dom';
 import { iconSvg } from './icons';
 
@@ -180,22 +180,4 @@ export function abilityIconHtml(opts: { id: string; icon?: string; kind?: 'abili
   }
   const tint = abilityTint(opts.id, opts.icon);
   return `<span class="ab-icon" style="--ab:${esc(tint)}">${abilityGlyph(opts.id, opts.icon, Math.round(size * 0.62))}</span>`;
-}
-
-// ───────────────────────────── Klassenwappen ─────────────────────────────
-
-/** Darstellung der Klassen in der Oberfläche (Farbe und Symbol – unabhängig von den Spieldaten) */
-export const CLASS_STYLE: Record<ClassId, { color: string; icon: IconSpec }> = {
-  fighter: { color: '#d8763c', icon: { shape: 'longsword', color: '#c8ccd4', accent: '#8a2a1e' } },
-  wizard: { color: '#7f9cf0', icon: { shape: 'staff', color: '#7a5434', accent: '#8fb0ff' } },
-  rogue: { color: '#a98fd6', icon: { shape: 'dagger', color: '#c8ccd4', accent: '#3a2a4a' } },
-  cleric: { color: '#e8c050', icon: { shape: 'holy_symbol', color: '#e8c050', accent: '#fff4c0' } },
-  ranger: { color: '#7fbf5a', icon: { shape: 'bow', color: '#9a6a38', accent: '#4a6a2a' } },
-  bard: { color: '#e886b8', icon: { shape: 'lute', color: '#b07a40', accent: '#e886b8' } },
-};
-
-/** Klassenwappen als HTML (Symbol auf dunklem Grund in Klassenfarbe) */
-export function classEmblemHtml(id: ClassId, size = 40): string {
-  const st = CLASS_STYLE[id] ?? CLASS_STYLE.fighter;
-  return `<span class="cls-emblem" style="--cc:${esc(st.color)};width:${size}px;height:${size}px">${iconSvg(st.icon, Math.round(size * 0.8))}</span>`;
 }

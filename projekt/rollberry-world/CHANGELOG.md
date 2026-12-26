@@ -3,6 +3,108 @@
 Alle nennenswerten Änderungen, neueste zuerst. Zahlen und Messwerte stehen ausführlich in
 [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md).
 
+## 3.5.0 – 26. Dezember 2026: Neue Oberfläche
+
+Menüs, Gespräche, Anzeige und alle Fenster sind neu gebaut: weniger Elemente, größere Schrift, keine Rahmen, Holzleisten und
+Zierschriften mehr. Welt, Figuren, Aufträge und Spielstände sind unverändert.
+
+**Gestaltung**
+
+- **Eine Linie für alles:** dunkler Schiefer, helle Schrift, ein heller Balken für das Ausgewählte. Gelb bleibt Zielen, Aufträgen
+  und besonderen Antworten vorbehalten.
+- **Neue Schrift „Bricolage Grotesque“** für die Bedienung; Gesprochenes und Lesetexte bleiben in „Alegreya“.
+
+**Gespräche**
+
+- Links Name und Text, rechts die Antworten, ohne Kasten auf einem dunklen Verlauf am unteren Rand.
+- Statt vieler Symbole ein Wort: „Handel“ oder „Auftrag“ hinter der Antwort, Talent oder Volk davor. Gesperrte Antworten nennen
+  darunter den Grund.
+
+**Anzeige im Spiel**
+
+- Links unten das Leben, Ausdauer und Wirkungen nur bei Bedarf, Gold nur kurz bei Änderung. Porträt, Name und Erfahrungsbalken sind
+  aus der Anzeige verschwunden und stehen im Fenster „Held“, Uhrzeit und Ort in der Kopfzeile der Fenster. Die Zeile mit den Tasten
+  entfällt; alle Tasten stehen unter „Steuerung“ (F1).
+- Die Leiste zeigt nur noch, was sich benutzen lässt, keine gesperrten Plätze.
+- Der verfolgte Auftrag steht mit Entfernung unter der Übersichtskarte.
+- Der **Kompass ist ausgeschaltet**, auch bei bestehenden Einstellungen. Einschalten: Einstellungen → Anzeige.
+
+**Fenster und Menüs**
+
+- **Inventar, Held, Tagebuch und Karte** wechseln direkt untereinander, in der Kopfzeile oder mit I, C, J und M.
+- Die eigene Figur steht freigestellt und größer im Inventar und im Fenster „Held“.
+- **Handel** ist eine Liste mit den Reitern „Kaufen“ und „Verkaufen“ statt drei Spalten.
+- **Heldenerschaffung** mit einer Reihe von Schritten und immer nur einem Hauptknopf; die Bühne passt farblich zur Oberfläche, die
+  Figur ist größer im Bild.
+- Hauptmenü, Pause, Spielstände, Einstellungen, Steuerung, Truhen, Schriftstücke und Stufenaufstieg folgen derselben Linie.
+- **Pfeiltasten und Controller** bedienen jetzt auch Heldenerschaffung, Einstellungen und Spielstände; links und rechts verstellen
+  Regler und Auswahllisten, der rechte Stick dreht die Figur in der Heldenerschaffung.
+- Die Zeichen über Kreaturen („!“, „?“) passen zur neuen Gestaltung und werden aus der Nähe nicht mehr riesig.
+
+**Behoben**
+
+- **Controller:** In Menüs und Fenstern gingen kurze Tastendrücke verloren, weil das Spiel den Controller dort nur fünfmal je
+  Sekunde abfragte.
+- **Silberstollen:** Übersichtskarte, Karte und Entfernung zum Ziel gingen dort von der Mitte des Dorfs aus, jetzt vom Eingang des
+  Stollens. In den Obergeschossen von Taverne und Rathaus war es ebenso.
+- Lagen zwei Stapel desselben Gegenstands im Inventar, waren beide markiert.
+
+## 3.4.0 – 26. Dezember 2026: Licht und Material
+
+Metall, Holz und Stein sahen sich bisher zu ähnlich, weil nichts im Spiel seine Umgebung spiegelte. Diese Version ändert Licht und
+Oberflächen und behebt drei Bildfehler. Modelle, Inhalt, Aufträge und Spielstände sind unverändert; alles entsteht weiterhin im
+Browser, das Spiel bleibt eine Datei.
+
+**Neue Stufe „Ultra“**
+
+- Wählbar unter Einstellungen → Grafik, gedacht für eigenständige Grafikkarten. „Automatisch“ schaltet sie nie von selbst ein.
+- **Feinere Schatten** rund um die Figur, zusätzlich zur bisherigen Schattenkarte.
+- **Licht, das zurückkommt:** Wände, Böden und Möbel geben ihre Farbe an die Umgebung ab, Ecken werden dunkler.
+- **Dunst mit Lichtbahnen** im Freien, am deutlichsten bei tiefer Sonne.
+- **Ruhigere Kanten:** Jedes Bild wird mit den vorigen verrechnet. Regen und Funken bleiben davon ausgenommen.
+- **Gespräche:** Das Gesichtslicht kommt von der Seite und wirft Schatten, dadurch bekommen Gesichter Form.
+- **Nasses Pflaster** spiegelt die Laternen.
+
+**Licht und Oberflächen („Hoch“ und „Ultra“)**
+
+- **Spiegelung der Umgebung:** im Freien der Himmel samt Wolken, in Räumen der Raum selbst. Das betrifft Metall, Glas, poliertes
+  Holz, Haut, Haar und Augen.
+- **Feine Struktur auf Bauflächen:** Holzmaserung, Steinkorn, Putz, Gewebe und Metall haben eigene Karten für Relief und Glanz.
+- **Kettenhemden** zeigen aus der Nähe Ringe (alle Stufen); vorher glänzten sie wie glattes Blech.
+
+**Boden (alle Stufen)**
+
+- **Neues Pflaster** aus einzelnen Steinen in Reihen. Am Rand stehen Steine einzeln im Gras; vorher verlief die Kante wie Nebel.
+- Wiese, Erde und Wege sind auf „Hoch“ und „Ultra“ aus der Nähe schärfer. Kleine Blüten ersetzen die weißen Flecken der Wiese.
+
+**Behoben**
+
+- **Überstrahlte Gesichter** in Innenräumen, am deutlichsten bei Berthold und Aldric.
+- **Helle Schlitze im Regal** hinter Berthold: Zwischen den Brettern schien die Wand durch.
+- **Schwarze Runensteine** an der Alten Warte. Der Fehler trat nur in zwei älteren Chromium-Fassungen auf, nicht in Chrome 159, Edge
+  159 und Firefox 153.
+- **Kreuzmuster auf Haut und Putz** in den Schatten auf „Hoch“.
+- **Goldener Krug:** ein weißer, flimmernder Streifen an der Tür zum Nebenraum, ein weißes Rechteck unter der Decke und Bierschaum,
+  der leuchtete.
+- Eine waagrechte Kante auf der goldenen Sonne im Tempel.
+- Auf „Niedrig“ ein weißer Spalt über dem Regal hinter Berthold: Vereinfachte Balken waren etwas zu kurz.
+
+**Kosten**
+
+Grafikzeit je Bild in Millisekunden, 2560×1440, RTX 5060 Ti, 3.3.0 → 3.4.0 im selben Lauf:
+
+| Szene | Niedrig | Mittel | Hoch | Ultra (neu) |
+|---|---|---|---|---|
+| Markt, Mittag | 1,7 → 1,6 | 2,9 → 3,0 | 4,3 → 4,2 | 4,9 |
+| Markt, Rundblick | 1,4 → 1,4 | 2,7 → 2,8 | 3,9 → 4,0 | 4,4 |
+| Markt, Nacht mit Gewitter | 1,4 → 1,4 | 2,7 → 2,7 | 3,7 → 3,6 | 4,6 |
+| Wolfsbau | 0,6 → 0,6 | 1,5 → 1,6 | 2,9 → 3,1 | 3,9 |
+| Taverne, abends | 0,7 → 0,7 | 1,4 → 1,4 | 2,0 → 2,0 | 2,9 |
+| Silberstollen | 1,9 → 1,8 | 2,4 → 2,4 | 2,7 → 2,9 | 2,8 |
+
+Für 60 Bilder/s stehen 16,7 ms zur Verfügung. „Niedrig“ und „Mittel“ kosten so viel wie vorher (Unterschiede bis 0,1 ms), „Hoch“ bis zu
+0,2 ms mehr. Im Gespräch im Freien braucht „Ultra“ bis zu 7,1 ms. Schwächere Grafikkarten sind nicht gemessen.
+
 ## 3.3.0 – 26. Dezember 2026: Finger, Haare und Umhänge in Bewegung
 
 Seit 3.2 waren alle Modelle neu, aber Finger, Haare und Umhänge blieben steif. Diese Version bringt sie in Bewegung.

@@ -58,7 +58,7 @@ export interface CreatureBuffs {
 
 export interface CreatureHost {
   getState(): GameState | null;
-  getSettings(): { difficulty?: Difficulty; quality?: 'low' | 'medium' | 'high' };
+  getSettings(): { difficulty?: Difficulty; quality?: 'low' | 'medium' | 'high' | 'ultra' };
   readonly scene: THREE.Scene;
   readonly camera: THREE.Camera;
   /** Laufzeit eines Bereichs (World.area(id)) */
@@ -675,9 +675,10 @@ export class CreatureSystem {
     const t = v.markerPop;
     const pop = t < 0.6 ? (t / 0.6) * 1.25 : 1.25 - ((t - 0.6) / 0.4) * 0.25;
     const bob = Math.sin(this.time * 3 + v.bobPhase) * 0.04;
-    const s = 0.34 * pop;
-    v.marker.scale.set(s, s, s);
     v.marker.position.set(c.x, baseY + v.model.dims.height + 0.42 + bob, c.z);
+    // Aus der Nähe nicht größer werden lassen: sonst verdeckt das Zeichen in engen Gängen das halbe Bild
+    const s = 0.34 * pop * Math.min(1, Math.max(0.2, v.marker.position.distanceTo(this.host.camera.position) / 5));
+    v.marker.scale.set(s, s, s);
   }
 
   private createView(c: SimCreature): void {

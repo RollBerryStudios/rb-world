@@ -11,23 +11,24 @@ import type { AbilityDef, BackgroundDef, ClassDef, ClassId, RaceId, TalentId } f
 import type { ActionResult } from '../systems/state';
 import type { HeroSheetUI, NewCharacterHero } from './api';
 import type { UICtx } from './ctx';
-import { CLASS_STYLE, abilityIconHtml, classEmblemHtml } from './abilityIcons';
-import { esc, glyph, goldHtml, h, itemTipHtml, setRichTip } from './dom';
-import { STAT_INFO, STAT_MAX, protectionTipHtml, termTipHtml } from './glossary';
+import { abilityIconHtml } from './abilityIcons';
+import { dots } from './character';
+import { esc, goldHtml, h, itemTipHtml, setRichTip } from './dom';
+import { STAT_INFO, STAT_MAX, termTipHtml } from './glossary';
 import { SUGGESTED_BACKGROUND, classAbilities, fmtCooldown, ownedTalents, startStats } from './heroData';
 import { iconSvg } from './icons';
 
 export type HeroStep = 'class' | 'background' | 'talent' | 'summary';
 
-export const HERO_STEPS: { id: HeroStep; label: string; tip: string }[] = [
-  { id: 'class', label: 'Klasse', tip: 'Kämpfer, Magier, Schurke, Kleriker, Waldläufer oder Barde' },
-  { id: 'background', label: 'Hintergrund', tip: 'Woher du kommst: Talente und ein besonderes Merkmal' },
-  { id: 'talent', label: 'Talent', tip: 'Menschen wählen ein zusätzliches Talent' },
-  { id: 'summary', label: 'Dein Held', tip: 'Alles auf einen Blick' },
+export const HERO_STEPS: { id: HeroStep; label: string }[] = [
+  { id: 'class', label: 'Klasse' },
+  { id: 'background', label: 'Hintergrund' },
+  { id: 'talent', label: 'Talent' },
+  { id: 'summary', label: 'Überblick' },
 ];
 
 /** Schritte für ein Volk (Bonustalent nur bei Menschen) */
-export function heroSteps(race: RaceId, withSummary = true): { id: HeroStep; label: string; tip: string }[] {
+export function heroSteps(race: RaceId, withSummary = true): { id: HeroStep; label: string }[] {
   return HERO_STEPS.filter((s) => (s.id !== 'talent' || !!RACE_HERO[race]?.bonusTalent) && (withSummary || s.id !== 'summary'));
 }
 
@@ -39,50 +40,51 @@ function talentTipHtml(id: TalentId, extra?: string): string {
   return `<div class="tip-rule"><div class="tip-rule__title">${esc(t.name)}</div><div class="tip-rule__text">${esc(t.description)}</div>${extra ? `<div class="tip-rule__extra">${esc(extra)}</div>` : ''}</div>`;
 }
 
-/** Talent als Chip (Symbol + Name) mit Tooltip */
-export function talentChip(id: TalentId, opts?: { source?: string; cls?: string }): HTMLElement {
-  const t = TALENT_MAP[id];
-  const el = h('span', { class: `hero-talent ${opts?.cls ?? ''}`, style: { '--tc': t?.color ?? '#c8a24a' } as Record<string, string> }, h('span', { class: 'hero-talent__icon', html: t ? iconSvg({ shape: t.icon, color: t.color }, 18) : '' }), h('span', { class: 'hero-talent__name', text: t?.name ?? id }));
-  setRichTip(el, () => talentTipHtml(id, opts?.source ? `Herkunft: ${opts.source}` : undefined));
+/** Talentnamen als Text, jeder mit Erklärung am Mauszeiger */
+function talentLine(ids: { id: TalentId; source?: string }[]): HTMLElement {
+  const el = h('p', { class: 'hero-line' });
+  ids.forEach((t, i) => {
+    const s = h('span', { class: 'has-tip', text: TALENT_MAP[t.id]?.name ?? t.id });
+    setRichTip(s, () => talentTipHtml(t.id, t.source ? `Von: ${t.source}` : undefined));
+    el.append(...(i ? [', '] : []), s);
+  });
   return el;
 }
 
-function abilityTipHtml(a: AbilityDef): string {
-  return `<div class="tip-ab"><div class="tip-ab__head"><span class="tip-ab__name">${esc(a.name)}</span></div><div class="tip-ab__kind">Fähigkeit · ab Stufe ${a.unlock.level} · Abklingzeit ${esc(fmtCooldown(a.cooldown))}</div><p class="tip-ab__desc">${esc(a.description)}</p></div>`;
+/** Zeile „Bezeichnung – Inhalt“ */
+function line(label: string, ...content: (Node | string)[]): HTMLElement {
+  return h('div', { class: 'hero-row' }, h('span', { class: 'hero-row__label', text: label }), h('div', { class: 'hero-row__content' }, content));
 }
 
-/** Werte als Balken (6 Kästchen), Volksbonus hervorgehoben */
-function statBars(classId: ClassId, race: RaceId, compact = false): HTMLElement {
-  const wrap = h('div', { class: `hero-stats${compact ? ' hero-stats--compact' : ''}` });
-  for (const s of startStats(classId, race)) {
-    const info = STAT_INFO[s.id];
-    const cells = h('span', { class: 'hero-stat__cells' });
-    for (let i = 1; i <= STAT_MAX; i++) cells.appendChild(h('i', { class: `hero-stat__cell${i <= s.base ? ' is-on' : i <= s.total ? ' is-race' : ''}` }));
-    const row = h('div', { class: `hero-stat hero-stat--${s.id}` }, h('span', { class: 'hero-stat__label', text: compact ? info.short : info.label }), cells, compact ? null : h('span', { class: 'hero-stat__num', text: String(s.total) }));
-    if (!compact) {
-      setRichTip(row, () => `<div class="tip-rule"><div class="tip-rule__title">${esc(info.label)} ${s.total}</div><div class="tip-rule__text">${esc(info.text)}</div><div class="tip-rule__extra">Klasse ${s.base}${s.race ? ` · Volk +${s.race}` : ''}</div></div>`);
-    }
-    wrap.appendChild(row);
-  }
-  return wrap;
-}
-
-function sec(title: string | Node, ...children: (Node | null)[]): HTMLElement {
-  return h('section', { class: 'hero-sec' }, h('h3', { class: 'hero-sec__title' }, title), ...children);
-}
-
-/** Kleine Gegenstandsreihe (Startausrüstung, Gepäck) */
-function itemRow(ids: { id: string; qty?: number }[], gold?: number): HTMLElement {
-  const row = h('div', { class: 'hero-kit' });
-  for (const it of ids) {
-    const def = ITEM_MAP[it.id];
-    if (!def) continue;
-    const ic = h('span', { class: 'hero-kit__item', html: iconSvg(def.icon, 30) }, it.qty && it.qty > 1 ? h('span', { class: 'hero-kit__qty', text: `×${it.qty}` }) : null);
-    setRichTip(ic, () => itemTipHtml(it.id, { qty: it.qty }));
-    row.appendChild(ic);
-  }
-  if (gold) row.appendChild(h('span', { class: 'hero-kit__gold', html: `+ ${goldHtml(gold, 14)}` }));
+function statLine(label: string, value: number, max: number, tip: () => string): HTMLElement {
+  const row = h('span', { class: 'hero-stat' }, h('span', { text: label }), dots(value, max), h('b', { text: String(value) }));
+  setRichTip(row, tip);
   return row;
+}
+
+/** Fähigkeit mit Symbol, Name, Zeitpunkt und Beschreibung */
+function abilityLine(a: { id: string; icon?: string; name: string; description: string }, when: string, later = false): HTMLElement {
+  return h(
+    'div',
+    { class: `csh__abil${later ? ' is-locked' : ''}` },
+    h('span', { class: 'csh__abilicon', html: abilityIconHtml({ id: a.id, icon: a.icon, size: 50 }) }),
+    h('div', {}, h('div', { class: 'csh__abilhead' }, h('span', { class: 'csh__itemname', text: a.name }), h('span', { class: 'csh__meta', text: when })), h('p', { class: 'csh__text', text: a.description })),
+  );
+}
+
+const h4 = (text: string): HTMLElement => h('h4', { class: 'csh__h', text });
+
+/** Gegenstände der Startausrüstung als Text */
+function kitLine(ids: { id: string; qty?: number }[], gold?: number): HTMLElement {
+  const el = h('p', { class: 'hero-line' });
+  const known = ids.filter((it) => ITEM_MAP[it.id]);
+  known.forEach((it, i) => {
+    const s = h('span', { class: 'has-tip', text: `${it.qty && it.qty > 1 ? `${it.qty}× ` : ''}${ITEM_MAP[it.id].name}` });
+    setRichTip(s, () => itemTipHtml(it.id, { qty: it.qty }));
+    el.append(...(i ? [', '] : []), s);
+  });
+  if (gold) el.append(known.length ? ', ' : '', h('span', { html: goldHtml(gold, 16) }));
+  return el;
 }
 
 // ───────────────────────────── Auswahl ─────────────────────────────
@@ -180,103 +182,63 @@ export class HeroBuilder {
   // ───────────── Schritt: Klasse ─────────────
 
   renderClass(host: HTMLElement): void {
-    const grid = h('div', { class: 'hero-classes', role: 'radiogroup', 'aria-label': 'Klasse' });
+    const grid = h('div', { class: 'opts opts--2', role: 'radiogroup', 'aria-label': 'Klasse' });
     for (const c of CLASSES) {
       const active = c.id === this.hero.classId;
-      const abil = h('span', { class: 'hero-class__abils' });
-      for (const a of classAbilities(c.id)) {
-        const ic = h('span', { class: 'hero-class__abil', html: abilityIconHtml({ id: a.id, size: 22 }) });
-        setRichTip(ic, () => abilityTipHtml(a));
-        abil.appendChild(ic);
-      }
-      const card = h(
-        'button',
-        { class: `hero-class${active ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-checked': active ? 'true' : 'false', style: { '--cc': CLASS_STYLE[c.id]?.color ?? c.color } as Record<string, string> },
-        h('span', { class: 'hero-class__top' }, h('span', { class: 'hero-class__emblem', html: classEmblemHtml(c.id, 40) }), h('span', { class: 'hero-class__titles' }, h('span', { class: 'hero-class__name', text: c.name }), h('span', { class: 'hero-class__talents', text: c.talents.map((t) => TALENT_MAP[t]?.name ?? t).join(' · ') }))),
-        h('span', { class: 'hero-class__play', text: c.playstyle }),
-        statBars(c.id, this.race, true),
-        abil,
-      );
-      setRichTip(card.querySelector('.hero-class__talents') as HTMLElement, () => `<div class="tip-rule"><div class="tip-rule__title">Talente: ${esc(c.name)}</div><div class="tip-rule__text">${c.talents.map((t) => esc(TALENT_MAP[t]?.name ?? t)).join(', ')}</div></div>`);
-      card.addEventListener('click', () => this.setClass(c.id));
-      grid.appendChild(card);
+      const b = h('button', { class: `hero-class opt${active ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-checked': active ? 'true' : 'false', 'data-class': c.id, text: c.name });
+      b.addEventListener('click', () => this.setClass(c.id));
+      grid.appendChild(b);
     }
-    host.appendChild(sec('Wähle deine Klasse', grid));
-    host.appendChild(this.classDetail(this.cls));
+    host.append(grid, this.classDetail(this.cls));
   }
 
   private classDetail(c: ClassDef): HTMLElement {
-    const talents = h('div', { class: 'hero-talents' }, ...c.talents.map((t) => talentChip(t, { source: c.name })));
-    const abil = h('ol', { class: 'hero-abils' });
-    for (const a of classAbilities(c.id, this.race)) {
-      const li = h(
-        'li',
-        { class: 'hero-abil' },
-        h('span', { class: 'hero-abil__icon', html: abilityIconHtml({ id: a.id, size: 38 }) }),
-        h('span', { class: 'hero-abil__text' }, h('span', { class: 'hero-abil__head' }, h('b', { class: 'hero-abil__name', text: a.name }), h('span', { class: `hero-abil__lvl${a.unlock.level === 1 ? ' is-now' : ''}`, text: a.unlock.race ? `${RACE_MAP[a.unlock.race]?.name ?? 'Volk'} · Stufe ${a.unlock.level}` : `Stufe ${a.unlock.level}` })), h('span', { class: 'hero-abil__desc', text: a.description })),
-      );
-      abil.appendChild(li);
+    const stats = h('div', { class: 'hero-stats' });
+    for (const s of startStats(c.id, this.race)) {
+      const info = STAT_INFO[s.id];
+      stats.appendChild(statLine(info.label, s.total, STAT_MAX, () => `<div class="tip-rule"><div class="tip-rule__title">${esc(info.label)} ${s.total}</div><div class="tip-rule__text">${esc(info.text)}</div><div class="tip-rule__extra">Klasse ${s.base}${s.race ? `, Volk +${s.race}` : ''}</div></div>`));
     }
     const kitIds = [...Object.values(c.kit.equipment).filter((x): x is string => !!x).map((id) => ({ id })), ...c.kit.items];
-    const hpRow = h('div', { class: 'hero-facts' }, h('span', { class: 'hero-fact', html: `${glyph('heart', 14)}<span>Leben-Bonus</span><b>+${c.hpBonus}</b>` }));
-    setRichTip(hpRow.firstElementChild as HTMLElement, () => termTipHtml('hp', `Die Klasse ${c.name} bringt ${c.hpBonus} zusätzliche Leben mit.`));
-    const prot = Object.values(c.kit.equipment).reduce((n, id) => n + (id ? ITEM_MAP[id]?.stats?.armor ?? 0 : 0), 0);
-    if (prot > 0) {
-      const p = h('span', { class: 'hero-fact', html: `${glyph('shield', 14)}<span>Schutz der Ausrüstung</span><b>${prot}</b>` });
-      setRichTip(p, () => protectionTipHtml(prot));
-      hpRow.appendChild(p);
-    }
     return h(
       'div',
-      { class: 'hero-detail parch', style: { '--cc': CLASS_STYLE[c.id]?.color ?? c.color } as Record<string, string> },
-      h('div', { class: 'hero-detail__head' }, h('span', { class: 'hero-detail__emblem', html: classEmblemHtml(c.id, 52) }), h('span', { class: 'hero-detail__titles' }, h('span', { class: 'hero-detail__name', text: c.name }), h('span', { class: 'hero-detail__play', text: c.playstyle }))),
-      h('p', { class: 'hero-detail__desc', text: c.description }),
-      h('h4', { class: 'hero-detail__h', text: 'Werte zu Beginn' }),
-      statBars(c.id, this.race),
-      hpRow,
-      h('h4', { class: 'hero-detail__h', text: 'Talente der Klasse' }),
-      talents,
-      h('h4', { class: 'hero-detail__h', text: 'Fähigkeiten' }),
-      abil,
-      h('h4', { class: 'hero-detail__h', text: 'Startausrüstung' }),
-      itemRow(kitIds),
+      { class: 'hero-detail' },
+      h('h3', { class: 'hero-detail__name', text: c.name }),
+      h('p', { class: 'csh__read', text: c.description }),
+      stats,
+      line('Talente', talentLine(c.talents.map((id) => ({ id })))),
+      line('Ausrüstung', kitLine(kitIds)),
+      h4('Fähigkeiten'),
+      ...classAbilities(c.id, this.race).map((a) => abilityLine(a, a.unlock.level === 1 ? 'von Anfang an' : `ab Stufe ${a.unlock.level}`, a.unlock.level > 1)),
     );
   }
 
   // ───────────── Schritt: Hintergrund ─────────────
 
   renderBackground(host: HTMLElement): void {
-    const grid = h('div', { class: 'hero-bgs', role: 'radiogroup', 'aria-label': 'Hintergrund' });
+    const grid = h('div', { class: 'opts opts--2', role: 'radiogroup', 'aria-label': 'Hintergrund' });
     for (const b of BACKGROUNDS) {
       const active = b.id === this.hero.background;
-      const card = h(
-        'button',
-        { class: `hero-bg${active ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-checked': active ? 'true' : 'false', style: { '--bc': b.color } as Record<string, string> },
-        h('span', { class: 'hero-bg__icon', html: iconSvg({ shape: b.icon, color: b.color }, 30) }),
-        h('span', { class: 'hero-bg__text' }, h('span', { class: 'hero-bg__name', text: b.name }), h('span', { class: 'hero-bg__talents', text: b.talents.map((t) => TALENT_MAP[t]?.name ?? t).join(' · ') })),
-      );
-      if (SUGGESTED_BACKGROUND[this.hero.classId] === b.id) card.appendChild(h('span', { class: 'hero-bg__hint', text: 'passt', tip: `Passt gut zu ${this.cls.name}` }));
-      card.addEventListener('click', () => this.setBackground(b.id));
-      grid.appendChild(card);
+      const el = h('button', { class: `hero-bg opt${active ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-checked': active ? 'true' : 'false', 'data-bg': b.id, text: b.name });
+      el.addEventListener('click', () => this.setBackground(b.id));
+      grid.appendChild(el);
     }
-    host.appendChild(sec('Woher kommst du?', grid));
+    host.appendChild(grid);
     const bg = BACKGROUND_MAP[this.hero.background];
     if (bg) host.appendChild(this.backgroundDetail(bg));
   }
 
   private backgroundDetail(b: BackgroundDef): HTMLElement {
     const owned = new Set<TalentId>(this.cls.talents);
+    const dup = b.talents.filter((t) => owned.has(t)).map((t) => TALENT_MAP[t]?.name ?? t);
     return h(
       'div',
-      { class: 'hero-detail parch', style: { '--cc': b.color } as Record<string, string> },
-      h('div', { class: 'hero-detail__head' }, h('span', { class: 'hero-detail__emblem hero-detail__emblem--bg', html: iconSvg({ shape: b.icon, color: b.color }, 40) }), h('span', { class: 'hero-detail__titles' }, h('span', { class: 'hero-detail__name', text: b.name }))),
-      h('p', { class: 'hero-detail__desc', text: b.description }),
-      h('h4', { class: 'hero-detail__h', text: 'Talente' }),
-      h('div', { class: 'hero-talents' }, ...b.talents.map((t) => talentChip(t, { source: b.name, cls: owned.has(t) ? 'is-dup' : '' }))),
-      b.talents.some((t) => owned.has(t)) ? h('p', { class: 'hero-note', html: `${glyph('info', 13)}<span>Manches kannst du durch deine Klasse schon – doppelt zählt einfach.</span>` }) : null,
-      h('div', { class: 'hero-feature' }, h('span', { class: 'hero-feature__icon', html: glyph('star', 16) }), h('span', {}, h('b', { text: b.feature.name }), h('span', { text: ` – ${b.feature.description}` }))),
-      h('h4', { class: 'hero-detail__h', text: 'Im Gepäck' }),
-      itemRow(b.items, b.gold),
+      { class: 'hero-detail' },
+      h('h3', { class: 'hero-detail__name', text: b.name }),
+      h('p', { class: 'csh__read', text: b.description }),
+      line('Talente', talentLine(b.talents.map((id) => ({ id })))),
+      line('Im Gepäck', kitLine(b.items, b.gold)),
+      line(b.feature.name, h('p', { class: 'hero-line', text: b.feature.description })),
+      dup.length ? h('p', { class: 'cr__note', text: `${dup.join(' und ')} hast du schon durch deine Klasse. Doppelt zählt einfach.` }) : null,
     );
   }
 
@@ -284,106 +246,59 @@ export class HeroBuilder {
 
   renderTalent(host: HTMLElement): void {
     if (!this.needsBonusTalent) {
-      host.appendChild(h('p', { class: 'hero-note', text: `${RACE_MAP[this.race]?.plural ?? 'Dein Volk'} bringen ihre Talente schon mit – hier gibt es nichts zu wählen.` }));
+      host.appendChild(h('p', { class: 'cr__note', text: `${RACE_MAP[this.race]?.plural ?? 'Dein Volk'} bringen ihre Talente schon mit – hier gibt es nichts zu wählen.` }));
       return;
     }
     const owned = ownedTalents(this.hero, this.race);
-    const grid = h('div', { class: 'hero-tpick', role: 'radiogroup', 'aria-label': 'Bonustalent' });
+    const grid = h('div', { class: 'opts opts--2', role: 'radiogroup', 'aria-label': 'Talent' });
     for (const t of TALENTS) {
       const has = owned.has(t.id);
       const on = this.hero.bonusTalent === t.id;
-      const b = h(
-        'button',
-        { class: `hero-tpick__opt${on ? ' is-active' : ''}${has ? ' is-owned' : ''}`, type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', disabled: has, style: { '--tc': t.color } as Record<string, string> },
-        h('span', { class: 'hero-tpick__icon', html: iconSvg({ shape: t.icon, color: t.color }, 26) }),
-        h('span', { class: 'hero-tpick__name', text: t.name }),
-        has ? h('span', { class: 'hero-tpick__has', html: glyph('check', 11) }) : null,
-      );
-      setRichTip(b, () => talentTipHtml(t.id, has ? 'Dieses Talent hast du bereits.' : on ? 'Gewählt.' : 'Klicken zum Wählen.'));
+      const b = h('button', { class: `hero-tpick__opt opt${on ? ' is-active' : ''}`, type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', disabled: has, 'data-talent': t.id, text: t.name });
+      setRichTip(b, () => talentTipHtml(t.id, has ? 'Dieses Talent hast du bereits.' : undefined));
       b.addEventListener('click', () => this.setBonusTalent(t.id));
       grid.appendChild(b);
     }
     const chosen = this.hero.bonusTalent ? TALENT_MAP[this.hero.bonusTalent] : undefined;
     host.append(
-      sec('Ein Talent nach Wahl', h('p', { class: 'hero-note hero-note--top', text: 'Menschen sind vielseitig: Wähle ein Talent, das du zusätzlich beherrschst. Talente, die du schon hast, sind abgehakt.' }), grid),
-      chosen
-        ? h('div', { class: 'hero-detail parch hero-detail--talent', style: { '--cc': chosen.color } as Record<string, string> }, h('div', { class: 'hero-detail__head' }, h('span', { class: 'hero-detail__emblem hero-detail__emblem--bg', html: iconSvg({ shape: chosen.icon, color: chosen.color }, 36) }), h('span', { class: 'hero-detail__titles' }, h('span', { class: 'hero-detail__name', text: chosen.name }), h('span', { class: 'hero-detail__play', text: 'Dein Bonustalent' }))), h('p', { class: 'hero-detail__desc', text: chosen.description }))
-        : h('div', { class: 'hero-valid is-info', html: `${glyph('info', 16)}<span>Noch kein Talent gewählt – klicke eines an.</span>` }),
+      h('p', { class: 'cr__note cr__note--top', text: 'Menschen wählen ein zusätzliches Talent. Die grauen beherrschst du schon.' }),
+      grid,
+      chosen ? h('div', { class: 'hero-detail' }, h('h3', { class: 'hero-detail__name', text: chosen.name }), h('p', { class: 'csh__read', text: chosen.description })) : h('p', { class: 'hero-valid', text: 'Noch kein Talent gewählt.' }),
     );
   }
 
-  // ───────────── Schritt: Dein Held ─────────────
+  // ───────────── Schritt: Überblick ─────────────
 
   renderSummary(host: HTMLElement, sheet: HeroSheetUI | null, check: ActionResult, name?: string): void {
-    // fehlende Wahl (Bonustalent) ist ein freundlicher Hinweis, kein Fehler
-    const todo = !check.ok && this.needsBonusTalent && !this.hero.bonusTalent;
-    host.appendChild(
-      check.ok
-        ? h('div', { class: 'hero-valid is-ok', html: `${glyph('check', 16)}<span>Dein Held ist bereit für das Abenteuer.</span>` })
-        : h('div', { class: `hero-valid ${todo ? 'is-info' : 'is-bad'}`, html: `${glyph(todo ? 'info' : 'warn', 16)}<span>${esc(check.reason)}</span>` }),
-    );
+    if (!check.ok) host.appendChild(h('p', { class: 'hero-valid', text: check.reason }));
     if (sheet) host.appendChild(heroSummaryCard(sheet, name));
-    else host.appendChild(h('p', { class: 'hero-note', text: 'Die Vorschau ist gerade nicht verfügbar.' }));
+    else host.appendChild(h('p', { class: 'cr__note', text: 'Die Vorschau ist gerade nicht verfügbar.' }));
   }
 }
 
-// ───────────────────────────── „Dein Held“ (Generator & Einrichtung) ─────────────────────────────
+// ───────────────────────────── Überblick (Erschaffung und Nachrüstung) ─────────────────────────────
 
-/** Kompakte Heldenübersicht: Leben, Werte, Talente mit Herkunft, Fähigkeiten, Besonderheiten */
+/** Der Held auf einen Blick: Leben, Werte, Talente mit Herkunft, Fähigkeiten, Besonderheiten */
 export function heroSummaryCard(s: HeroSheetUI, name?: string, opts?: { keepLevel?: boolean }): HTMLElement {
-  const stats = h('div', { class: 'hero-sum__stats' });
-  const hp = h('div', { class: 'hero-sum__hp' }, h('span', { class: 'hero-sum__hpicon', html: glyph('heart', 22) }), h('span', { class: 'hero-sum__hpval', text: String(s.maxHp) }), h('span', { class: 'hero-sum__hplabel', text: 'Leben' }));
+  const stats = h('div', { class: 'hero-stats' });
+  const hp = h('span', { class: 'hero-stat' }, h('span', { text: 'Leben' }), h('b', { text: String(s.maxHp) }));
   setRichTip(hp, () => termTipHtml('hp'));
   stats.appendChild(hp);
   for (const st of s.stats) {
     const info = STAT_INFO[st.id];
-    const cells = h('span', { class: 'hero-stat__cells' });
-    for (let i = 1; i <= st.max; i++) cells.appendChild(h('i', { class: `hero-stat__cell${i <= st.value - st.fromRace - st.fromLevels ? ' is-on' : i <= st.value ? ' is-race' : ''}` }));
-    const row = h('div', { class: `hero-stat hero-stat--${st.id}` }, h('span', { class: 'hero-stat__label', text: st.label || info?.label || st.id }), cells, h('span', { class: 'hero-stat__num', text: String(st.value) }));
-    setRichTip(row, () => `<div class="tip-rule"><div class="tip-rule__title">${esc(st.label)} ${st.value}</div><div class="tip-rule__text">${esc(st.description || info?.text || '')}</div><div class="tip-rule__extra">Klasse ${st.fromClass}${st.fromRace ? ` · Volk +${st.fromRace}` : ''}${st.fromLevels ? ` · Stufen +${st.fromLevels}` : ''}</div></div>`);
-    stats.appendChild(row);
+    const parts = [`Klasse ${st.fromClass}`, st.fromRace ? `Volk +${st.fromRace}` : '', st.fromLevels ? `Stufen +${st.fromLevels}` : ''].filter(Boolean).join(', ');
+    stats.appendChild(statLine(st.label || info?.label || st.id, st.value, st.max, () => `<div class="tip-rule"><div class="tip-rule__title">${esc(st.label)} ${st.value}</div><div class="tip-rule__text">${esc(st.description || info?.text || '')}</div><div class="tip-rule__extra">${esc(parts)}</div></div>`));
   }
-  const talents = h('div', { class: 'hero-talents' }, ...s.talents.map((t) => talentChip(t.id, { source: t.sources.join(', ') })));
-  const unlocked = s.abilities.filter((a) => a.unlocked);
-  const abil = h('div', { class: 'hero-sum__abils' });
-  for (const a of unlocked) {
-    abil.appendChild(
-      h(
-        'div',
-        { class: 'hero-sum__abil' },
-        h('span', { class: 'hero-abil__icon', html: abilityIconHtml({ id: a.id, icon: a.icon, size: 40 }) }),
-        h('span', { class: 'hero-abil__text' }, h('span', { class: 'hero-abil__head' }, a.key ? h('kbd', { class: 'ui-key', text: a.key }) : null, h('b', { class: 'hero-abil__name', text: a.name }), h('span', { class: 'hero-abil__lvl', text: `alle ${fmtCooldown(a.cooldown)}` })), h('span', { class: 'hero-abil__desc', text: a.description })),
-      ),
-    );
-  }
-  const later = s.abilities.filter((a) => !a.unlocked);
-  if (later.length) {
-    const row = h('div', { class: 'hero-sum__later' }, h('span', { class: 'hero-sum__laterlabel', text: 'Später:' }));
-    for (const a of later) {
-      const def = (ABILITY_MAP as Record<string, AbilityDef | undefined>)[a.id];
-      const el = h('span', { class: 'hero-sum__lateritem', html: `${abilityIconHtml({ id: a.id, icon: a.icon, size: 20 })}<span>${esc(a.name)}</span><small>St. ${a.level}</small>` });
-      setRichTip(el, () => (def ? abilityTipHtml(def) : `<div class="tip-simple">${esc(a.description)}</div>`));
-      row.appendChild(el);
-    }
-    abil.appendChild(row);
-  }
-  const passives = h('div', { class: 'hero-sum__passives' });
-  for (const p of s.passives) passives.appendChild(h('div', { class: 'hero-feature' }, h('span', { class: 'hero-feature__icon', html: glyph('star', 15) }), h('span', {}, h('b', { text: p.name }), h('span', { class: 'hero-feature__src', text: ` (${p.source})` }), h('span', { text: ` – ${p.description}` }))));
+  const abilities = [...s.abilities].sort((a, b) => Number(b.unlocked) - Number(a.unlocked) || a.level - b.level);
   return h(
     'div',
-    { class: 'hero-sum parch', style: { '--cc': CLASS_STYLE[s.classId]?.color ?? '#c8a24a' } as Record<string, string> },
-    h(
-      'div',
-      { class: 'hero-sum__head' },
-      h('span', { class: 'hero-sum__emblem', html: classEmblemHtml(s.classId, 54) }),
-      h('span', { class: 'hero-sum__titles' }, h('span', { class: 'hero-sum__name', text: name?.trim() || s.name || 'Dein Held' }), h('span', { class: 'hero-sum__sub', text: `${s.raceName} · ${s.className} · ${s.backgroundName}` }), opts?.keepLevel ? h('span', { class: 'hero-sum__lvl hero-sum__lvl--keep', text: 'Stufe und Erfahrung bleiben erhalten' }) : h('span', { class: 'hero-sum__lvl', text: `Stufe ${s.level}` })),
-    ),
+    { class: 'hero-detail hero-sum' },
+    h('h3', { class: 'hero-detail__name', text: name?.trim() || s.name || 'Dein Held' }),
+    h('p', { class: 'hero-detail__sub', text: `${s.raceName}, ${s.className}, ${s.backgroundName}${opts?.keepLevel ? '. Stufe und Erfahrung bleiben erhalten.' : ''}` }),
     stats,
-    h('h4', { class: 'hero-detail__h', text: 'Talente' }),
-    talents,
-    h('h4', { class: 'hero-detail__h', text: unlocked.length > 1 ? 'Fähigkeiten' : 'Deine erste Fähigkeit' }),
-    abil,
-    s.passives.length ? h('h4', { class: 'hero-detail__h', text: 'Besonderheiten' }) : null,
-    s.passives.length ? passives : null,
+    line('Talente', talentLine(s.talents.map((t) => ({ id: t.id, source: t.sources.join(', ') })))),
+    ...s.passives.map((p) => line(p.name, h('p', { class: 'hero-line', text: p.description }))),
+    h4('Fähigkeiten'),
+    ...abilities.map((a) => abilityLine(a, a.unlocked ? `alle ${fmtCooldown(a.cooldown)}` : `ab Stufe ${a.level}`, !a.unlocked)),
   );
 }

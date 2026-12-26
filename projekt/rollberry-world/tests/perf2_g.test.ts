@@ -176,6 +176,10 @@ describe('Einstellung „Automatisch“', () => {
     expect(migrateSettings({ quality: 'medium' }).autoQuality).toBe(false);
     expect(migrateSettings({ quality: 'high' }).autoQuality).toBe(true);
     expect(migrateSettings({ quality: 'high', autoQuality: false }).autoQuality).toBe(false);
+    // 3.5: der Kompass ist nach der Umstellung einmalig aus, danach gilt die eigene Wahl
+    expect(migrateSettings({ showCompass: true, autoQuality: true }).showCompass).toBe(false);
+    expect(migrateSettings({ showCompass: true, autoQuality: true, uiVersion: 2 }).showCompass).toBe(true);
+    expect(sanitizeSettings({ showCompass: true }).uiVersion).toBe(2);
     // Auflösen: automatisch → erkannte Stufe, manuell → eigene Wahl
     expect(resolveAutoQuality(sanitizeSettings({ quality: 'high', autoQuality: true })).quality).toBe('medium');
     expect(resolveAutoQuality(sanitizeSettings({ quality: 'high', autoQuality: false })).quality).toBe('high');

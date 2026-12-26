@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { GroundInfo } from './ground';
+import { SLOPE_RANGE } from '../builders/surfaceData';
+import { GROUND_NEAR, GROUND_TILT, groundDetailReady, groundTex } from './groundTex';
 import { terrainDetailTexture } from './textures';
 import type { Quality } from './uniforms';
 
@@ -31,6 +33,7 @@ export const TERRAIN_TILES = 6;
 
 /** Detailmuster je Qualität: Zahl der Maßstäbe, Ausblendbereich (m), Anisotropie */
 const DETAIL: Record<Quality, { scales: 0 | 1 | 2; near: number; far: number; aniso: number }> = {
+  ultra: { scales: 2, near: 40, far: 62, aniso: 16 },
   high: { scales: 2, near: 22, far: 34, aniso: 8 },
   medium: { scales: 1, near: 14, far: 24, aniso: 4 },
   low: { scales: 0, near: 0, far: 0, aniso: 1 },
@@ -133,12 +136,36 @@ const TERRAIN_FRAG_DETAIL = /* glsl */ `
     // LOOK N2 (nur Hoch, nah): Grasfarbe leicht fleckig (gelb-/blaugrün) und feine Blütentupfer in Wiesen
     diffuseColor.rgb *= 1.0 + vec3(0.05, 0.0, -0.06) * (dB.b - 0.5) * vDetail * nearW;
     float fl = vFlora * nearW;
-    if (fl > 0.02) {
+    if (TERRAIN_NEAR == 0 && fl > 0.02) {
       float spot = smoothstep(0.71, 0.77, dA.a) * smoothstep(0.3, 0.6, dB.r);
       vec3 fc = dA.b > 0.62 ? vec3(0.92, 0.78, 0.22) : dA.b < 0.4 ? vec3(0.62, 0.48, 0.86) : vec3(0.93, 0.92, 0.86);
       diffuseColor.rgb = mix(diffuseColor.rgb, fc * 0.75, spot * fl);
     }
     #endif
+  }
+  #endif
+  #if TERRAIN_NEAR
+  // 3.4: Halme, Krume und Kiesel aus der Nähe; wo Gras und Erde sich mischen, entscheidet ihre Höhe
+  float nearG = 1.0 - smoothstep(16.0, 30.0, vTerrD);
+  if (nearG > 0.0) {
+    vec4 gn = groundNear(vTerrXZ);
+    float edge = 4.0 * vDetail * (1.0 - vDetail);
+    float gs = clamp(vDetail + (gn.r - gn.g) * 1.6 * edge, 0.0, 1.0);
+    det += nearG * mix((gn.g - 0.5) * 1.4, (gn.r - 0.5) * 2.1, gs);
+    diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(1.12, 0.96, 0.84), vec3(0.9, 1.05, 0.88), gs), edge * nearG);
+    // Blüten: höchstens eine je Zelle, fünf Blätter und gelbe Mitte
+    float bl = vFlora * nearG;
+    if (bl > 0.02) {
+      vec2 cell = floor(vTerrXZ * 3.6), q = fract(vTerrXZ * 3.6) - 0.5;
+      vec4 r = fract(sin(vec4(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)), dot(cell, vec2(73.7, 157.3)))) * 43758.5453);
+      q -= (r.xy - 0.5) * 0.66;
+      float rad = 0.055 + 0.055 * r.z, d = length(q);
+      float leaf = rad * (0.74 + 0.26 * cos(5.0 * atan(q.y, q.x) + r.w * 6.28)), px = max(fwidth(vTerrXZ.x) + fwidth(vTerrXZ.y), 0.002) * 3.6;
+      vec3 fc = r.z > 0.7 ? vec3(0.86, 0.66, 0.12) : r.z < 0.22 ? vec3(0.44, 0.34, 0.74) : vec3(0.84, 0.83, 0.76);
+      float on = step(r.w, bl * 0.8) * (1.0 - smoothstep(leaf - px, leaf + px, d));
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.72, 0.5, 0.08), fc * (0.72 + 0.28 * d / rad), smoothstep(rad * 0.22, rad * 0.34, d)), on);
+    }
+    terrSl = (gn.ba * 2.0 - 1.00392) * ${SLOPE_RANGE.toFixed(1)} * (1.0 - gs) * nearG;
   }
   #endif
   float detF = 0.70 + 0.62 * det;
@@ -174,6 +201,8 @@ function createTerrainMaterial(q: Quality, detailTex: THREE.DataTexture, mean: T
   const meanU = { value: mean };
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   let cur: Quality = q;
+  /** Nahstruktur nur auf den Stufen mit zwei Maßstäben */
+  const near = () => (DETAIL[cur].scales > 1 && groundDetailReady() ? 1 : 0);
   const apply = (nq: Quality) => {
     cur = nq;
     const d = DETAIL[nq];
@@ -189,6 +218,7 @@ function createTerrainMaterial(q: Quality, detailTex: THREE.DataTexture, mean: T
     sh.uniforms.uDetailTex = { value: detailTex };
     sh.uniforms.uDetailFar = far;
     sh.uniforms.uDetailMean = meanU;
+    sh.uniforms.uGroundNear = { value: groundTex.detail };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${TERRAIN_VERT_HEAD}`)
       .replace(
@@ -197,11 +227,12 @@ function createTerrainMaterial(q: Quality, detailTex: THREE.DataTexture, mean: T
       )
       .replace('#include <project_vertex>', '#include <project_vertex>\nvTerrD = length(mvPosition.xyz);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TERRAIN_FRAG_HEAD}`)
+      .replace('#include <common>', `#include <common>\n#define TERRAIN_NEAR ${near()}\n${TERRAIN_FRAG_HEAD}vec2 terrSl = vec2(0.0);\n${GROUND_NEAR}${GROUND_TILT}`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#if TERRAIN_NEAR\nnormal = groundTilt(normal, terrSl);\n#endif')
       .replace('#include <color_fragment>', `#include <color_fragment>\n${TERRAIN_FRAG_DETAIL}`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.35;'); // Anteil der Umgebungsverdeckung
   };
-  mat.customProgramCacheKey = () => `nature-terrain-${DETAIL[cur].scales}`;
+  mat.customProgramCacheKey = () => `nature-terrain-${DETAIL[cur].scales}-${near()}`;
   apply(q);
   return { material: mat, setQuality: apply };
 }

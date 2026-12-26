@@ -1,9 +1,16 @@
 /**
- * Hauptmenü über dem lebendigen 3D-Hintergrund.
+ * Hauptmenü über dem lebendigen 3D-Hintergrund: Titel und eine Liste, sonst nichts.
  */
 import type { UICtx } from './ctx';
-import { glyph, h } from './dom';
-import { crestSvg } from './loading';
+import { h } from './dom';
+import { moveFocus } from './modal';
+
+/** Zeile eines Menüs (Hauptmenü, Pause); `key` steht als Taste am Zeilenende */
+export function menuItem(label: string, fn: () => void, key?: string): HTMLButtonElement {
+  const b = h('button', { class: 'mm__item', type: 'button', role: 'menuitem' }, h('span', { text: label }), key ? h('span', { class: 'mm__key', text: key }) : null);
+  b.addEventListener('click', () => fn());
+  return b;
+}
 
 export class MainMenu {
   readonly el: HTMLDivElement;
@@ -20,21 +27,7 @@ export class MainMenu {
     this.el = h(
       'div',
       { class: 'scr-menu' },
-      h('div', { class: 'mm__vignette' }),
-      h(
-        'div',
-        { class: 'mm__column' },
-        h(
-          'div',
-          { class: 'mm__titlebox' },
-          h('div', { class: 'mm__crest', html: crestSvg(92) }),
-          h('h1', { class: 'mm__title', 'aria-label': 'RollBerry World – Die Chroniken von Eichenfurt' }, h('span', { class: 'mm__title-big', text: 'RollBerry World' }), h('span', { class: 'mm__title-small mm__title-sub', text: 'Die Chroniken von Eichenfurt' })),
-          h('div', { class: 'mm__tagline', text: 'Völker, Klassen und Abenteuer im Tal des Silberlaufs' }),
-        ),
-        h('div', { class: 'ui-divider ui-divider--gold mm__divider' }),
-        this.list,
-        this.msg,
-      ),
+      h('div', { class: 'mm__column' }, h('h1', { class: 'mm__title', text: 'RollBerry World' }), h('p', { class: 'mm__sub', text: 'Die Chroniken von Eichenfurt' }), this.list, this.msg),
       this.version,
     );
     this.el.style.display = 'none';
@@ -45,9 +38,6 @@ export class MainMenu {
     this.visible = true;
     this.busy = false;
     this.el.style.display = '';
-    this.el.classList.remove('is-in');
-    void this.el.offsetWidth;
-    this.el.classList.add('is-in');
     this.render();
   }
 
@@ -57,50 +47,39 @@ export class MainMenu {
     this.clearError();
   }
 
+  onKey(e: KeyboardEvent): boolean {
+    return moveFocus(this.list, e.key);
+  }
+
   render(): void {
     const api = this.ctx.api;
     this.version.textContent = `Version ${api.version}`;
-    this.list.replaceChildren();
     let hasContinue = false;
     try {
       hasContinue = api.hasContinue();
     } catch {
       hasContinue = false;
     }
-    if (hasContinue) this.list.appendChild(this.item('Fortsetzen', 'play', () => void this.continueGame(), 'Den zuletzt gespeicherten Spielstand laden', true));
-    this.list.appendChild(this.item('Neues Spiel', 'quill', () => {
-      this.ctx.sound('ui_click');
-      this.onNewGame();
-    }, 'Eine neue Figur erschaffen und das Abenteuer beginnen', !hasContinue));
-    this.list.appendChild(this.item('Laden', 'load', () => {
-      this.ctx.sound('ui_click');
-      this.ctx.openSubPanel('saves');
-    }, 'Einen gespeicherten Spielstand laden oder importieren'));
-    this.list.appendChild(this.item('Einstellungen', 'gear', () => {
-      this.ctx.sound('ui_click');
-      this.ctx.openSubPanel('settings');
-    }, 'Klang, Grafik und Steuerung anpassen'));
-    this.list.appendChild(this.item('Steuerung', 'help', () => {
-      this.ctx.sound('ui_click');
-      this.ctx.openSubPanel('help');
-    }, 'Tastenbelegung und Hinweise zum Spiel'));
+    this.list.replaceChildren(
+      ...(hasContinue ? [this.item('Fortsetzen', () => void this.continueGame())] : []),
+      this.item('Neues Spiel', () => this.onNewGame()),
+      this.item('Laden', () => this.ctx.openSubPanel('saves')),
+      this.item('Einstellungen', () => this.ctx.openSubPanel('settings')),
+      this.item('Steuerung', () => this.ctx.openSubPanel('help')),
+    );
   }
 
-  private item(label: string, icon: string, fn: () => void, tip: string, primary = false): HTMLButtonElement {
-    const b = h('button', { class: `mm__item${primary ? ' mm__item--primary' : ''}`, type: 'button', role: 'menuitem', tip });
-    b.innerHTML = `<span class="mm__item-icon">${glyph(icon, 18)}</span><span class="mm__item-label"></span>`;
-    (b.querySelector('.mm__item-label') as HTMLElement).textContent = label;
-    b.addEventListener('click', () => {
-      if (this.busy || b.disabled) return;
+  private item(label: string, fn: () => void): HTMLButtonElement {
+    return menuItem(label, () => {
+      if (this.busy) return;
+      this.ctx.sound('ui_click');
       fn();
     });
-    return b;
   }
 
   private async continueGame(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
-    this.ctx.sound('ui_click');
     this.clearError();
     this.setButtonsDisabled(true);
     try {
@@ -120,13 +99,10 @@ export class MainMenu {
 
   showError(text: string): void {
     this.ctx.sound('ui_error');
-    this.msg.innerHTML = `${glyph('warn', 18)}<span></span>`;
-    (this.msg.lastElementChild as HTMLElement).textContent = text;
-    this.msg.classList.add('is-visible');
+    this.msg.textContent = text;
   }
 
   clearError(): void {
-    this.msg.classList.remove('is-visible');
-    this.msg.replaceChildren();
+    this.msg.textContent = '';
   }
 }

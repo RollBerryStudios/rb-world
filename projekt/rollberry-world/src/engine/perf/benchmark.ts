@@ -130,7 +130,7 @@ export interface BenchOptions {
   /** Zeitaufteilung der CPU nach Spielteilen je Szene (Standard ja) */
   parts?: boolean;
   /** Qualitätsstufe nur für diesen Lauf (danach zurück zur Einstellung) */
-  quality?: 'low' | 'medium' | 'high';
+  quality?: 'low' | 'medium' | 'high' | 'ultra';
   /**
    * Dynamische Auflösung eingeschaltet lassen (wie im Spiel; Standard aus = feste Auflösung). Der Bericht nennt dann
    * je Szene die erreichte Skalierung.

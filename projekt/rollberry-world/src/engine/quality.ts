@@ -125,47 +125,99 @@ export interface QualityProfile {
   characterDetailMax: number;
   /** Partikel-/Regenbudget-Faktor */
   particles: number;
+  /** Umgebungsspiegelung aus Himmel bzw. Raum (envLight.ts): ein Abgriff einer Würfeltextur je Bildpunkt */
+  environment: boolean;
+  /** Feinstruktur der Bauflächen (Faser, Korn, Gewebe): ein Abgriff mehr, dafür entfallen zwei für das Relief */
+  surfaceDetail: boolean;
+  /** Schärfe schräg gesehener Bautexturen */
+  anisotropy: number;
+  /**
+   * „Ultra“ (3.4): zweite, feine Schattenkarte rund um die Figur – Kantenlänge und halbe Reichweite (m); 0 = aus.
+   * Schaltet zugleich das Raumlicht mit Richtung ein (lightFx.ts).
+   */
+  nearShadowSize: number;
+  nearShadowExtent: number;
+  /** Lichtabprall und Verdeckung aus dem Bild (post/gi.ts): Abgriffe je Bildpunkt der halben Auflösung; 0 = aus */
+  giSamples: number;
+  /** Dunst mit Lichtbahnen (post/shafts.ts): Schritte je Bildpunkt der halben Auflösung; 0 = aus */
+  shaftSteps: number;
+  /** Kanten über mehrere Bilder beruhigen (post/taa.ts) statt FXAA */
+  taa: boolean;
 }
 
+const HIGH: QualityProfile = {
+  pixelRatioCap: 1.5,
+  pixelRatioFactor: 1,
+  maxPixels: 3_700_000,
+  post: true,
+  hdrFormat: 'half',
+  bloom: true,
+  bloomLevels: 4,
+  bloomMinStrength: 0,
+  msaa: 4,
+  msaaMaxPixelRatio: 1.3,
+  // Standard FXAA: 4× MSAA auf HalfFloat war der größte Einzelposten auf Hoch (Messung: ≈ −40…60 % Bildzeit)
+  fxaa: true,
+  ao: true,
+  aoSamples: 10,
+  dof: true,
+  shadowFilter: 'pcf',
+  shadowMapSize: 2048,
+  shadowDistance: 70,
+  shadowIdleEvery: 4,
+  shadowMoveEvery: 1,
+  shadowSnap: 0,
+  pointLights: 6,
+  drawDistance: 1000,
+  detailDistance: 90,
+  buildingLodDistance: 140,
+  treeLod0: 45,
+  treeLod1: 160,
+  // NATUR 1: dichte Wiese für eigenständige Grafikkarten (≈ 12 Büschel/m² nah statt 5; im Blickfeld ≈ +70 k
+  // Dreiecke). Onboard-Grafik läuft auf Mittel/Niedrig mit den bisherigen Werten.
+  grassDistance: 55,
+  grassDensity: 2.4,
+  characterAnimDistance: 45,
+  characterHideDistance: 100,
+  characterDetailDistance: 14,
+  characterDetailMax: 2,
+  particles: 1,
+  environment: true,
+  surfaceDetail: true,
+  anisotropy: 4,
+  nearShadowSize: 0,
+  nearShadowExtent: 0,
+  giSamples: 0,
+  shaftSteps: 0,
+  taa: false,
+};
+
 const PROFILES: Record<GraphicsQuality, QualityProfile> = {
-  high: {
-    pixelRatioCap: 1.5,
-    pixelRatioFactor: 1,
-    maxPixels: 3_700_000,
-    post: true,
-    hdrFormat: 'half',
-    bloom: true,
-    bloomLevels: 4,
-    bloomMinStrength: 0,
-    msaa: 4,
-    msaaMaxPixelRatio: 1.3,
-    // Standard FXAA: 4× MSAA auf HalfFloat war der größte Einzelposten auf Hoch (Messung: ≈ −40…60 % Bildzeit)
-    fxaa: true,
-    ao: true,
-    aoSamples: 10,
-    dof: true,
-    shadowFilter: 'pcf',
-    shadowMapSize: 2048,
-    shadowDistance: 70,
-    shadowIdleEvery: 4,
-    shadowMoveEvery: 1,
-    shadowSnap: 0,
-    pointLights: 6,
-    drawDistance: 1000,
-    detailDistance: 90,
-    buildingLodDistance: 140,
-    treeLod0: 45,
-    treeLod1: 160,
-    // NATUR 1: dichte Wiese für eigenständige Grafikkarten (≈ 12 Büschel/m² nah statt 5; im Blickfeld ≈ +70 k
-    // Dreiecke). Onboard-Grafik läuft auf Mittel/Niedrig mit den bisherigen Werten.
-    grassDistance: 55,
-    grassDensity: 2.4,
-    characterAnimDistance: 45,
-    characterHideDistance: 100,
-    characterDetailDistance: 14,
-    characterDetailMax: 2,
-    particles: 1,
+  /**
+   * Ultra (3.4): für kräftige eigene Grafikkarten, nur von Hand wählbar. Gleiche Welt wie „Hoch“, dazu feine
+   * Schatten nahe der Figur, Raumlicht mit Richtung und Farbabprall, Dunst mit Lichtbahnen und Kantenglättung über
+   * mehrere Bilder. Rahmen: höchstens 11 ms Grafikzeit bei 2560×1440 auf einer RTX 5060 Ti.
+   */
+  ultra: {
+    ...HIGH,
+    shadowMapSize: 4096,
+    pointLights: 8,
+    detailDistance: 120,
+    buildingLodDistance: 180,
+    treeLod0: 60,
+    grassDistance: 70,
+    grassDensity: 3,
+    characterAnimDistance: 60,
+    characterDetailDistance: 20,
+    characterDetailMax: 4,
+    anisotropy: 16,
+    nearShadowSize: 2048,
+    nearShadowExtent: 13,
+    giSamples: 20,
+    shaftSteps: 20,
+    taa: true,
   },
+  high: HIGH,
   medium: {
     pixelRatioCap: 1.25,
     pixelRatioFactor: 1,
@@ -204,6 +256,14 @@ const PROFILES: Record<GraphicsQuality, QualityProfile> = {
     characterDetailDistance: 9,
     characterDetailMax: 0,
     particles: 0.6,
+    environment: false,
+    surfaceDetail: false,
+    anisotropy: 4,
+    nearShadowSize: 0,
+    nearShadowExtent: 0,
+    giSamples: 0,
+    shaftSteps: 0,
+    taa: false,
   },
   low: {
     pixelRatioCap: 1,
@@ -239,6 +299,14 @@ const PROFILES: Record<GraphicsQuality, QualityProfile> = {
     characterDetailDistance: 0,
     characterDetailMax: 0,
     particles: 0.35,
+    environment: false,
+    surfaceDetail: false,
+    anisotropy: 4,
+    nearShadowSize: 0,
+    nearShadowExtent: 0,
+    giSamples: 0,
+    shaftSteps: 0,
+    taa: false,
   },
 };
 
@@ -248,15 +316,18 @@ export function qualityProfile(q: GraphicsQuality): QualityProfile {
 
 /** Nächstniedrigere Stufe (automatische Qualität); Niedrig bleibt Niedrig */
 export function lowerQuality(q: GraphicsQuality): GraphicsQuality {
-  return q === 'high' ? 'medium' : 'low';
+  return q === 'ultra' ? 'high' : q === 'high' ? 'medium' : 'low';
 }
 
-/** Nächsthöhere Stufe (automatische Anhebung); Hoch bleibt Hoch */
+/** Namen der Stufen in der Oberfläche */
+export const QUALITY_NAME: Record<GraphicsQuality, string> = { low: 'Niedrig', medium: 'Mittel', high: 'Hoch', ultra: 'Ultra' };
+
+/** Nächsthöhere Stufe (automatische Anhebung); Hoch bleibt Hoch – „Ultra“ wählt nur der Spieler selbst */
 export function higherQuality(q: GraphicsQuality): GraphicsQuality {
-  return q === 'low' ? 'medium' : 'high';
+  return q === 'ultra' ? 'ultra' : q === 'low' ? 'medium' : 'high';
 }
 
-/** Rang einer Stufe (Niedrig 0, Mittel 1, Hoch 2) */
+/** Rang einer Stufe (Niedrig 0, Mittel 1, Hoch 2, Ultra 3) */
 export function qualityRank(q: GraphicsQuality): number {
-  return q === 'low' ? 0 : q === 'medium' ? 1 : 2;
+  return q === 'low' ? 0 : q === 'medium' ? 1 : q === 'high' ? 2 : 3;
 }
