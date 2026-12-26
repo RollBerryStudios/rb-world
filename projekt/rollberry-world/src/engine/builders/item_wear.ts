@@ -324,6 +324,16 @@ export function plate(m: Mesh, o: Outline, h: number, c: RGB, x = 0, y = 0, z = 
   m.grid(n, 4, true, (_u, _v, i, j) => [x + o[i % n][0] * K[j] * s, y + H[j] * h, z + o[i % n][1] * K[j] * s], (_u, v) => mul(c, [0.6, 0.8, 1.2, 1, 1.02][Math.round(v * 4)]), true);
 }
 
+/** Ausgesägte Platte mit gerundeter Kante für Umrisse, die nicht sternförmig sind */
+function fret(m: Mesh, o: Outline, h: number, c: RGB, x: number, y: number, z: number): void {
+  const v = o.map(([a, b]) => new THREE.Vector2(a, b));
+  if (THREE.ShapeUtils.isClockWise(v)) v.reverse();
+  const n = v.length;
+  m.grid(n, 1, true, (_u, q, i) => [x + v[i % n].x, y + q * h, z + v[i % n].y], (_u, q) => mul(c, 0.62 + 0.3 * q), true);
+  for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(v, [])) m.tri([x + v[a].x, y + h, z + v[a].y], [x + v[d].x, y + h, z + v[d].y], [x + v[b].x, y + h, z + v[b].y], c);
+  m.tube([...v, v[0]].map((p) => [x + p.x * 0.975, y + h - 0.0006, z + p.y * 0.975] as V3), 0.0013, 5, mul(c, 1.08));
+}
+
 const polar = (n: number, r: (a: number) => number): Outline => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU; return [cos(a) * r(a), sin(a) * r(a)]; });
 
 /** Eichenblatt, Spitze nach +Z */
@@ -371,22 +381,29 @@ export function amuletGeo(kind: Pendant, metal: string, cord: string): THREE.Buf
         for (let i = -1; i <= 1; i++) m.tube([[i * 0.009, 0.0068, 0.028], [i * 0.0125, 0.0072, 0.019]], [0.0032, 0.0008], 4, mul(C, 1.05));
         break;
       case 'fox': {
-        const face: Outline = [[0, 0.036], [-0.007, 0.03], [-0.013, 0.014], [-0.028, 0.004], [-0.031, -0.01], [-0.03, -0.036], [-0.014, -0.021], [0, -0.018], [0.014, -0.021], [0.03, -0.036], [0.031, -0.01], [0.028, 0.004], [0.013, 0.014], [0.007, 0.03]];
-        plate(m, face, 0.007, C, 0, 0, z, 0.35);
-        for (const s of [1, -1]) {
-          plate(m, ([[0.002, 0.026], [0.012, 0.011], [0.025, 0.0015], [0.02, -0.004], [0.008, 0.004]] as Outline).map(([x, q]) => [x - 0.013, q - 0.008] as [number, number]).map(([x, q]) => [s * x, q] as [number, number]).sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0])), 0.0022, rgb('#efe4d0'), s * 0.013, 0.0065, z + 0.008);
-          m.tube([[s * 0.0075, 0.0098, z - 0.003], [s * 0.016, 0.0092, z - 0.0075]], [0.0022, 0.0016], 5, rgb('#1c120c'));
-          m.tube([[s * 0.0215, 0.0078, z - 0.0145], [s * 0.0262, 0.0074, z - 0.028]], [0.0035, 0.0006], 4, rgb('#3a2018'));
-        }
-        plate(m, polar(8, () => 0.0042), 0.003, rgb('#1c120c'), 0, 0.007, z + 0.03, 0.4);
+        // geschnitzter, sitzender Fuchs aus Eschenholz (von der Seite), mit Kerben für Keule, Rute und Fell
+        const f = 0.00115, L = mixc(C, [1, 1, 1], 0.3);
+        const fox: Outline = ([[22, -12.5], [13, -19], [12, -31], [7, -23], [2, -30], [-1, -18], [-6, -8], [-13, 3], [-16.5, 11], [-18, 19], [-23.5, 13], [-26, -2], [-34, 5], [-37.5, 15], [-33, 26], [-26, 30.5], [-18, 31], [14, 31], [13, 26.4], [9, 25.6], [8.4, 12], [10.6, 5], [9, -5], [16, -8]] as Outline).map(([a, b]) => [a * f, b * f]);
+        fret(m, fox, 0.0072, C, 0, 0, z);
+        const cut = (pts: [number, number][], r: number, c: RGB): void => { m.tube(pts.map(([a, b]) => [a * f, 0.0074, z + b * f] as V3), r, 4, c); };
+        cut([[-14, 28], [-14.5, 20], [-10, 14.5], [-3, 13.6], [2.4, 17], [2.6, 23], [0, 28]], 0.0009, D);
+        cut([[3.6, 14], [4.4, 20], [6, 27]], 0.0008, D);
+        cut([[-20, 20], [-26, 18.6], [-32, 24]], 0.0009, D);
+        cut([[10.8, -27], [9.6, -20.5]], 0.0008, D);
+        for (const [a, b, c, e] of [[-8, 0, -11.5, 12], [-3, -5, -6, 8], [-26.6, 4, -30, 14], [2, -12, 0, 2]]) cut([[a, b], [(a + c) / 2 + 0.6, (b + e) / 2], [c, e]], 0.0006, mul(C, 0.7));
+        cut([[8, 0], [6.4, 6], [7, 12]], 0.0022, L);
+        cut([[-27, 0], [-31.6, 8], [-34, 15]], 0.0018, L);
+        for (const [a, b, r] of [[11.4, -14.6, 0.0019], [21, -12.4, 0.0021]]) plate(m, polar(8, () => r), 0.0018, rgb('#1c120c'), a * f, 0.0066, z + b * f, 0.5);
         break;
       }
       case 'company': {
-        plate(m, polar(30, (a) => 0.033 * (1 + (abs(a - 4.4) < 0.12 ? -0.09 : 0))), 0.0042, C, 0, 0, z);
-        m.tube(Array.from({ length: 31 }, (_, i) => { const a = (i / 30) * TAU; return [cos(a) * 0.0295, 0.0046, z + sin(a) * 0.0295] as V3; }), 0.0017, 4, mul(C, 1.2));
-        // fünf Hände/Strahlen, die sich in der Mitte treffen
-        for (let i = 0; i < 5; i++) { const a = -PI / 2 + (i / 5) * TAU; m.tube([[cos(a) * 0.005, 0.0048, z + sin(a) * 0.005], [cos(a) * 0.017, 0.0052, z + sin(a) * 0.017], [cos(a) * 0.024, 0.0046, z + sin(a) * 0.024]], [0.0014, 0.0034, 0.0012], 5, mul(C, 1.12)); }
-        plate(m, polar(10, () => 0.0055), 0.0018, D, 0, 0.0044, z, 0.5);
+        // gelochte Kupfermünze: sieben Kerben, an der achten Stelle sitzt das Loch für das Band
+        plate(m, polar(36, () => 0.033), 0.0042, C, 0, 0, z);
+        m.tube(Array.from({ length: 37 }, (_, i) => { const a = (i / 36) * TAU; return [cos(a) * 0.0312, 0.0046, z + sin(a) * 0.0312] as V3; }), 0.0016, 4, mul(C, 1.2));
+        m.tube(Array.from({ length: 21 }, (_, i) => { const a = (i / 20) * TAU; return [cos(a) * 0.01, 0.0044, z + sin(a) * 0.01] as V3; }), 0.0009, 4, mul(C, 0.75));
+        for (let i = 1; i < 8; i++) { const a = -PI / 2 + (i / 8) * TAU, P = (r: number, q: number, y: number): V3 => [cos(a) * r - sin(a) * q, y, z + sin(a) * r + cos(a) * q]; m.tube([P(0.0145, 0, 0.0043), P(0.02, 0, 0.0046), P(0.0265, 0, 0.0043)], [0.0006, 0.0017, 0.0006], 5, mul(C, 0.28)); m.tube([P(0.0145, 0.0019, 0.0044), P(0.0265, 0.0019, 0.0044)], 0.0006, 3, mul(C, 1.3)); }
+        plate(m, polar(12, () => 0.0052), 0.0012, rgb('#1a100a'), 0, 0.0042, z - 0.0215, 0.2);
+        m.tube([[0, 0.0068, 0.014], [0, 0.0105, z - 0.03], [0, 0.0058, z - 0.0205]], 0.002, 5, K);
         break;
       }
       case 'star':

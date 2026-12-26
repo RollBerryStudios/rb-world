@@ -3,120 +3,9 @@
  * viewBox 0 0 64 64, dunkle Umrisslinie, Hauptfarbe aus `color`, Details aus `accent`
  * (oder einem abgeleiteten Ton), Licht/Schatten über Verläufe mit eindeutigen IDs je Aufruf.
  */
-import type { IconShape, IconSpec } from '../data/types';
-
-// ───────────────────────────── Farbhilfen ─────────────────────────────
-
-type RGB = [number, number, number];
-
-function hexToRgb(hex: string): RGB {
-  let h = (hex || '').trim().replace('#', '');
-  if (h.length === 3) h = h.split('').map((ch) => ch + ch).join('');
-  if (!/^[0-9a-fA-F]{6}$/.test(h)) return [128, 128, 128];
-  const n = parseInt(h, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function rgbToHex([r, g, b]: RGB): string {
-  const c = (v: number): string => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-  return `#${c(r)}${c(g)}${c(b)}`;
-}
-
-function mix(a: string, b: string, t: number): string {
-  const x = hexToRgb(a);
-  const y = hexToRgb(b);
-  return rgbToHex([x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t]);
-}
-
-const lighten = (c: string, t: number): string => mix(c, '#fff8ec', t);
-const darken = (c: string, t: number): string => mix(c, '#0c0604', t);
-
-/** relative Helligkeit 0..1 */
-function lum(c: string): number {
-  const [r, g, b] = hexToRgb(c);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-}
-
-function isGoldish(c: string): boolean {
-  const [r, g, b] = hexToRgb(c);
-  return r > 150 && g > 110 && b < g * 0.75 && r > b + 60;
-}
-
-// ───────────────────────────── Zeichenkontext ─────────────────────────────
-
-interface Ctx {
-  id: string;
-  /** Hauptfarbe / Akzent (roh) */
-  c: string;
-  a: string;
-  /** true, wenn `accent` angegeben wurde */
-  has: boolean;
-  /** hell / dunkel */
-  L: string;
-  D: string;
-  /** Umrisslinie */
-  O: string;
-  /** Verläufe */
-  M: string;
-  A: string;
-  defs: string[];
-}
-
-const SW = 2.3;
-let uid = 0;
-
-function grad(x: Ctx, name: string, top: string, mid: string, bottom: string, diag = true): string {
-  const id = `${x.id}${name}`;
-  const coords = diag ? 'x1="0.15" y1="0" x2="0.85" y2="1"' : 'x1="0" y1="0" x2="0" y2="1"';
-  x.defs.push(`<linearGradient id="${id}" ${coords}><stop offset="0" stop-color="${top}"/><stop offset="0.5" stop-color="${mid}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>`);
-  return `url(#${id})`;
-}
-
-function rgrad(x: Ctx, name: string, inner: string, outer: string, cx = 0.4, cy = 0.35, r = 0.75, innerOp = 1, outerOp = 1): string {
-  const id = `${x.id}${name}`;
-  x.defs.push(`<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${r}"><stop offset="0" stop-color="${inner}" stop-opacity="${innerOp}"/><stop offset="1" stop-color="${outer}" stop-opacity="${outerOp}"/></radialGradient>`);
-  return `url(#${id})`;
-}
-
-/** Verlauf aus einer Grundfarbe */
-function tone(x: Ctx, name: string, base: string, k = 1): string {
-  return grad(x, name, lighten(base, 0.38 * k), base, darken(base, 0.32 * k));
-}
-
-/** Pfad mit Umriss */
-function P(x: Ctx, d: string, fill: string, extra = ''): string {
-  return `<path d="${d}" fill="${fill}" stroke="${x.O}" stroke-width="${SW}" stroke-linejoin="round" stroke-linecap="round"${extra}/>`;
-}
-/** Detail-Linie ohne Umriss */
-function Ln(d: string, color: string, w = 1.4, op = 1, extra = ''): string {
-  return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"${extra}/>`;
-}
-/** Fläche ohne Umriss */
-function F(d: string, fill: string, op = 1): string {
-  return `<path d="${d}" fill="${fill}" opacity="${op}"/>`;
-}
-function Ci(x: Ctx, cx: number, cy: number, r: number, fill: string, outline = true, extra = ''): string {
-  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"${outline ? ` stroke="${x.O}" stroke-width="${SW}"` : ''}${extra}/>`;
-}
-function El(x: Ctx, cx: number, cy: number, rx: number, ry: number, fill: string, outline = true, extra = ''): string {
-  return `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fill}"${outline ? ` stroke="${x.O}" stroke-width="${SW}"` : ''}${extra}/>`;
-}
-function Rc(x: Ctx, rx0: number, ry0: number, w: number, h: number, r: number, fill: string, outline = true, extra = ''): string {
-  return `<rect x="${rx0}" y="${ry0}" width="${w}" height="${h}" rx="${r}" fill="${fill}"${outline ? ` stroke="${x.O}" stroke-width="${SW}"` : ''}${extra}/>`;
-}
-/** Dicker Strich mit Umriss (Seile, Stiele, Henkel) */
-function S2(x: Ctx, d: string, w: number, color: string): string {
-  return `<path d="${d}" fill="none" stroke="${x.O}" stroke-width="${w + SW * 1.6}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-}
-/** Glanzlicht */
-function hi(d: string, w = 2, op = 0.5): string {
-  return Ln(d, '#fffaf0', w, op);
-}
-function g(transform: string, body: string): string {
-  return `<g transform="${transform}">${body}</g>`;
-}
-
-const IRON = '#9aa0a8';
+import type { GoodShape, IconShape, IconSpec } from '../data/types';
+import { Ci, type Ctx, El, F, IRON, Ln, P, Rc, S2, darken, g, grad, hi, isGoldish, lighten, lum, makeCtx, mix, rgrad, tone, wrap } from './iconKit';
+import { GOODS } from './iconGoods';
 
 // ───────────────────────────── Waffen & Schilde ─────────────────────────────
 
@@ -571,9 +460,9 @@ function bottle(x: Ctx): string {
 }
 
 function fish(x: Ctx): string {
-  const fin = tone(x, 'fn', darken(x.c, 0.22));
+  const fin = tone(x, 'fn', x.has ? x.a : darken(x.c, 0.22));
   return P(x, 'M21,23 C25,14.5 34,14 39,22.5 Z', fin) +
-    P(x, 'M24,41.5 L27.5,49 L33,41.5 Z', fin) +
+    P(x, 'M22,41.5 L26,52 L35,41.5 Z M39,38 L44,47 L46.5,38 Z', fin) +
     P(x, 'M5.5,33 C12.5,21 30,17 44,27 L58.5,16.5 C55.5,26 55.5,40 58.5,49.5 L44,38.5 C30,48.5 12.5,45 5.5,33 Z', x.M) +
     F('M7.5,34.5 C16,41.5 30,43.5 43,37.5 C30,40.5 16,40 7.5,34.5 Z', lighten(x.c, 0.45), 0.7) +
     Ln('M16.5,25.5 C19.5,29.5 19.5,36.5 16.5,40.5', x.D, 1.3, 0.75) +
@@ -1126,7 +1015,8 @@ function bones(x: Ctx): string {
 // ───────────────────────────── Verteilung & Export ─────────────────────────────
 
 function draw(shape: IconShape, x: Ctx): string {
-  switch (shape) {
+  if (shape in GOODS) return GOODS[shape as GoodShape](x);
+  switch (shape as Exclude<IconShape, GoodShape>) {
     case 'sword': return sword(x);
     case 'longsword': return longsword(x);
     case 'dagger': return dagger(x);
@@ -1200,10 +1090,6 @@ function draw(shape: IconShape, x: Ctx): string {
     case 'scale_armor': return scaleArmor(x);
     case 'warhammer': return warhammer(x);
     case 'scimitar': return scimitar(x);
-    default: {
-      const missing: never = shape;
-      return missing;
-    }
   }
 }
 
@@ -1216,35 +1102,8 @@ export const ICON_SHAPES: readonly IconShape[] = [
   'barrel', 'fitting', 'candle', 'rope', 'bell',
   'bow', 'crossbow', 'mace', 'spear', 'rapier', 'greatsword', 'warhammer', 'scimitar', 'lute', 'lockpicks', 'holy_symbol',
   'vial', 'ration', 'scale_armor', 'pelt', 'web', 'ore', 'bones',
+  ...(Object.keys(GOODS) as GoodShape[]),
 ];
-
-function makeCtx(color: string, accent: string | undefined): Ctx {
-  const id = `ei${(uid++).toString(36)}_`;
-  const c = rgbToHex(hexToRgb(color));
-  const has = typeof accent === 'string' && /^#?[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(accent.trim());
-  const l = lum(c);
-  const a = has ? rgbToHex(hexToRgb(accent as string)) : l > 0.62 ? darken(c, 0.38) : l < 0.18 ? lighten(c, 0.35) : darken(c, 0.32);
-  const x: Ctx = { id, c, a, has, L: lighten(c, 0.4), D: darken(c, 0.45), O: mix('#120a06', c, 0.12), M: '', A: '', defs: [] };
-  x.M = tone(x, 'm', c);
-  x.A = tone(x, 'a', a);
-  return x;
-}
-
-function wrap(x: Ctx, body: string, size: number): string {
-  const s = Math.max(8, Math.round(Number.isFinite(size) ? size : 48));
-  const sh = `${x.id}sh`;
-  // Version 2.15: jedes Symbol bekommt einen dunklen Tintenrand (liest sich auf Holz wie auf Pergament) und einen
-  // weicheren, tieferen Schatten – ein Filter für alle Zeichnungen statt hundert einzelner Überarbeitungen
-  x.defs.push(
-    `<filter id="${sh}" x="-25%" y="-25%" width="150%" height="158%" color-interpolation-filters="sRGB">` +
-      '<feGaussianBlur in="SourceAlpha" stdDeviation="1.7" result="b"/><feOffset in="b" dy="2.4" result="s"/>' +
-      '<feFlood flood-color="#000000" flood-opacity="0.55"/><feComposite in2="s" operator="in" result="shadow"/>' +
-      '<feMorphology in="SourceAlpha" operator="dilate" radius="1.15" result="d"/>' +
-      '<feFlood flood-color="#1c1009" flood-opacity="0.92"/><feComposite in2="d" operator="in" result="outline"/>' +
-      '<feMerge><feMergeNode in="shadow"/><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge></filter>',
-  );
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs>${x.defs.join('')}</defs><g filter="url(#${sh})">${body}</g></svg>`;
-}
 
 /** Inline-SVG für ein Gegenstandssymbol. */
 export function iconSvg(spec: IconSpec, size = 48): string {

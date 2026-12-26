@@ -114,8 +114,8 @@ export function createInventory(ctx: UICtx): Layer {
   }
 
   function useSound(id: string): 'drink' | 'eat' {
-    const shape = ITEM_MAP[id]?.icon.shape;
-    return shape === 'potion' || shape === 'mug' || shape === 'bottle' ? 'drink' : 'eat';
+    const shape = ITEM_MAP[id]?.icon.shape ?? '';
+    return /^(potion|vial|holy_water|mug|teacup|bottle)/.test(shape) ? 'drink' : 'eat';
   }
 
   function primaryAction(id: string): void {

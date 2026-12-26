@@ -125,7 +125,21 @@ export const EQUIP_SLOTS: EquipSlot[] = ['head', 'body', 'legs', 'feet', 'cloak'
 
 export type EquipmentMap = Partial<Record<EquipSlot, string>>;
 
+/** Eigene Bilder einzelner Gegenstände (gezeichnet in ui/iconGoods.ts) */
+export type GoodShape =
+  | 'hoe' | 'fishing_rod' | 'ladle' | 'torch' | 'battleaxe' | 'longbow' | 'rune_staff' | 'shirt' | 'doublet' | 'coat'
+  | 'dress' | 'vestment' | 'studded' | 'iron_boots' | 'kerchief' | 'amulet_fangs' | 'amulet_leaf' | 'amulet_fox'
+  | 'amulet_company' | 'amulet_star' | 'pendant_oak' | 'amulet_ward' | 'amulet_dawn' | 'potion_grand' | 'potion_cone'
+  | 'potion_drop' | 'holy_water' | 'oil_flask' | 'pouch' | 'smoke_ball' | 'bone_dust' | 'pretzel' | 'sausage'
+  | 'rock_salt' | 'meat' | 'fish_dish' | 'trout_dish' | 'eel_dish' | 'crayfish_soup' | 'dumplings' | 'silver_broth'
+  | 'teacup' | 'pike' | 'eel' | 'crayfish' | 'smoked_fish' | 'moonwort' | 'sage' | 'bracket' | 'fleece' | 'fur_tuft'
+  | 'amber' | 'bead' | 'wedges' | 'rune_wedge' | 'casket' | 'ember_pot' | 'sack' | 'stamp' | 'chalk' | 'dawn_candle'
+  | 'cage_key' | 'wheel_ring' | 'contract' | 'old_letter' | 'rubbing_stone' | 'rubbing_tablet' | 'orders' | 'sketch'
+  | 'spellbook'
+  | 'hide' | 'silver_ore' | 'ingots' | 'trout' | 'knotted_rope';
+
 export type IconShape =
+  | GoodShape
   | 'sword' | 'longsword' | 'dagger' | 'axe' | 'hammer' | 'staff' | 'sickle'
   | 'shield_round' | 'shield_heater' | 'lantern'
   | 'helmet' | 'hood' | 'hat' | 'circlet' | 'cap'

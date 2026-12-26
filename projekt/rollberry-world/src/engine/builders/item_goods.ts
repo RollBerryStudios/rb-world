@@ -955,7 +955,9 @@ export function sigilGeo(color: string): THREE.BufferGeometry {
   return cached(`sigil:${color}`, () => {
     const m = new Mesh(), C = rgb(color), L = mixc(C, [1, 1, 1], 0.45), z0 = -0.045;
     for (const [r, w] of [[0.098, 0.0021], [0.074, 0.0014]]) m.tube(ring(r, 0.0018, 48, 0, z0), w, 4, L);
-    for (const f of [1, -1]) m.tube([0, 1, 2, 3].map((i) => { const a = -f * PI / 2 + (i / 3) * TAU; return [cos(a) * 0.074, 0.0018, z0 + sin(a) * 0.074] as V3; }), 0.0014, 4, C);
+    m.tube([[0, 0.0018, z0 - 0.066], [0, 0.0018, z0 + 0.062]], 0.0017, 4, C);
+    m.tube(Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * PI; return [cos(a) * 0.047, 0.0018, z0 - 0.044 + sin(a) * 0.052] as V3; }), 0.0017, 4, C);
+    m.tube([[-0.023, 0.0018, z0 + 0.034], [0.023, 0.0018, z0 + 0.034]], 0.0015, 4, C);
     for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, ru = RUNES[i % RUNES.length]; m.tube(ru.map(([u, v]) => { const r = 0.079 + v * 0.0135, b = a + (u - 0.3) * 0.17; return [cos(b) * r, 0.0018, z0 + sin(b) * r] as V3; }), 0.0011, 4, L); }
     return m.build();
   });
