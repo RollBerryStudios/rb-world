@@ -1,6 +1,10 @@
 # Fahrplan – Aufwertung von RollBerry World zum Zielbild
 
-Stand: Version 3.2.0, 26. Dezember 2026 (siehe `docs/ABNAHME.md`).
+Stand: Version 3.3.0, 26. Dezember 2026 (siehe `docs/ABNAHME.md`).
+
+**Ziel dieser Runde (3.3):** die neuen Modelle in Bewegung bringen. Erreicht: einzeln bewegte Finger mit echtem Griff,
+Umhänge als Stoff, schwingende Haare und Bärte, Wind. Offen und als Nächstes sinnvoll: Leistung auf echter Hardware messen,
+danach Klang; an den Figuren bleiben lange Roben, die noch starr den Beinen folgen.
 
 **Ziel dieser Runde (3.2):** alles, was noch aus der Fassung 2.x stammte, auf den Stand von 3.0 und 3.1 bringen. Erreicht:
 Innenräume mit Möbeln und Licht, Hände, Waffen, Requisiten, Gruft, Stollen und Alte Warte, alle Gegenstandsmodelle und 75
@@ -110,7 +114,7 @@ Regionen geladen werden können.
 |---|---|---|---|
 | 1 | **Messung auf der Zielhardware** mit dem eingebauten Leistungstest (Einstellungen → Grafik), „Hoch“ in 1080p und 1440p | Seit 3.0 dringender: Software-Rendering zeigt „Hoch“ +19 … +118 % gegen 2.24. Auch die Kosten von 2.2 sind nur unter Software-WebGL gemessen (+10 … +18 % je Bild). Vor weiteren Effekten auf „Hoch“ muss feststehen, wie viel Reserve bleibt. | ½ Tag, braucht den Rechner |
 | 1b | **Ältere Gespräche inhaltlich gegenlesen**: wer weiß was, und ab wann | Die Regeln R1–R15 prüfen Form, Voraussetzungen und Ortsbezug. Dass eine Figur nur weiß, was sie wissen kann, prüft außerhalb der ersten Gespräche noch nichts; die älteren Gespräche sind nicht Satz für Satz neu gelesen. | 1–2 Tage |
-| 2 | **Bewegung der Figuren**: greifende Finger, schwingende Haare und Umhänge | Alle Modelle sind seit 3.2 erneuert; jetzt fallen die festen Fingerposen und die starren Haare am ehesten auf. | 4–6 Tage |
+| 2 | **Lange Roben und Röcke als Stoff** | Umhänge und Haare bewegen sich seit 3.3. Roben folgen weiter starr den Beinen; bei großen Schritten kommen Stiefel und Knie durch. Die Stoffsimulation dafür ist da. | 1–2 Tage |
 | 2b | **Oberfläche, Schritt 4**: Porträts der Gesprächspartner im Tagebuch und im Verlauf, Vorschau der Figur in den Spielständen, Ladebild | Karte, HUD und Heldenvorschau sind seit 2.5/2.6 aufgewertet, die Gegenstandsbilder seit 3.2 neu gezeichnet. | 3–5 Tage |
 | 3 | **Klang**: Raumhall je Innenraum, Schritte je Untergrund, Musik mit Motiven je Ort und für die Hauptgeschichte | Zweitgrößter Hebel für Immersion. Braucht ein Ohr – Änderungen an der Synthese sind ohne Anhören nicht zu beurteilen. | 3–5 Tage |
 | 4 | **Alle Fenster mit dem Controller**: Heldenbogen, Tagebuch, Karte und Einstellungen | Der Controller steuert seit 2.16/2.17 Spiel, Gespräche, Menüs, Inventar und Handel; diese vier Fenster brauchen noch die Maus. Geprüft ist bisher nur mit vorgetäuschtem Gamepad. | 1–2 Tage |

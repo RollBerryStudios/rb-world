@@ -153,3 +153,17 @@ Stand: TypeScript ohne Fehler; 1213 von 1213 Unit-Tests in 68 Suites; Browser-Te
 31 mit Start auf „Hoch“; die Einzeldatei startet ohne Netz als 3.2.0. Geliefert: `spiel/rollberry-world-standalone_3.2.0.html`
 neben den früheren Fassungen und `abnahmeblaetter/ABNAHME_3.2.0.md`. Befunde, Messwerte, angehobene Grenzwerte und offene
 Punkte stehen im Prüfbericht.
+
+## Nachtrag: 3.3.0 – Finger, Haare und Umhänge in Bewegung (26. Dezember 2026)
+
+Auftrag: direkt mit Fingern, Haaren und Umhängen weitermachen. Zuerst entstand eine Prüfbühne für Bildfolgen
+(`dev/motion.html`), denn an Einzelbildern ist Bewegung nicht zu beurteilen. Danach Finger, Umhang, Haare und Bärte, zuletzt Wind.
+
+Entscheidung: In Ruhe steht immer genau die modellierte Form. Dafür werden alle Hindernisse an der Ruhelage geeicht.
+Die ersten Fassungen waren zu wild (waagrecht fliegende Strähnen, hochgerissener Saum); Dämpfung, eine Grenze für den Ausschlag
+und begrenzte Beschleunigung brachten Ruhe hinein. Zwei Fehler fanden erst die neuen Tests, nicht die Bilder: den zappelnden
+Umhang über dem Drachenschwanz und den Pferdeschwanz, der nach dem Anhalten waagrecht stehen blieb.
+
+Stand: TypeScript ohne Fehler; 1226 von 1226 Unit-Tests in 69 Suites; Browser-Test 32 von 32 auf „Niedrig“ und 31 von 31
+mit Start auf „Hoch“; die Einzeldatei startet ohne Netz als 3.3.0. Geliefert: `spiel/rollberry-world-standalone_3.3.0.html`
+neben den früheren Fassungen und `abnahmeblaetter/ABNAHME_3.3.0.md`. Befunde, Messwerte und offene Punkte stehen im Prüfbericht.

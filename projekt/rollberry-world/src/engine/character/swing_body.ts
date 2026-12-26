@@ -38,7 +38,8 @@ export function swingBody(bs: BodySpec, outfit: Outfit): SwingBody {
     );
   }
   if (bs.race.features.tail) {
-    const r = (bs.race.id === 'dragonborn' ? 0.062 : 0.026) * s;
+    // beim Drachenblütigen samt Rückenstacheln
+    const r = (bs.race.id === 'dragonborn' ? 0.086 : 0.028) * s;
     tail.push({ a: B.TAIL1, b: B.TAIL2, ra: r, rb: r * 0.8 }, { a: B.TAIL2, b: B.TAIL3, ra: r * 0.8, rb: r * 0.5 });
   }
   const h = bs.head;

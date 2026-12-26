@@ -1,7 +1,7 @@
 # Prüfbericht – RollBerry World
 
 Dieser Bericht listet ausschließlich Prüfungen, die tatsächlich durchgeführt wurden (Stand: 26. Dezember 2026,
-Version 3.2.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
+Version 3.3.0). Er ist nach Versionen gegliedert, die neueste zuerst: Jeder Abschnitt nennt die Befunde, die
 Prüfungen mit Ergebnis und ausdrücklich das, was **nicht** geprüft oder gemessen wurde. Die Abschnitte ab „Statische Prüfung“ am
 Ende beschreiben den Übergabestand 2.1.0 (10. November 2026) mit seinen Messungen auf echter Hardware. Alle
 automatischen Browser-Prüfungen liefen in Chromium mit Software-Rendering; Firefox und Safari sind ungetestet.
@@ -12,6 +12,74 @@ Das Übergabepaket `rollberry-world.zip` wurde in einem leeren Ordner entpackt u
 Abhängigkeiten geprüft: `npm ci` (48 Pakete, exakt nach `package-lock.json`), `npm run typecheck` ohne Fehler,
 `npm test` 852 von 852 bestanden, `npm run build` erzeugt `dist/` und die Einzeldatei; `dist/index.html` ist
 identisch mit dem mitgelieferten Build.
+
+## Finger, Haare und Umhänge in Bewegung (Version 3.3.0, 26. Dezember 2026)
+
+Anlass: Nach 3.2 waren alle Formen neu, Finger hatten aber feste Posen, Haare und Umhänge waren starr. Inhalt, Spielregeln,
+Hindernisse und Wege sind unverändert. Bild: `docs/bilder/bewegung_330.jpg` (links 3.2.0, rechts 3.3.0).
+
+**Befunde an der alten Fassung und unterwegs**
+
+| Befund | Ursache | Behoben durch |
+|---|---|---|
+| Finger stehen neben dem Griff oder stecken darin | drei Fingerknochen je Hand, feste Posen ohne Bezug zum Gegenstand | 14 Fingerknochen je Hand; der Griff wird aus der gemessenen Dicke gelöst (`hands_grip.ts`); Test über alle Handgrößen und 4,5 bis 32 mm Radius |
+| Umhang steht beim Laufen als steife Fläche ab, die Robe sticht hindurch | ein gemeinsamer Winkel für den ganzen Umhang | Stoff aus 5 × 3 bis 5 × 5 Knoten mit Hindernissen (`swing.ts`, `swing_body.ts`); Test |
+| Schwanz von Drachenblütigen und Tieflingen sticht durch den Umhang | keine Berücksichtigung | der Stoff liegt einseitig auf dem Schwanz; Test |
+| Kinn und Hörner stechen durch die Kapuze, ihre Spitze ist flach und offen | Kapuze kannte nur Hirnschädel, nicht Kinn und Hörner; der oberste Ring blieb offen | Stoff liegt vor dem Kinn, Kuppel oben geschlossen, Platz für Hörner; Bildvergleich an sechs Völkern |
+| Umhang bei Drachenblütigen zappelt im Stehen (unterwegs) | Knoten rutschten auf die Unterseite des Schwanzes und wurden zurückgeworfen | dieselbe einseitige Auflage, ohne Rückstoß; Test |
+| Pferdeschwanz steht nach dem Anhalten waagrecht ab (unterwegs) | die Glättung ließ die modellierte Biegung nicht zu | Grenze richtet sich nach der modellierten Form; Test |
+| Umhang ragt im Liegen als Zipfel nach oben (unterwegs) | Beine drückten den Stoff nach „hinten“, liegend also nach oben | im Liegen zählt nur der Boden; Test |
+
+**Prüfungen**
+
+| Prüfung | Ergebnis |
+|---|---|
+| TypeScript strict | ohne Fehler |
+| Unit-Tests | 1226 von 1226 in 69 Suites, davon 13 neu (`tests/look_3_3_bewegung.test.ts`: Griff, Ruhelage, Laufen und Anhalten, Haar und Bart, Durchdringung bei sechs Völkern, Schwanz, Dehnung bei schnellen Drehungen, groben Zeitschritten und Ortswechsel, Liegen, Wind, Hautgewichte) |
+| Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32 bestanden |
+| Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31 bestanden |
+| Einzeldatei per `file://` auf allen drei Stufen | startet als 3.3.0, keine Konsolenfehler, keine Netzwerkanfrage |
+| Rechenzeit der Simulation (Test in Node, ohne Zeichnen) | 0,06 ms je Bild für eine Figur mit Umhang und langem Haar, 0,02 ms nur mit langem Haar; ferne Figuren rechnen keine Bewegung |
+| Sichtprüfung als Bildfolgen | Umhang im Gehen, Laufen, Anhalten, Drehen, Sitzen, Kampf, Sturz, Schlaf und Wind, auch mit Robe und bei Krummzahn, Skeletthauptmann, Drachenblütigem, Tiefling und Zwerg; langes Haar, Pferdeschwanz, Zopf, Haarknoten und Dutt, Bärte geflochten, lang und gegabelt; Griffe an Waffen, Schilden, Stab, Laterne und Werkzeug |
+
+Zwei bestehende Testdateien sind an das neue Skelett angepasst: `tests/look_f2b.test.ts` erwartet 28 statt 6 Fingerknochen und
+prüft zusätzlich Eltern und Spiegelbild jeder Haltung; `tests/look_f1.test.ts` lässt bei Haaren auch deren eigene Knochen zu.
+Kein Test wurde übersprungen, kein Dreiecks-Grenzwert angehoben. Damit die mittlere Stufe in ihrer alten Grenze bleibt, haben
+Schildbügel und Wappeneiche dort etwas weniger Ecken.
+
+**Messung** (beide Einzeldateien abwechselnd auf demselben Rechner, 960×540, Software-Rendering, Median,
+nach jedem Bild auf das Ende der Grafikarbeit gewartet)
+
+| Szene | Hoch (ms) | Mittel (ms) | Niedrig (ms) | Dreiecke „Hoch“ / „Niedrig“ (Tsd.) |
+|---|---|---|---|---|
+| Markt, Mittag | 514 → 524 (+2 %) | 384 → 377 (−2 %) | 156 → 154 (−1 %) | 1443 → 1443 / 524 → 524 |
+| Gasse, später Nachmittag | 444 → 452 (+2 %) | 321 → 327 (+2 %) | 141 → 140 (−1 %) | 1012 → 1012 / 407 → 407 |
+| Vor dem Tempel | 445 → 443 (±0 %) | 285 → 290 (+2 %) | 121 → 122 (+1 %) | 911 → 911 / 324 → 324 |
+| Wald an der Alten Warte | 694 → 711 (+2 %) | 410 → 413 (+1 %) | 147 → 145 (−1 %) | 1246 → 1246 / 346 → 346 |
+| Taverne, abends | 328 → 340 (+4 %) | 291 → 294 (+1 %) | 139 → 142 (+2 %) | 402 → 402 / 213 → 213 |
+| Laden | 299 → 295 (−1 %) | 268 → 262 (−2 %) | 108 → 109 (+1 %) | 314 → 314 / 108 → 108 |
+| Schmiede, abends | 241 → 241 (±0 %) | 222 → 220 (−1 %) | 88 → 88 (±0 %) | 175 → 176 / 67 → 67 |
+| Kräuterhütte | 308 → 310 (+1 %) | 270 → 265 (−2 %) | 117 → 116 (−1 %) | 274 → 274 / 117 → 117 |
+| Tempel innen | 281 → 287 (+2 %) | 263 → 259 (−2 %) | 108 → 108 (±0 %) | 298 → 298 / 117 → 117 |
+| Stollen, Eingang | 278 → 279 (±0 %) | 238 → 238 (±0 %) | 118 → 118 (±0 %) | 417 → 419 / 269 → 271 |
+| Stollen, Halle | 294 → 307 (+4 %) | 265 → 261 (−2 %) | 127 → 129 (+2 %) | 491 → 492 / 262 → 266 |
+| Gruft | 272 → 274 (+1 %) | 255 → 250 (−2 %) | 113 → 112 (−1 %) | 222 → 222 / 98 → 98 |
+| Start bis Menü (s) | 8,4 → 7,8 | 8,1 → 7,9 | 7,8 → 7,9 | |
+| Neues Spiel (s) | 2,6 → 2,6 | 2,4 → 2,5 | 1,6 → 1,7 | |
+
+Abweichungen von einigen Prozent sind Messschwankung; mehr Rechenzeit ist nicht nachweisbar. Die Zahlen taugen nur zum
+Vergleich der beiden Fassungen, nicht als Bildrate auf echter Hardware. Nach der Messung wurde noch eine Zahl geändert (Abstand
+des Umhangs zum Drachenschwanz); Tests und Browser-Durchläufe liefen danach vollständig neu.
+
+**Nicht geprüft**
+
+- **Bildrate auf einer echten Grafikkarte.** Das bleibt der wichtigste offene Punkt.
+- Firefox und Safari, ein echter Controller, Klang nach Gehör.
+- Nicht jede Frisur ist bei jedem Volk und mit jeder Kopfbedeckung in Bewegung angesehen.
+
+**Bekannt und offen**
+
+- Lange Roben folgen weiter starr den Beinen: Bei großen Schritten kommen Stiefel und Knie durch den Rock (schon in 3.2).
 
 ## Räume, Hände, Requisiten und Gegenstände (Version 3.2.0, 26. Dezember 2026)
 

@@ -1,18 +1,19 @@
-# RollBerry World – Gesamtpaket 3.2.0
+# RollBerry World – Gesamtpaket 3.3.0
 
 Stand: 26. Dezember 2026.
 
 Dieses Paket enthält das Spiel in seiner aktuellen Fassung, das vollständige Projekt, die Versionsgeschichte und die
 Arbeitsdokumentation der Aufwertung ab 2.1.0. Version 3.0.0 hat Figuren, Tiere und Landschaft neu gebaut, 3.1.0
-Monster und Gebäude, 3.2.0 Innenräume, Hände, Requisiten und Gegenstände; Inhalt, Aufträge und Spielstände sind dieselben wie in 2.24.0.
+Monster und Gebäude, 3.2.0 Innenräume, Hände, Requisiten und Gegenstände,
+3.3.0 bewegt Finger, Haare und Umhänge; Inhalt, Aufträge und Spielstände sind dieselben wie in 2.24.0.
 
 RollBerry World ist ein 3D-Fantasy-Rollenspiel für den Browser am Desktop, ohne Kampf und ohne Würfel. Alle Inhalte
 entstehen im Browser; es gibt keine externen Dateien, und das ganze Spiel läuft als eine einzige HTML-Datei.
 
 ## Sofort spielen
 
-`spiel/rollberry-world-standalone_3.2.0.html` doppelklicken. Kein Server, kein Netz, keine Installation. Unten
-rechts im Hauptmenü steht die Version 3.2.0. Die früheren Fassungen 3.1.0, 3.0.0 und 2.24.0 liegen zum Vergleich
+`spiel/rollberry-world-standalone_3.3.0.html` doppelklicken. Kein Server, kein Netz, keine Installation. Unten
+rechts im Hauptmenü steht die Version 3.3.0. Die früheren Fassungen 3.2.0, 3.1.0, 3.0.0 und 2.24.0 liegen zum Vergleich
 daneben.
 
 ## Inhalt des Pakets
@@ -20,9 +21,9 @@ daneben.
 | Ordner oder Datei | Inhalt |
 |---|---|
 | `LIESMICH.md` | diese Übersicht |
-| `spiel/` | das Spiel als Einzeldatei: 3.2.0 sowie die früheren Fassungen 3.1.0, 3.0.0 und 2.24.0 |
+| `spiel/` | das Spiel als Einzeldatei: 3.3.0 sowie die früheren Fassungen 3.2.0, 3.1.0, 3.0.0 und 2.24.0 |
 | `projekt/rollberry-world/` | Quelltext, Tests, Dokumentation (`docs/`), Bilder (`docs/bilder/`); `dist/` entsteht mit `npm run build`, `node_modules` mit `npm ci` |
-| `changelog/VERSIONSUEBERSICHT.md` | eine Zeile je Version, 1.0.0 bis 3.2.0 |
+| `changelog/VERSIONSUEBERSICHT.md` | eine Zeile je Version, 1.0.0 bis 3.3.0 |
 | `changelog/CHANGELOG.md` | die vollständige Versionsgeschichte (Kopie aus dem Projekt) |
 | `arbeitsdokumentation/ARBEITSPROTOKOLL.md` | Aufträge, Phasen, Befunde, die die Arbeitsweise geändert haben, Lieferungen |
 | `arbeitsdokumentation/ARBEITSWEISE.md` | Ablauf einer Runde, Prüfkette, Prüfumgebung und ihre Grenzen |
@@ -54,7 +55,7 @@ Voraussetzung: Node.js 20 oder neuer (geprüft mit 22). Im Ordner `projekt/rollb
 ```bash
 npm ci               # Abhängigkeiten exakt nach package-lock.json; braucht einmalig Netz
 npm run typecheck    # TypeScript strict
-npm test             # 1213 Unit-Tests in 68 Suites
+npm test             # 1226 Unit-Tests in 69 Suites
 npm run build        # dist/ und dist/rollberry-world-standalone.html
 npm run preview      # http://localhost:4173
 ```
@@ -66,15 +67,16 @@ Der Browser-Test braucht zusätzlich Playwright: `npm i -D playwright && npx pla
 
 | Prüfung | Ergebnis |
 |---|---|
-| Typprüfung und Unit-Tests | ohne Fehler; 1213 von 1213 Tests in 68 Suites |
-| Einzeldatei aus `spiel/` per `file://`, auf allen drei Stufen | startet als 3.2.0, keine Konsolenfehler, keine Netzwerkanfrage |
+| Typprüfung und Unit-Tests | ohne Fehler; 1226 von 1226 Tests in 69 Suites |
+| Einzeldatei aus `spiel/` per `file://`, auf allen drei Stufen | startet als 3.3.0, keine Konsolenfehler, keine Netzwerkanfrage |
 | Browser-Test, Automatik wählt „Niedrig“, Mensch und Ork | 32 von 32, ohne Konsolenfehler, ohne Netzwerkzugriff |
 | Browser-Test mit Start auf „Hoch“, Mensch | 31 von 31 |
 
 Die beiden Browser-Tests liefen gegen den Build, aus dem die Einzeldatei stammt. Geprüft wurde in Chromium mit
 Software-Rendering.
 
-3.2.0 braucht im Dorf 1 bis 16 % mehr Rechenzeit je Bild als 3.1.0, im Wald 19 bis 35 %, in Räumen, Gruft und Stollen je nach
+3.3.0 kostet gegenüber 3.2.0 praktisch keine zusätzliche Rechenzeit (−2 bis +4 % je Bild, im Bereich der Messschwankung).
+3.2.0 brauchte im Dorf 1 bis 16 % mehr Rechenzeit je Bild als 3.1.0, im Wald 19 bis 35 %, in Räumen, Gruft und Stollen je nach
 Ort und Stufe zwischen 7 % weniger und 49 % mehr; der Start dauert rund 2 s länger. 3.0.0 war gegenüber 2.24.0 deutlich teurer
 geworden (13 bis 52 %, im Wald auf „Hoch“ gut das Doppelte), 3.1.0 nur im Dorf (3 bis 17 %). Die Messwerte stehen im Prüfbericht.
 

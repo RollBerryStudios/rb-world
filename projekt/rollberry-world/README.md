@@ -17,7 +17,7 @@ externen Assets. Nach dem Build läuft das Spiel **vollständig ohne Netzwerk**,
 | ![Gespräch](docs/bilder/dialog.jpg) | ![Gefahr am Wolfsbau](docs/bilder/woelfe.jpg) |
 | ![Silberstollen](docs/bilder/stollen.jpg) | ![Heldenbogen](docs/bilder/heldenbogen.jpg) |
 
-**Version 3.2.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
+**Version 3.3.0.** Abnahmeblatt: `docs/ABNAHME.md`. Übergabe (Betrieb, Veröffentlichen, Aufbau, Prüfstand, offene Punkte, nächste Schritte):
 [`docs/UEBERGABE.md`](docs/UEBERGABE.md) · Versionsgeschichte: [`CHANGELOG.md`](CHANGELOG.md) · Erweitern:
 [`docs/ERWEITERN.md`](docs/ERWEITERN.md) · Prüfungen: [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md)
 
@@ -48,7 +48,7 @@ npm run preview      # liefert dist/ lokal aus: http://localhost:4173
 ### Tests
 
 ```bash
-npm test             # Vitest: 68 Suites, 1213 Tests (Heldensystem, Kreaturen, Dialoge, Quests, Handel, Speichern, Leistung, Robustheit, Bedienung …)
+npm test             # Vitest: 69 Suites, 1226 Tests (Heldensystem, Kreaturen, Dialoge, Quests, Handel, Speichern, Leistung, Robustheit, Bedienung …)
 npm run typecheck    # TypeScript strict
 npm i -D playwright && npx playwright install chromium   # einmalig für den Browser-Test
 npm run build && npm run e2e                             # Ende-zu-Ende im echten Browser
@@ -220,6 +220,8 @@ Details gibt es nur aus der Nähe, im Gespräch und in der Heldenerschaffung (si
   Lippenbewegung nutzen die neuen Lider, Brauen und Lippen.
 - **Haare und Bärte:** Strähnen statt Kappen, Pony, Scheitel, geflochtene Zöpfe, Dutt; Zwergenbärte mit Zöpfen und
   Bartringen. Hörner mit Rillen, Ork-Hauer, Drachenköpfe mit Schuppenplatten.
+- **Bewegung (3.3):** Jeder Finger bewegt sich für sich und schließt sich um den gehaltenen Gegenstand; Umhänge
+  verhalten sich wie Stoff, lange Haare, Zöpfe und Bärte schwingen mit, im Freien auch im Wind.
 - **Körper und Kleidung:** Hände mit Daumen und Fingern, die Werkzeuge und Waffen greifen; weichere Körperformen;
   Kleidung mit Säumen, Nähten, Kragen, Gürteln mit Schnalle, Taschen und Schnürung; Stiefel mit Sohle und Schaft;
   Rüstung mit Platten, Nieten und Kettenhemd. Waffen mit umwickelten Griffen und Hohlkehlen.
@@ -455,8 +457,7 @@ docs/SPEC_INTERN.md      Schnittstellen-Bauplan aus der Entstehung (maßgeblich 
 - Controller werden unterstützt (Standardbelegung, siehe Hilfe im Spiel); Touch-Bedienung gibt es noch nicht. Die Tastenbelegung ist frei wählbar; Tasten nutzen die Position
   auf der Tastatur. In Firefox und Safari kennt das Spiel das Tastaturlayout nicht – auf QWERTZ stehen dort bei Y und
   Z die vertauschten Buchstaben auf den Tastenbildern, die Tasten selbst stimmen.
-- Die Figuren sind stilisiert: Hände wechseln zwischen festen Handposen (Griff, Zeigen, offene Hand), einzelne Finger
-  bewegen sich nicht frei; Mimik über einfache Gesichtszüge.
+- Die Figuren sind stilisiert: Mimik über einfache Gesichtszüge; lange Roben folgen den Beinen, statt frei zu fallen.
 - Alle automatischen Browser-Tests liefen in Chromium; **Firefox und Safari sind ungetestet**.
 - Spielstände liegen im Browser-Speicher (dauerhafter Speicher wird erbeten, Firefox fragt dafür einmal nach). Zur
   Sicherung die Exportfunktion nutzen.

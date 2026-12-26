@@ -314,6 +314,19 @@ Datei `src/data/world/eichenfurt/exterior.ts` → `BUILDINGS`.
   Außenrichtung `out` mitgeben – sonst fehlt die Fläche im Bild. `tests/look_b1.test.ts` sucht nach solchen Löchern.
 - Türen, Hindernisse, Lichter und Rauch hängen nicht an der Nahform und bleiben beim Umbau unverändert.
 
+### Hände, Haare und Umhänge in Bewegung (seit 3.3)
+
+- **Handhaltung:** Tabelle `POSES` in `character/hands_pose.ts` (Beugung je Fingerglied, Neigung, Daumen). Jede Haltung gilt für
+  beide Hände, alle Völker, Goblins und Skelette. Gesten setzen sie mit `fingers(...)` in `gestures.ts`.
+- **Griff:** Neue Handgegenstände brauchen nur einen Stiel an der Greifstelle. `measureGrip` misst seine Dicke, `solveGrip`
+  (`hands_grip.ts`) schließt die Finger bis zur Berührung. Sonderfälle wie Becher oder Buch stehen in `itemHandPose`.
+- **Bewegliches Teil:** In der Bauroutine mit `bs.swing.patch(name, ...)` ein Netz aus Spalten und Reihen anmelden (Ruhelage je
+  Knoten, Steifigkeit, Luft, Dämpfung) und die Punkte der Geometrie mit `swingSkin` daran hängen. Den Rest erledigt
+  `SwingSim`. Alle Detailstufen müssen dieselben Teile anmelden; je Figur sind zusammen 144 Knochen möglich.
+- **Hindernisse** beschreibt `swing_body.ts` (Rumpf, Kopf, Arme, Beine, Schwanz). Was in der Ruhelage anliegt, darf dort liegen.
+- **Ansehen:** `dev/motion.html` zeigt Bildfolgen, z. B. `?cloak=cloak_red&act=run&script=stop@0.5&times=0,0.3,0.6,1.5`. Regeln als
+  Tests: `tests/look_3_3_bewegung.test.ts`.
+
 ### Einrichtung, Requisiten und Gegenstände (seit 3.2)
 
 - **Formen** liefern `goods.ts` (Geschirr, Stoff, Bücher, Kräuter, Speisen), `furniture_parts.ts` (Mauerwerk, gedrechselte Beine,

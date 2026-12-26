@@ -3,6 +3,56 @@
 Alle nennenswerten Änderungen, neueste zuerst. Zahlen und Messwerte stehen ausführlich in
 [`docs/PRUEFBERICHT.md`](docs/PRUEFBERICHT.md).
 
+## 3.3.0 – 26. Dezember 2026: Finger, Haare und Umhänge in Bewegung
+
+Seit 3.2 waren alle Modelle neu, aber Finger, Haare und Umhänge blieben steif. Diese Version bringt sie in Bewegung.
+Inhalt, Aufträge, Bedienung und Spielstände sind unverändert.
+
+**Hände**
+
+- **Jeder Finger bewegt sich für sich:** drei Glieder je Finger, zwei am Daumen. Vorher bewegten sich alle vier Finger einer
+  Hand gemeinsam.
+- **Hände greifen wirklich zu:** Die Finger schließen sich um Schwertgriff, Stab, Laterne oder Besenstiel, bis sie ihn
+  berühren. Wie weit, ergibt sich aus der gemessenen Dicke des Gegenstands und der Handgröße des Volkes. Der Zeigefinger
+  schließt zuerst, der kleine zuletzt.
+- **Neue Haltungen:** entspannte Hand mit leichtem Eigenleben, lockere Faust beim Laufen, Zeigen, Ring aus Daumen und
+  Zeigefinger beim Erklären, nachdenklich am Kinn, in die Hüfte gestemmt, flach auf dem Oberschenkel. Goblins und Skelette
+  nutzen dieselben Hände.
+
+**Umhänge**
+
+- **Stoff statt Brett:** Umhänge wehen beim Laufen, schwingen beim Anhalten nach vorn, bauschen sich bei Drehungen und
+  Hieben und kommen wieder zur Ruhe. Im Stehen haben sie genau die modellierte Form.
+- Der Stoff gleitet an Rücken, Armen und Beinen entlang, statt sie durchzulassen. Bei Drachenblütigen und Tieflingen liegt
+  er über dem Schwanz; im Liegen breitet er sich flach auf dem Boden aus.
+- Auch Krummzahn und der Skeletthauptmann tragen bewegte Umhänge.
+
+**Haare und Bärte**
+
+- Lange Haare, Pferdeschwänze, Zöpfe, Haarknoten und lange Bärte schwingen bei Schritten, Drehungen und Kopfbewegungen mit.
+  Kurze Haare und Bärte bleiben fest.
+
+**Ebenfalls behoben**
+
+- **Kapuzen:** Das Kinn stach unten durch den Stoff, die Kapuze war oben flach und offen, und Hörner von Tieflingen ragten
+  durch die Seite. Jetzt ist sie rund geschlossen und bedeckt beides. Der Waldläufer beginnt mit so einer Kapuze.
+
+**Wind**
+
+- Umhänge und Haare spüren im Freien denselben Wind wie Bäume und Gras. In Räumen und unter Tage ist es still.
+
+**Kosten** (Software-Rendering, dieselben Szenen, 3.2.0 gegen 3.3.0; Einzelheiten im Prüfbericht)
+
+| Bildzeit gegen 3.2.0 | Hoch | Mittel | Niedrig |
+|---|---|---|---|
+| Dorf | ±0 bis +2 % | −2 bis +2 % | −1 bis +1 % |
+| Wald an der Alten Warte | +2 % | +1 % | −1 % |
+| Innenräume | −1 bis +4 % | −2 bis +1 % | −1 bis +2 % |
+| Gruft und Stollen | ±0 bis +4 % | −2 bis ±0 % | −1 bis +2 % |
+
+Die Unterschiede liegen im Bereich der Messschwankung. Bewegt wird nur, was nah genug ist, um es zu sehen; je Figur mit Umhang und
+langem Haar rechnet die Simulation rund 0,06 ms. Startzeit und Dreieckszahl sind praktisch gleich geblieben.
+
 ## 3.2.0 – 26. Dezember 2026: Räume, Hände, Requisiten und Gegenstände
 
 Nach 3.0 (Figuren, Landschaft) und 3.1 (Monster, Gebäude außen) stammte alles Übrige noch aus der Fassung 2.x. Diese
