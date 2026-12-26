@@ -4,6 +4,7 @@ import type { BodySpec } from './proportions';
 import { B } from './rig';
 import { HeadShape, SKIN_HEAD, lod, setRGB } from './head_shape';
 import { metalRing, plait } from './hair';
+import { strandAt, swingSkinAt, type SwingPatch } from './swing';
 import { HairBody, drawLock, hairTones, liftStrand, lockBundle, lockColor, resampleStrand, type LockOpts, type Strand } from './hair_locks';
 
 /**
@@ -28,6 +29,7 @@ class BeardBuilder {
   private readonly rings: string;
   private readonly ringCol: RGB;
   private readonly thick: number;
+  private swing: SwingPatch | null = null;
   /** Kinnspitze (Oberfläche) */
   private readonly chin: THREE.Vector3;
 
@@ -215,7 +217,26 @@ class BeardBuilder {
       });
       return s;
     };
-    const skin = (p: THREE.Vector3) => this.hang(clamp((bottom + 0.02 * k - p.y) / Math.max(0.05 * k, len), 0, 1));
+    const tOf = (y: number): number => clamp((bottom + 0.02 * k - y) / Math.max(0.05 * k, len), 0, 1);
+    // Bart als kleines Tuch vor der Brust (swing.ts); der gegabelte hat zwei Spalten, die Zöpfe schwingen mit
+    this.swing = bs.swing.patch('bart', () => {
+      const us = style === 'forked' ? [-0.42, 0.42] : [-0.5, 0, 0.5];
+      const deep = style === 'braided' ? len * 0.45 + 0.15 * k * this.bl : len * 0.94;
+      const rows = clamp(Math.round(deep / (0.055 * k)), 1, 3), rest: THREE.Vector3[] = [];
+      const cs = us.map((u) => strand(u, 0.6, 0.5, 8).pts);
+      for (let r = 0; r <= rows; r++) cs.forEach((s, i) => {
+        const p = strandAt(s, bottom + 0.004 * k - (deep + 0.004 * k) * (r / rows));
+        if (style === 'braided') p.x = us[i] * 2 * jawW * 0.42;
+        rest.push(p);
+      });
+      for (const p of rest) this.body.push(p, true, 0.008 * k);
+      return {
+        kind: 'front', cols: us.length, rows, rest, hang: 0.3, stiff: 1.8, air: 0.5, damp: 4, pad: 0.006 * k, reach: 0.5,
+        follow: (r, c) => { const w = 0.86 * smoothstep(0, 0.75, tOf(rest[r * us.length + c].y)); return { b0: B.HEAD, b1: B.CHEST, w1: w, b2: 0, w2: 0, b3: 0, w3: 0 }; },
+      };
+    });
+    const swing = this.swing;
+    const skin = (p: THREE.Vector3): SkinW => (swing ? swingSkinAt(swing, p.x, p.y, this.hang(tOf(Math.max(p.y, bottom)))) : this.hang(tOf(p.y)));
 
     // Füllkörper: geschlossene dunkle Fläche hinter den Strähnen (vorn und hinten)
     const cols = lod(mb, 5, 9, 13);
@@ -256,14 +277,14 @@ class BeardBuilder {
         }
       }
     }
-    if (style === 'braided') this.beardBraids(len, jawW, bottom);
+    if (style === 'braided') this.beardBraids(len, jawW, bottom, skin);
     else if (style === 'forked') {
       if (this.rings !== 'none' && det > 0) {
         for (const side of [1, -1]) {
           const s = strand(side * 0.42, 0.7, 0.5, 8);
           const m = s.pts.length;
           const i = Math.round(m * 0.72);
-          metalRing(mb, s.pts[i].clone().add(v3(0, 0, -0.004 * k)), s.pts[i + 1].clone().sub(s.pts[i]).normalize(), 0.0165 * k, 0.012 * k, this.ringCol, this.hang(0.75), det);
+          metalRing(mb, s.pts[i].clone().add(v3(0, 0, -0.004 * k)), s.pts[i + 1].clone().sub(s.pts[i]).normalize(), 0.0165 * k, 0.012 * k, this.ringCol, skin(s.pts[i]), det);
         }
       }
     } else if (this.rings !== 'none' && det > 0) {
@@ -279,10 +300,9 @@ class BeardBuilder {
         metalRing(mb, cut[i], cut[i + 1].clone().sub(cut[i]).normalize(), 0.0092 * k, 0.0095 * k, this.ringCol, skin(cut[i]), det);
       }
     }
-    void bs;
   }
 
-  private beardBraids(len: number, jawW: number, bottom: number): void {
+  private beardBraids(len: number, jawW: number, bottom: number, skin: (p: THREE.Vector3) => SkinW): void {
     const { mb, k, fine } = this;
     const det = mb.detail;
     const n = lod(mb, 3, 7, 13);
@@ -293,7 +313,7 @@ class BeardBuilder {
       const axis = bezier3(a, a.clone().add(v3(side * 0.004 * k, -L * 0.3, 0.012 * k)), a.clone().add(v3(side * 0.006 * k, -L * 0.7, 0.008 * k)), a.clone().add(v3(side * 0.002 * k, -L, 0.002 * k)), n);
       for (const p of axis) this.body.push(p, true, 0.018 * k);
       const rad = (t: number) => (side === 0 ? 0.0145 : 0.0118) * k * (1 - t * 0.38);
-      const sk = (t: number) => this.hang(0.55 + t * 0.45);
+      const sk = (t: number) => skin(axis[Math.round(t * n)]);
       if (det > 0) plait(mb, axis, rad, hair, dark, light, sk, v3(1, 0, 0), k, fine ? 3 : 2.2, fine ? 5 : 3);
       else mb.sweep(axis, axis.map((_, q) => [rad(q / n), rad(q / n)] as [number, number]), 4, { color: hair, skins: axis.map((_, q) => sk(q / n)), capEnd: true });
       const end = axis[n];

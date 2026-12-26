@@ -4,6 +4,7 @@ import { BODY_PRESETS, RACE_MAP, sanitizeAppearance } from '../../data/races';
 import type { CharacterDims } from '../types';
 import { DIP_AT, FINGER_SHAPE, THUMB_DIR, THUMB_JOINT, THUMB_LEN, type FingerSpec } from './hand_shape';
 import { B, BONE_COUNT, fingerBone } from './rig';
+import { SwingRig } from './swing';
 import { clamp, lerp, mix, rgb, scaleRGB, type RGB } from './meshBuilder';
 
 /**
@@ -183,6 +184,8 @@ export interface BodySpec {
   bones: THREE.Vector3[];
   dims: CharacterDims;
   seed: number;
+  /** bewegliche Teile (Umhang, Haar, Bart), beim Aufbau der Geometrie angemeldet */
+  swing: SwingRig;
   opt(id: string, def: number): number;
   optS(id: string, def: string): string;
 }
@@ -354,6 +357,7 @@ export function computeBody(appIn: Appearance): BodySpec {
     barefootOpt: race.id === 'halfling' && optS('barefoot', 'yes') === 'yes',
     bones, dims,
     seed: hashString(JSON.stringify(app)),
+    swing: new SwingRig(),
     opt, optS,
   };
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G_METAL, SURF, bezier, bezier3, clamp, hash3, lerp, mix, rgb, scaleRGB, smoothstep, v3, type MeshBuilder, type RGB, type SkinW } from './meshBuilder';
 import type { BodySpec } from './proportions';
 import { HeadShape, PI, SKIN_HEAD, lod, setRGB } from './head_shape';
+import { strandAt, swingSkin, swingSkinAt, type SwingDef, type SwingPatch } from './swing';
 import { HairBody, drawLock, hairTones, liftStrand, lockBundle, lockColor, lockTaper, resampleStrand, type LockOpts, type Strand } from './hair_locks';
 
 /**
@@ -405,6 +406,25 @@ class HairBuilder {
     }
   }
 
+  // ── Bewegliche Teile (swing.ts): in jeder Detailstufe gleich angelegt
+
+  /** Kette entlang einer Achse (Schweif, Zopf): Knoten gleichmäßig über den Parameter 0 … 1 */
+  private chain(name: string, rows: number, axis: (t: number) => THREE.Vector3, o: Partial<SwingDef>): SwingPatch | null {
+    return this.bs.swing.patch(name, () => {
+      const rest = Array.from({ length: rows + 1 }, (_, r) => axis(r / rows));
+      return { kind: 'back', cols: 1, rows, rest, follow: (r) => this.body.skin(rest[r], (r / rows) * 4), hang: 0.4, stiff: 1.5, air: 0.7, damp: 2.6, pad: 0.012 * this.k, reach: 0.8, ...o };
+    });
+  }
+
+  /** Vorhang oder Strähne: je Spalte ein Linienzug, Reihen in festen Höhen von y0 bis y1 */
+  private fallPatch(name: string, rows: number, strands: () => (Strand | null)[], y0: number, y1: number, o: Partial<SwingDef>): SwingPatch | null {
+    return this.bs.swing.patch(name, () => {
+      const cs = strands().filter((s): s is Strand => !!s), rest: THREE.Vector3[] = [];
+      for (let r = 0; r <= rows; r++) for (const s of cs) rest.push(strandAt(s.pts, lerp(y0, y1, r / rows)));
+      return { kind: 'back', cols: cs.length, rows, rest, follow: (r, c) => this.body.skin(rest[r * cs.length + c], 1), hang: 0.35, stiff: 1.6, air: 0.9, damp: 3.4, pad: 0.004 * this.k, reach: 0.6, ...o };
+    });
+  }
+
   private skin = (p: THREE.Vector3, t: number, s?: Strand): SkinW => {
     if (!s) return SKIN_HEAD;
     const n = s.free.length - 1;
@@ -412,7 +432,7 @@ class HairBuilder {
   };
 
   /** Strähne abtasten, anheben und zeichnen */
-  private lock(s: Strand | null, o: { rings: number; w: number; h: number; key: number; lift?: (t: number, free: number) => number; back?: LockOpts['back']; vary?: number; round?: number; taper?: (t: number) => number; rootDark?: number }): void {
+  private lock(s: Strand | null, o: { rings: number; w: number; h: number; key: number; lift?: (t: number, free: number) => number; back?: LockOpts['back']; vary?: number; round?: number; taper?: (t: number) => number; rootDark?: number; swing?: SwingPatch | null }): void {
     if (!s) return;
     const { mb, k } = this;
     const r = resampleStrand(s, o.rings);
@@ -422,7 +442,7 @@ class HairBuilder {
       w: (t) => o.w * taper(t),
       h: (t) => o.h * (0.45 + 0.55 * smoothstep(0, 0.3, t)) * (1 - 0.55 * smoothstep(0.55, 1, t)),
       color: lockColor(this.tones.hair, this.tones.dark, this.tones.light, o.vary ?? 0.9 + 0.2 * hash3(o.key, 4, 9), o.rootDark ?? 0.75),
-      skin: (p, t) => this.skin(p, t, r),
+      skin: (p, t) => (o.swing ? swingSkinAt(o.swing, p.x, p.y, SKIN_HEAD) : this.skin(p, t, r)),
       cells: this.fine ? (this.dens < 1 ? 3 : 4) : 2,
       wrap: 0.09 * k,
       back: o.back ?? 'none',
@@ -697,15 +717,26 @@ class HairBuilder {
     const rr = lod(mb, 4, 8, 11);
     const th0 = 1.2;
     const cols: Strand[] = [];
-    for (let j = 0; j < cc; j++) {
-      let th = th0 + ((PI * 2 - 2 * th0) * j) / (cc - 1);
+    const curtain = (u: number, r: number): Strand | null => {
+      let th = th0 + (PI * 2 - 2 * th0) * u;
       if (th > PI) th -= PI * 2;
       const e = this.edge(th);
-      const s = this.grow(dirOf(th, Math.max(limit, e - 0.16)), (d, out) => out.set(d.x * 0.25, -1, d.z * 0.2), {
-        len: 0.05 * k, past: 0.0, yEnd: yEnd(false, 0.5 + 0.35 * Math.sin(j * 2.4)) + 0.012 * k, front: false, gap: 0.004 * k,
+      return this.grow(dirOf(th, Math.max(limit, e - 0.16)), (d, out) => out.set(d.x * 0.25, -1, d.z * 0.2), {
+        len: 0.05 * k, past: 0.0, yEnd: yEnd(false, r) + 0.012 * k, front: false, gap: 0.004 * k,
       });
+    };
+    for (let j = 0; j < cc; j++) {
+      const s = curtain(j / (cc - 1), 0.5 + 0.35 * Math.sin(j * 2.4));
       if (s) cols.push(resampleStrand(s, rr));
     }
+    // Der Vorhang schwingt als Tuch, die Strähnen vor der Schulter hängen an zwei eigenen Ketten
+    const yFree = hs.c.y - hs.hh * 0.72;
+    const back = this.fallPatch('haar', drape > 0.27 * k ? 3 : 2, () => [0.12, 0.5, 0.88].map((u) => curtain(u, 0.4)), yFree, yEnd(false, 0.4), {});
+    const swingFront = (s: number) => this.fallPatch(s > 0 ? 'haarL' : 'haarR', 3, () => {
+      const base = dirOf(0, 0.6);
+      base.x = part + s * 0.16;
+      return [this.grow(base.normalize(), flow, { len: 0.3 * k, past: 0.06, dropPh: 1.75, yEnd: yEnd(true, 0.4), front: true, gap: 0.01 * k, out: 0.55 })];
+    }, yFree, yEnd(true, 0.4), { kind: 'front', stiff: 1.3 });
     if (cols.length > 3) {
       const paint = (f: number) => (i: number, j: number, _x: number, _y: number, _z: number, out: RGB) => {
         const t = i / rr;
@@ -717,7 +748,7 @@ class HairBuilder {
         const ridge = det === 1 ? (j % 2 ? 0.0028 : -0.0012) * k * Math.min(1, i / 2) : 0;
         out.copy(s.pts[i]).addScaledVector(s.ups[i], off + ridge);
       };
-      const skin = (i: number, j: number, x: number, y: number, z: number): SkinW => this.body.skin(_f.set(x, y, z), cols[j].free[i]);
+      const skin = (i: number, j: number, x: number, y: number, z: number): SkinW => (back ? swingSkinAt(back, x, y, SKIN_HEAD) : this.body.skin(_f.set(x, y, z), cols[j].free[i]));
       const lastJ = cols.length - 1;
       mb.grid(rr + 1, cols.length, false, (i, j, out) => at(i, j, det === 0 ? 0.004 * k : 0, out), { skin, color: paint(1), facing: v3(0, 0, -1), uvTile: 1 });
       mb.grid(rr + 1, Math.ceil(cols.length / 2), false, (i, j, out) => at(i, Math.min(lastJ, j * 2), -0.0035 * k, out), {
@@ -725,7 +756,7 @@ class HairBuilder {
       });
     }
     if (det === 0) {
-      if (bs.female && limit < 1.3) this.farFrontLocks();
+      if (bs.female && limit < 1.3) this.farFrontLocks(swingFront);
       return;
     }
     // ── Strähnen vom Scheitel (obere Lage), dahinter vom Wirbel, darunter eine Zwischenlage
@@ -772,6 +803,7 @@ class HairBuilder {
         w: (0.0135 + 0.004 * r) * k * (fine ? 1 : 1.65),
         h: 0.0046 * k,
         key: 400 + q,
+        swing: front ? swingFront(s && s.pts[s.pts.length - 1].x < 0 ? -1 : 1) : back,
         back: 'flat',
         taper: (t) => (0.25 + 0.75 * smoothstep(0, 0.16, t)) * (t < 0.66 ? 1 : Math.pow(1 - Math.pow((t - 0.66) / 0.34, 2), 0.8)),
         lift: (t) => (lerp(-0.0065, 0.0015 + r0.layer * 0.002 + 0.0025 * hash3(q, 5, 5), smoothstep(0, 0.2, t))) * k,
@@ -780,15 +812,17 @@ class HairBuilder {
     });
   }
 
-  private farFrontLocks(): void {
+  private farFrontLocks(swing: (side: number) => SwingPatch | null): void {
     const { mb, hs, k } = this;
     for (const side of [1, -1]) {
       const a = hs.surf(side * 1.15, 1.3, this.P.thick * 0.7, new THREE.Vector3());
       const b = a.clone().add(v3(side * 0.012 * k, -0.1 * k, 0.012 * k));
       const c = a.clone().add(v3(side * 0.02 * k, -0.2 * k, 0.045 * k));
       this.body.push(c, true, 0.004 * k);
+      const sp = swing(side);
+      const skin = (p: THREE.Vector3): SkinW => (sp ? swingSkinAt(sp, p.x, p.y, SKIN_HEAD) : this.body.skin(p, 1));
       mb.sweep([a, b, c], [[0.008 * k, 0.022 * k], [0.008 * k, 0.02 * k], [0.001 * k, 0.002 * k]], 3, {
-        color: this.tones.hair, skins: [SKIN_HEAD, this.body.skin(b, 1), this.body.skin(c, 1)], up: v3(side, 0, 0.3),
+        color: this.tones.hair, skins: [SKIN_HEAD, skin(b), skin(c)], up: v3(side, 0, 0.3),
       });
     }
   }
@@ -836,12 +870,16 @@ class HairBuilder {
       // lose Strähnen an den Schläfen (Frauen)
       if (bs.female && limit === 0 && style !== 'topknot') {
         for (const side of [1, -1]) {
-          for (let q = 0; q < (fine ? 2 : 1); q++) {
+          const temple = (q: number): Strand | null => {
             const r = hash3(q, side + 3, this.v % 9);
-            const s = this.grow(dirOf(side * (0.62 + 0.2 * q), this.edge(0.62) - 0.12), (d, out) => out.set(side * 0.9, -0.75, 0.05 - 0.3 * d.z), {
+            return this.grow(dirOf(side * (0.62 + 0.2 * q), this.edge(0.62) - 0.12), (d, out) => out.set(side * 0.9, -0.75, 0.05 - 0.3 * d.z), {
               len: 0.06 * k, past: 0.1, yEnd: hs.c.y - (0.075 + 0.035 * r - 0.03 * q) * k, front: true, gap: 0.004 * k, out: 0.5,
             });
-            this.lock(s, { rings: fine ? 10 : 6, w: (0.0062 - 0.0014 * q) * k, h: 0.0028 * k, key: 560 + q + side, back: 'flat', lift: (t) => 0.003 * k * smoothstep(0, 0.2, t) });
+          };
+          const swing = this.fallPatch(side > 0 ? 'schlaefeL' : 'schlaefeR', 2, () => [temple(0)], hs.c.y + 0.012 * k, hs.c.y - (0.075 + 0.035 * hash3(0, side + 3, this.v % 9)) * k, { kind: 'front', stiff: 1.8, air: 1, pad: 0.002 * k });
+          for (let q = 0; q < (fine ? 2 : 1); q++) {
+            this.lock(temple(q), {
+              swing, rings: fine ? 10 : 6, w: (0.0062 - 0.0014 * q) * k, h: 0.0028 * k, key: 560 + q + side, back: 'flat', lift: (t) => 0.003 * k * smoothstep(0, 0.2, t) });
           }
         }
       }
@@ -873,10 +911,15 @@ class HairBuilder {
     const a = tieP.clone().addScaledVector(nn, 0.004 * k);
     const len = 0.25 * k * (bs.female ? 1.2 : 0.95);
     const n = lod(mb, 4, 8, 14);
-    const axis = bezier3(a, a.clone().add(v3(0, 0.03 * k, -0.07 * k)), a.clone().add(v3(0.004 * k, -len * 0.45, -0.075 * k)), a.clone().add(v3(-0.006 * k, -len, -0.03 * k)), n);
+    const path = (m: number) => {
+      const pts = bezier3(a, a.clone().add(v3(0, 0.03 * k, -0.07 * k)), a.clone().add(v3(0.004 * k, -len * 0.45, -0.075 * k)), a.clone().add(v3(-0.006 * k, -len, -0.03 * k)), m);
+      for (const p of pts) this.body.push(p, false, 0.022 * k);
+      return pts;
+    };
+    const axis = path(n);
+    const swing = this.chain('schweif', 4, (t) => path(4)[Math.round(t * 4)], { pad: 0.014 * k });
     const rad = (t: number) => (0.0125 + 0.0135 * Math.sin(Math.min(1, 0.05 + t * 1.5) * PI * 0.62)) * k * (1 - Math.pow(t, 3) * 0.9);
-    for (const p of axis) this.body.push(p, false, 0.022 * k);
-    const skin = (p: THREE.Vector3, t: number) => this.body.skin(p, t * 4);
+    const skin = (p: THREE.Vector3, t: number) => (swing ? swingSkin(swing, 0, t * 4, SKIN_HEAD) : this.body.skin(p, t * 4));
     if (mb.detail === 0) mb.sweep(axis, axis.map((_, q) => { const r = rad(q / n) * 1.1; return [r, r * 0.8] as [number, number]; }), 4, { color: this.tones.hair, skins: axis.map((p, q) => skin(p, q / n)), capEnd: true });
     else lockBundle(mb, axis, rad, fine ? 12 : 6, this.tones, skin, { rings: fine ? 14 : 7, cells: fine ? 3 : 2, twist: 1.1, key: this.v % 17 });
     this.band(a.clone().addScaledVector(nn, 0.004 * k), axis[1].clone().sub(axis[0]).normalize(), 0.0145 * k, 0.0065 * k, SKIN_HEAD);
@@ -887,11 +930,17 @@ class HairBuilder {
     const a = hs.surf(tieA[0], tieA[1], 0.006 * k, new THREE.Vector3());
     const len = 0.3 * k * (bs.female ? 1.12 : 1);
     const n = lod(mb, 5, 14, 34);
-    const axis = over
-      ? bezier3(a, a.clone().add(v3(-0.022 * k, -0.05 * k, 0.0)), a.clone().add(v3(-0.012 * k, -len * 0.5, 0.12 * k)), a.clone().add(v3(0.012 * k, -len, 0.16 * k)), n)
-      : bezier3(a, a.clone().add(v3(0, -0.05 * k, -0.04 * k)), a.clone().add(v3(0, -len * 0.5, -0.06 * k)), a.clone().add(v3(0, -len, -0.04 * k)), n);
-    for (const p of axis) this.body.push(p, over, 0.013 * k);
-    const skinAt = (t: number) => this.body.skin(axis[Math.round(clamp(t, 0, 1) * n)], t * 4);
+    const path = (m: number) => {
+      const pts = over
+        ? bezier3(a, a.clone().add(v3(-0.022 * k, -0.05 * k, 0.0)), a.clone().add(v3(-0.012 * k, -len * 0.5, 0.12 * k)), a.clone().add(v3(0.012 * k, -len, 0.16 * k)), m)
+        : bezier3(a, a.clone().add(v3(0, -0.05 * k, -0.04 * k)), a.clone().add(v3(0, -len * 0.5, -0.06 * k)), a.clone().add(v3(0, -len, -0.04 * k)), m);
+      for (const p of pts) this.body.push(p, over, 0.013 * k);
+      return pts;
+    };
+    const axis = path(n);
+    // geflochten: schwerer als offenes Haar, der Wind greift kaum an
+    const swing = this.chain('zopf', 4, (t) => path(4)[Math.round(t * 4)], { kind: over ? 'front' : 'back', air: 0.35, damp: 2, reach: 0.65 });
+    const skinAt = (t: number) => (swing ? swingSkin(swing, 0, clamp(t, 0, 1) * 4, SKIN_HEAD) : this.body.skin(axis[Math.round(clamp(t, 0, 1) * n)], t * 4));
     const radius = (t: number) => (0.0185 - 0.0075 * t) * k * (0.8 + 0.2 * smoothstep(0, 0.12, t));
     const { hair, dark, light } = this.tones;
     if (mb.detail > 0) {
@@ -932,10 +981,13 @@ class HairBuilder {
     // Schweif aus dem Knoten nach hinten
     const a = c.clone().add(v3(0, 0.012 * k, -0.018 * k));
     const n = lod(mb, 3, 6, 10);
-    const axis = bezier(a, a.clone().add(v3(0, 0.03 * k, -0.065 * k)), a.clone().add(v3(0, -0.075 * k, -0.085 * k)), n);
+    const path = (m: number) => bezier(a, a.clone().add(v3(0, 0.03 * k, -0.065 * k)), a.clone().add(v3(0, -0.075 * k, -0.085 * k)), m);
+    const axis = path(n);
+    const swing = this.chain('knoten', 3, (t) => path(3)[Math.round(t * 3)], { stiff: 1.4, follow: () => SKIN_HEAD });
+    const skin = (t: number) => (swing ? swingSkin(swing, 0, t * 3, SKIN_HEAD) : SKIN_HEAD);
     const rad = (t: number) => (0.009 + 0.006 * Math.sin(Math.min(1, t * 1.4) * PI * 0.7)) * k * (1 - Math.pow(t, 3) * 0.9);
-    if (mb.detail === 0) mb.sweep(axis, axis.map((_, q) => { const r = rad(q / n) * 1.2; return [r, r] as [number, number]; }), 4, { color: this.tones.hair, skin: SKIN_HEAD, capEnd: true });
-    else lockBundle(mb, axis, rad, fine ? 8 : 5, this.tones, () => SKIN_HEAD, { rings: fine ? 9 : 5, cells: 2, twist: 0.8 });
+    if (mb.detail === 0) mb.sweep(axis, axis.map((_, q) => { const r = rad(q / n) * 1.2; return [r, r] as [number, number]; }), 4, { color: this.tones.hair, skins: axis.map((_, q) => skin(q / n)), capEnd: true });
+    else lockBundle(mb, axis, rad, fine ? 8 : 5, this.tones, (_p, t) => skin(t), { rings: fine ? 9 : 5, cells: 2, twist: 0.8 });
   }
 
   /** Irokese: Kamm aus schmalen, nach hinten geschwungenen Strähnen in drei Reihen */
@@ -979,17 +1031,19 @@ class HairBuilder {
     if (style !== 'long' && style !== 'braid' && style !== 'wild') return;
     const n = lod(mb, 1, 2, 4);
     for (const side of [1, -1]) {
-      for (let q = 0; q < n; q++) {
-        const u = n > 1 ? q / (n - 1) : 0.5;
-        const r = hash3(q, side + 2, 6);
+      const lockOf = (u: number, r: number, m: number): Strand => {
         const a = hs.surf(side * (0.86 + 0.24 * u), 1.32 + 0.12 * u, 0.005 * k, new THREE.Vector3());
         const b = a.clone().add(v3(side * 0.012 * k, -0.11 * k, 0.012 * k));
         const c = b.clone().add(v3(side * (0.002 + 0.01 * u) * k, -(0.075 + 0.03 * r) * k, 0.02 * k));
-        const m = lod(mb, 3, 6, 11);
         const pts = bezier(a, b, c, m);
         for (const p of pts) this.body.push(p, true, 0.006 * k);
-        const s: Strand = { pts, ups: pts.map(() => v3(side * 0.85, 0, 0.5).normalize()), free: pts.map((_, i) => Math.min(1, i / 2)) };
-        this.lock(s, { rings: m, w: 0.0125 * k * (fine ? 1 : 1.5), h: 0.005 * k, key: 700 + q, back: 'flat', lift: () => 0.001 * k });
+        return { pts, ups: pts.map(() => v3(side * 0.85, 0, 0.5).normalize()), free: pts.map((_, i) => Math.min(1, i / 2)) };
+      };
+      const mid = lockOf(0.5, 0.5, 11).pts;
+      const swing = this.fallPatch(side > 0 ? 'kapuzeL' : 'kapuzeR', 2, () => [lockOf(0.5, 0.5, 11)], hs.c.y - 0.25 * hs.hh, mid[11].y, { kind: 'front' });
+      for (let q = 0; q < n; q++) {
+        const u = n > 1 ? q / (n - 1) : 0.5, m = lod(mb, 3, 6, 11);
+        this.lock(lockOf(u, hash3(q, side + 2, 6), m), { swing, rings: m, w: 0.0125 * k * (fine ? 1 : 1.5), h: 0.005 * k, key: 700 + q, back: 'flat', lift: () => 0.001 * k });
       }
     }
   }

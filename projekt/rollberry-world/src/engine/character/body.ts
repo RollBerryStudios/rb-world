@@ -13,6 +13,8 @@ import { torsoStations, torsoSkin, sectionAt, sectionPoint, shoulderDrape, skirt
 import { deriveGarment, deriveLegs, type Garment, type LegWear } from './body_garment';
 import { bootShaftR, bootTopY, buildFeet } from './body_feet';
 import { buildGarmentExtras } from './garment_extras';
+import { swingRow, swingSkin } from './swing';
+import { swingBody } from './swing_body';
 import { foldShade, legFold, shaded, skirtFold, topOff, torsoFold } from './cloth';
 
 export { torsoStations, sectionAt, sectionPoint, torsoSkin, legEnvelope, skirtSection, skirtSkin, type Section } from './body_section';
@@ -637,13 +639,22 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
     return { rx, zb: zb * lerp(0.9, 1, smoothstep(0, 0.12 * s, yBack - y)), arc: Math.asin(Math.min(0.96, w / rx)) };
   };
   const depthAt = (y: number) => Math.pow(smoothstep(yBack, yHem, y), 0.75);
-  const skinFn = (i: number): SkinW => {
-    const t = (yTop - ys[i]) / (yTop - yHem);
-    if (t < 0.12) return skin1(B.CHEST);
-    if (t < 0.32) return skin2(B.CHEST, B.CHEST, smoothstep(0.12, 0.32, t));
-    if (t < 0.55) return skin1(B.CHEST);
-    return skin2(B.CHEST, B.HIPS, smoothstep(0.55, 0.95, t));
-  };
+  // Stoffnetz (swing.ts): am Kragensaum befestigt, darunter frei
+  const patch = bs.swing.patch('cloak', () => {
+    const yA = yCap - 0.012 * s, rows = clamp(Math.round((yA - yHem) / (0.27 * s)), 2, 4), C = 5;
+    const rest: THREE.Vector3[] = [];
+    for (let r = 0; r <= rows; r++) {
+      const y = lerp(yA, yHem, r / rows), p = prof(y);
+      for (let q = 0; q < C; q++) {
+        const a = PI + ((q / (C - 1)) * 2 - 1) * p.arc;
+        rest.push(v3(Math.sin(a) * p.rx, y, Math.cos(a) * p.zb - 0.01 * s));
+      }
+    }
+    return { kind: 'cloak', cols: C, rows, rest, follow: () => skin1(B.CHEST), hang: 1, stiff: 1, air: 1, damp: 1.4, pad: 0.022 * s, reach: 1.3 };
+  });
+  if (patch) bs.swing.body ??= swingBody(bs, o);
+  const chestSkin = skin1(B.CHEST);
+  const skinFn = (i: number, j: number): SkinW => (patch ? swingSkin(patch, (j / cols) * (patch.cols - 1), swingRow(patch, ys[i]), chestSkin) : chestSkin);
   const point = (i: number, j: number, inset: number, out: THREE.Vector3) => {
     const y = ys[i];
     const p = prof(y);
@@ -709,12 +720,12 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
       // Seitenkanten nur in der feinen Stufe (der Spalt zum Futter ist aus der Ferne nicht zu sehen)
       for (const j of dt === 2 ? [0, cols] : []) {
         const edge = ys.map((_, i) => point(i, j, 0.0025 * s, new THREE.Vector3()));
-        mb.sweep(edge, [[0.0035 * s, 0.0035 * s]], 3, { color: edgeCol, skins: ys.map((_, i) => skinFn(i)) });
+        mb.sweep(edge, [[0.0035 * s, 0.0035 * s]], 3, { color: edgeCol, skins: ys.map((_, i) => skinFn(i, j)) });
       }
       // Saum (Fein: breite Borte mit Ziernaht)
       const hem: THREE.Vector3[] = [];
       for (let j = 0; j <= cols; j++) hem.push(point(ys.length - 1, j, 0.0025 * s, new THREE.Vector3()));
-      mb.sweep(hem, [[0.004 * s, dt === 2 ? 0.006 * s : 0.004 * s]], 4, { color: edgeCol, skin: skinFn(ys.length - 1) });
+      mb.sweep(hem, [[0.004 * s, dt === 2 ? 0.006 * s : 0.004 * s]], 4, { color: edgeCol, skins: hem.map((_, j) => skinFn(ys.length - 1, j)) });
       if (dt === 2) {
         const yS = ys[ys.length - 1] + 0.035 * s;
         const pts: THREE.Vector3[] = [];
@@ -724,7 +735,7 @@ export function buildCloak(mb: MeshBuilder, c: BodyBuildCtx): void {
           const a1 = point(ys.length - 1, j, -0.0012 * s, new THREE.Vector3());
           pts.push(a0.lerp(a1, clamp((ys[ys.length - 2] - yS) / Math.max(1e-6, ys[ys.length - 2] - ys[ys.length - 1]), 0, 1)));
         }
-        mb.sweep(pts, [[0.0014 * s, 0.0014 * s]], 3, { color: mix(cl.c3, cl.c1, 0.35), skin: skinFn(ys.length - 1) });
+        mb.sweep(pts, [[0.0014 * s, 0.0014 * s]], 3, { color: mix(cl.c3, cl.c1, 0.35), skins: pts.map((_, j) => skinFn(ys.length - 1, j)) });
       }
     }
     // Kragenwulst

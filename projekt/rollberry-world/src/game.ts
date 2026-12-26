@@ -26,6 +26,7 @@ import type { LightAnchor } from './engine/types';
 import { World, type AreaRuntime } from './engine/world';
 import { playerDetailTier } from './engine/character/lod';
 import { setCharacterFill, setCharacterGlintLight } from './engine/character/materials';
+import { setFigureWind } from './engine/character/swing';
 import { lowerQuality, qualityProfile } from './engine/quality';
 import { autoQualityInfo, loadSettings, saveSettings, DEFAULT_SETTINGS, sanitizeSettings, setAutoQuality } from './settings';
 import { evalAll, getFlag, isFlagSet, locationFlag, setDialogScene, setFlag } from './systems/conditions';
@@ -538,6 +539,7 @@ export class Game implements UIGameApi {
         this.updateMenu(dt);
         break;
       case 'creator':
+        this.figureWind(false);
         this.studio.update(dt, this.graphics.camera);
         break;
       case 'playing':
@@ -562,7 +564,14 @@ export class Game implements UIGameApi {
     this.npcs.update(dt, s, this.world.exteriorId, focus, true, this.graphics.camera);
     this.weather.update(dt, s.world.day, s.world.minute);
     this.world.update(dt, this.areaCtx(s, focus), (an, area) => this.anchorWeight(an, area, s));
+    this.figureWind(true);
     this.updateAmbientWorld(dt, s, focus, { inside: false, underground: false, running: false });
+  }
+
+  /** Umhänge und Haare spüren denselben Wind wie Bäume und Gras; in Räumen und unter Tage ist es still */
+  private figureWind(outside: boolean): void {
+    const d = natureUniforms.uWindDir.value;
+    setFigureWind(d.x, d.y, outside ? natureUniforms.uWind.value * 4.5 : 0);
   }
 
   private areaCtx(s: GameState, playerPos: THREE.Vector3) {
@@ -746,6 +755,7 @@ export class Game implements UIGameApi {
 
     // Welt
     this.world.update(dt, this.areaCtx(s, p.position), (an, ar) => this.anchorWeight(an, ar, s));
+    this.figureWind(area.kind === 'exterior');
     sections.mark('umgebung');
     this.updateAmbientWorld(dt, s, p.position, { inside, underground, running: this.playerRunning });
     if (!inside) {

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { CharacterModel, type Expression } from '../src/engine/character';
+import { CharacterModel, type CharacterAction, type Expression } from '../src/engine/character';
 import { B } from '../src/engine/character/rig';
+import { setFigureWind } from '../src/engine/character/swing';
 import type { GestureKind } from '../src/engine/character/gestures';
 import { defaultAppearance } from '../src/data/races';
-import type { Appearance, EquipmentMap, RaceId } from '../src/data/types';
+import { createCreatureModel, type CreatureAction } from '../src/engine/monsters';
+import type { Appearance, EquipmentMap, MonsterModelKind, RaceId } from '../src/data/types';
 import type { AnimActivity, AnimInput } from '../src/engine/types';
 
 /**
@@ -12,8 +14,9 @@ import type { AnimActivity, AnimInput } from '../src/engine/types';
  *  ?race=human&bt=f&hair=long&hc=%23…&beard=long  – Aussehen; &body=…&cloak=…&main=…&off=…&head=…  – Ausrüstung
  *  ?act=idle|walk|run|sit|…  &combat=1  &gest=point  &expr=happy  &conv=1
  *  ?script=stop@2,turn@1:3,jump@2,run@1,walk@1,look@1:1.2  – Ereignisse: Zeitpunkt[:Wert] (turn = Drehrate rad/s)
+ *  &script=do:attack_melee@0 – Kampfaktion   ?monster=goblin_boss – Kreatur statt Figur
  *  ?view=full|upper|hands|head|cloak  &hand=L  &angle=…|&angles=…(je Feld)  &pitch=…  &dist=…  &detail=0|1|2
- *  ?warm=1  – Sekunden vor dem ersten Feld   &wind=0..1  – Wind (sofern das Figurensystem ihn kennt)
+ *  ?warm=1  – Sekunden vor dem ersten Feld   &wind=4  – Wind (m/s)
  */
 const P = new URLSearchParams(location.search);
 const num = (k: string, d: number): number => Number(P.get(k) ?? d);
@@ -53,7 +56,13 @@ if (P.get('beard')) look.beardStyle = P.get('beard') as Appearance['beardStyle']
 const eq: EquipmentMap = { body: P.get('body') ?? 'tunic_traveler', legs: P.get('legs') ?? 'trousers_wool', feet: P.get('feet') ?? 'boots_leather' };
 for (const [k, s] of [['cloak', 'cloak'], ['head', 'head'], ['main', 'mainHand'], ['off', 'offHand']] as const) if (P.get(k)) (eq as Record<string, string>)[s] = P.get(k)!;
 const model = new CharacterModel(look, eq, { castShadow: true, detail: num('detail', 2) as 0 | 1 | 2 });
-scene.add(model.root);
+// ?monster=goblin_boss – statt der Figur eine Kreatur auf demselben Skelett
+const beast = P.get('monster') ? createCreatureModel(P.get('monster') as MonsterModelKind, { seed: 0.3 }) : null;
+if (beast) {
+  beast.setDetailTier?.(num('detail', 2) as 0 | 1 | 2, true);
+}
+const root = beast ? beast.root : model.root;
+scene.add(root);
 const input: AnimInput = { speed: 0, running: false, airborne: false, activity: 'idle' };
 function act(a: string): void {
   input.speed = a === 'walk' ? 1.4 : a === 'run' ? 5.2 : 0;
@@ -78,10 +87,10 @@ if (P.get('gest')) model.gesture(P.get('gest') as GestureKind);
 const events = (P.get('script') ?? '').split(',').filter(Boolean).map((e) => {
   const [what, at] = e.split('@');
   const [t, v] = at.split(':').map(Number);
-  return { what, t, v: v ?? 1, done: false };
+  // Zeitpunkte zählen ab dem ersten Feld
+  return { what, t: t + num('warm', 1.5), v: v ?? 1, done: false };
 });
-const windHook = (globalThis as { __setFigureWind?: (x: number, z: number, k: number) => void }).__setFigureWind;
-windHook?.(1, 0.3, num('wind', 0));
+setFigureWind(1, 0.3, num('wind', 0));
 
 let t = 0, turn = 0;
 const DT = 1 / 60;
@@ -94,10 +103,12 @@ function step(): void {
     else if (e.what === 'stop') act('idle');
     else if (e.what === 'look') input.lookAt = target.set(Math.sin(e.v) * 3, 1.5, Math.cos(e.v) * 3);
     else if (e.what.startsWith('gest')) model.gesture(e.what.slice(5) as GestureKind || undefined);
+    else if (e.what.startsWith('do:')) beast ? beast.play(e.what.slice(3) as CreatureAction) : model.playAction(e.what.slice(3) as CharacterAction);
     else act(e.what);
   }
-  model.root.rotation.y += turn * DT;
-  model.update(DT, input);
+  root.rotation.y += turn * DT;
+  if (beast) beast.update(DT, { speed: input.speed, running: input.running, combat: !!P.get('combat') });
+  else model.update(DT, input);
   t += DT;
 }
 const times = (P.get('times') ?? '0').split(',').map(Number);
@@ -107,10 +118,9 @@ const cam = new THREE.PerspectiveCamera(22, cw / ch, 0.02, 80);
 const angles = P.get('angles')?.split(',').map(Number);
 for (let t0 = 0; t0 < num('warm', 1.5); t0 += DT) step();
 const start = t;
-for (const e of events) if (!e.done && num('rel', 1)) e.t += start;
 renderer.setScissorTest(true);
 let html = '';
-const mesh = (): THREE.SkinnedMesh => model.root.getObjectByName('character-mesh') as THREE.SkinnedMesh;
+const mesh = (): THREE.SkinnedMesh => root.getObjectByName(beast ? 'creature-mesh' : 'character-mesh') as THREE.SkinnedMesh;
 const at = (b: number): THREE.Vector3 => {
   const o = mesh().skeleton.bones[b];
   o.updateWorldMatrix(true, false);
@@ -121,7 +131,7 @@ times.forEach((tt, i) => {
   const x = (i % cols) * cw, y = innerHeight - (Math.floor(i / cols) + 1) * ch;
   renderer.setViewport(x, y, cw, ch);
   renderer.setScissor(x, y, cw, ch);
-  const d = model.dims, y0 = model.root.position.y;
+  const d = beast ? { height: beast.dims.height, shoulderHeight: beast.dims.eyeHeight * 0.88 } : model.dims, y0 = root.position.y;
   const view = P.get('view') ?? 'full';
   let dist = d.height * 2.75;
   const c = new THREE.Vector3(0, y0 + d.height * 0.52, 0);
@@ -131,7 +141,7 @@ times.forEach((tt, i) => {
   else if (view === 'hands') { c.copy(at(P.get('hand') === 'L' ? B.PROP_L : B.PROP_R)); dist = 0.46 * Math.pow(d.height / 1.78, 0.7); }
   dist *= num('dist', 1);
   // Blickwinkel relativ zur Figur (dreht mit, außer ?fix=1)
-  const a = (angles ? angles[i % angles.length] : num('angle', 0.4)) + (P.get('fix') ? 0 : model.root.rotation.y);
+  const a = (angles ? angles[i % angles.length] : num('angle', 0.4)) + (P.get('fix') ? 0 : root.rotation.y);
   const p = num('pitch', 0.12);
   cam.position.set(c.x + Math.sin(a) * dist * Math.cos(p), c.y + dist * Math.sin(p), c.z + Math.cos(a) * dist * Math.cos(p));
   cam.lookAt(c);

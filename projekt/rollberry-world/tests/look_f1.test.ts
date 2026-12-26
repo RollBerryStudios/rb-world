@@ -32,11 +32,12 @@ function app(race: RaceId, bt: 'm' | 'f', over: Partial<Appearance> = {}): Appea
   return { ...base, ...over, raceOptions: { ...base.raceOptions, ...(over.raceOptions ?? {}) } };
 }
 
-function build(a: Appearance, d: 0 | 1 | 2, hw: string | null = null): { mb: MeshBuilder; res: HeadBuildResult } {
+function build(a: Appearance, d: 0 | 1 | 2, hw: string | null = null): { mb: MeshBuilder; res: HeadBuildResult; bones: number } {
   const mb = new MeshBuilder();
   mb.detail = d;
-  const res = buildHead(mb, computeBody(a), wear(hw));
-  return { mb, res };
+  const bs = computeBody(a), res = buildHead(mb, bs, wear(hw));
+  // festes Skelett und die Knochen der beweglichen Haare und Bärte (seit 3.3)
+  return { mb, res, bones: BONE_COUNT + bs.swing.count };
 }
 
 /** viele Zusatzteile auf einmal (schwerste Fälle) */
@@ -112,7 +113,7 @@ describe('Köpfe: Gesichtsknoten', () => {
 
 describe('Köpfe: Geometrie', () => {
   const VALID_SURF = new Set<number>(Object.values(SURF));
-  const check = (mb: MeshBuilder, label: string) => {
+  const check = ({ mb, bones }: { mb: MeshBuilder; bones: number }, label: string) => {
     const bad: string[] = [];
     if (!mb.pos.every(Number.isFinite)) bad.push('Position');
     if (!mb.nrm.every(Number.isFinite)) bad.push('Normale');
@@ -122,7 +123,7 @@ describe('Köpfe: Geometrie', () => {
         const w = mb.sw[i * 4 + q];
         const b = mb.si[i * 4 + q];
         if (w < -1e-6 || w > 1 + 1e-6) bad.push(`Gewicht ${w} @${i}`);
-        if (!(b >= 0 && b < BONE_COUNT)) bad.push(`Knochen ${b} @${i}`);
+        if (!(b >= 0 && b < bones)) bad.push(`Knochen ${b} @${i}`);
         sum += w;
       }
       if (Math.abs(sum - 1) > 1e-5) bad.push(`Summe ${sum} @${i}`);
@@ -136,7 +137,7 @@ describe('Köpfe: Geometrie', () => {
     for (const r of RACES) {
       for (const bt of ['m', 'f'] as const) {
         const a = app(r.id, bt, { hairStyle: r.hair.styles[0], beardStyle: r.beard.styles[r.beard.styles.length > 2 ? 2 : 0], raceOptions: HEAVY });
-        for (const d of [0, 1, 2] as const) check(build(a, d, d === 2 ? 'hat_feather' : null).mb, `${r.id} ${bt} ${d}`);
+        for (const d of [0, 1, 2] as const) check(build(a, d, d === 2 ? 'hat_feather' : null), `${r.id} ${bt} ${d}`);
       }
     }
   }, 60000);

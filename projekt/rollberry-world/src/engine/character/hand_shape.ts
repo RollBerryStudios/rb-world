@@ -341,7 +341,7 @@ export function handMesh(h: HandRatios, fine: boolean, cols: number): HandMesh {
       ? isThumb
         ? [0.02, 0.15 * dg.L, j0, (j0 + j1) / 2, j1 - 0.35 * r, j1, j1 + 0.35 * r, (j1 + end) / 2, end]
         : [-0.03, 0.03, 0.075, j0 - 0.42 * r, j0, j0 + 0.42 * r, (j0 + j1) / 2, j1 - 0.36 * r, j1, j1 + 0.36 * r, end]
-      : isThumb ? [0.02, 0.15 * dg.L, j0, j1, end] : [-0.03, j0, j1, end];
+      : isThumb ? [0.02, j0, j1, end] : [-0.03, j0, j1, end];
     const rows: number[][] = [];
     const side = (s: number): V => cross(dg.dir(s), dg.back);
     const add = (s: number, ph: number, single = false): void => {

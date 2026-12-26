@@ -26,6 +26,8 @@ import { B, BONE_COUNT, BONE_NAMES, PARENT } from './rig';
 import { FreezeState, gateSkeleton, installFreeze } from './freeze';
 import { attachFadeDepth, FADE_ORDER, fadeDepthMaterial } from './fadeDepth';
 import { attachShadowProxy } from './shadowProxy';
+import { SwingSim } from './swing';
+import { swingBody } from './swing_body';
 
 export interface CharacterModelOptions {
   castShadow?: boolean;
@@ -269,6 +271,8 @@ export class CharacterModel {
   private shadowMesh: THREE.SkinnedMesh | null = null;
   private bones: THREE.Bone[] = [];
   private anim: Animator | null = null;
+  /** Umhang, Haar und Bart in Bewegung (null: nichts davon) */
+  private swing: SwingSim | null = null;
   private bs: BodySpec | null = null;
   private flame: THREE.Vector3 | null = null;
   private tempR: THREE.Object3D | null = null;
@@ -606,10 +610,14 @@ export class CharacterModel {
     }
     for (let i = 1; i < BONE_COUNT; i++) bones[PARENT[i]].add(bones[i]);
     const inverses = bs.bones.map((p) => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
-    const skeleton = new THREE.Skeleton(bones, inverses);
+    // bewegliche Teile: eigene Knochen direkt am Netz (Lage im Raum der Figur, siehe swing.ts)
+    const rig = bs.swing;
+    this.swing = rig.count ? new SwingSim(rig, bs, (rig.body ??= swingBody(bs, outfit)), bones) : null;
+    const loose = this.swing?.bones ?? [];
+    const skeleton = new THREE.Skeleton([...bones, ...loose], [...inverses, ...(this.swing?.inverses ?? [])]);
     const mesh = new THREE.SkinnedMesh(geo, this.materialsFor(this.tier));
     mesh.name = 'character-mesh';
-    mesh.add(bones[0]);
+    mesh.add(bones[0], ...loose);
     mesh.bind(skeleton, new THREE.Matrix4());
     gateSkeleton(skeleton, this.freeze);
     this.freeze.dirty = true;
@@ -678,6 +686,7 @@ export class CharacterModel {
     this.setHighlight(this.highlight);
     // Ausgangspose
     anim.update(0, { speed: 0, running: false, airborne: false, activity: 'idle' }, this.root);
+    this.swing?.update(0, this.root, 0, true, 0);
     this.lastBuildMs = performance.now() - t0;
   }
 
@@ -687,6 +696,7 @@ export class CharacterModel {
     if (!anim) return;
     anim.seatHeight = this.seatHeight;
     anim.update(dt, input, this.root);
+    this.swing?.update(dt, this.root, input.speed, this.tier > 0, anim.floorY);
     const p = anim.props;
     const bones = this.bones;
     const sMain = p.main ? 1 : 0;

@@ -201,9 +201,11 @@ function shieldHandle(mb: MeshBuilder, o: THREE.Vector3, back: number, half: num
   const prev = mb.surface, fine = mb.detail === 2, g = 0.052 * ws;
   mb.surface = SURF.wood;
   const pt = (x: number, z: number): THREE.Vector3 => v3(o.x + (back - o.x) * x, o.y, o.z + z);
-  mb.sweep([pt(0.96, -half), pt(0.9, -g * 1.75), pt(0.12, -g * 1.12), pt(0, -g * 0.8), pt(-0.04, 0), pt(0, g * 0.8), pt(0.12, g * 1.12), pt(0.9, g * 1.75), pt(0.96, half)],
-    [[0.006 * ws, 0.012 * ws], [0.008 * ws, 0.013 * ws], [0.0105 * ws, 0.0125 * ws], [0.0112 * ws, 0.0118 * ws], [0.0118 * ws, 0.0118 * ws], [0.0112 * ws, 0.0118 * ws], [0.0105 * ws, 0.0125 * ws], [0.008 * ws, 0.013 * ws], [0.006 * ws, 0.012 * ws]],
-    fine ? 10 : 5, { color: rgb('#4a3020'), skin: sk, up: v3(1, 0, 0), capStart: true, capEnd: true });
+  // eine Hälfte des Bügels: Lage, Dicke; die mittlere Stufe lässt die Zwischenstellen aus
+  const arm: [number, number, number, number][] = [[0.96, half, 0.006, 0.012], [0.9, g * 1.75, 0.008, 0.013], [0.12, g * 1.12, 0.0105, 0.0125], [0, g * 0.8, 0.0112, 0.0118]];
+  const side = fine ? arm : [arm[1]];
+  const all = [...side.map(([x, z, a, b]) => [x, -z, a, b]), [-0.04, 0, 0.0118, 0.0118], ...side.slice().reverse()];
+  mb.sweep(all.map(([x, z]) => pt(x, z)), all.map(([, , a, b]) => [a * ws, b * ws] as [number, number]), fine ? 10 : 3, { color: rgb('#4a3020'), skin: sk, up: v3(1, 0, 0), capStart: fine, capEnd: fine });
   mb.surface = prev;
 }
 
@@ -289,7 +291,7 @@ function buildOffItemInner(mb: MeshBuilder, it: VisualPart, bs: BodySpec, o: THR
       // Wappen: Eiche mit gebuckelter Krone, Stamm und Wurzeln – erhaben
       if (d > 0) {
         mb.surface = SURF.trim;
-        const surf = (z: number, _y: number): number => front(z, 0) + 0.0004 * ws, m = fine ? 42 : 15, crown: [number, number][] = [];
+        const surf = (z: number, _y: number): number => front(z, 0) + 0.0004 * ws, m = fine ? 42 : 11, crown: [number, number][] = [];
         for (let q = 0; q < m; q++) { const a = (q / m) * PI * 2, lobe = 1 + 0.13 * Math.abs(Math.sin(a * 3.5 + 0.3)) ** 0.6 - 0.06; crown.push([Math.sin(a) * 0.128 * ws * lobe, Math.cos(a) * 0.1 * ws * lobe]); }
         relief(mb, v3(c.x, c.y + 0.075 * ws, c.z), side, crown, 0.0075 * ws, surf, it.c2, sk);
         const trunk: [number, number][] = ([[0, 0.075], [0.014, 0.07], [0.016, 0.02], [0.021, -0.028], [0.034, -0.05], [0.062, -0.066], [0.06, -0.075], [0.03, -0.07], [0.012, -0.062], [0, -0.084], [-0.012, -0.062], [-0.03, -0.07], [-0.06, -0.075], [-0.062, -0.066], [-0.034, -0.05], [-0.021, -0.028], [-0.016, 0.02], [-0.014, 0.07]] as [number, number][]).filter((_, q) => fine || ![1, 2, 7, 11, 16, 17].includes(q)).map(([z, y]) => [z * ws, y * ws]);

@@ -8,6 +8,7 @@ import { SCULPT_MS } from './sculpt';
 import { acquireGeometry, hasGeometry, releaseGeometry } from './rig';
 import { FreezeState, gateSkeleton, installFreeze } from '../character/freeze';
 import { attachShadowProxy } from '../character/shadowProxy';
+import { SwingSim, type SwingRig } from '../character/swing';
 import type { CreatureAction, CreatureModel, CreatureStats, CreatureStatus, CreatureUpdateInput } from './types';
 import type { DetailTier } from './detail';
 
@@ -28,6 +29,8 @@ export interface HumanoidInfo {
   muzzle?: THREE.Vector3;
   /** halber Durchmesser der Haupthandwaffe an der Griffstelle */
   mainGrip?: number;
+  /** bewegliche Teile (Umhang), beim Aufbau der Geometrie angemeldet */
+  swing?: SwingRig;
 }
 
 export interface HumanoidBuild extends HumanoidInfo {
@@ -69,6 +72,8 @@ export class HumanoidCreature implements CreatureModel {
   private mesh: THREE.SkinnedMesh;
   private bones: THREE.Bone[] = [];
   private anim: Animator;
+  /** Umhang in Bewegung (null: keiner) */
+  private readonly swing: SwingSim | null;
   private mats: { list: THREE.Material[]; rim: { value: THREE.Color }[] };
   private sharedMats!: { list: THREE.Material[]; rim: { value: THREE.Color }[] };
   private ownMats: { list: THREE.Material[]; rim: { value: THREE.Color }[] } | null = null;
@@ -115,10 +120,13 @@ export class HumanoidCreature implements CreatureModel {
     }
     for (let i = 1; i < BONE_COUNT; i++) bones[PARENT[i]].add(bones[i]);
     const inverses = bs.bones.map((p) => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
-    const skeleton = new THREE.Skeleton(bones, inverses);
+    const rig = this.info.swing;
+    this.swing = rig?.count && rig.body ? new SwingSim(rig, bs, rig.body, bones) : null;
+    const loose = this.swing?.bones ?? [];
+    const skeleton = new THREE.Skeleton([...bones, ...loose], [...inverses, ...(this.swing?.inverses ?? [])]);
     const mesh = new THREE.SkinnedMesh(geo, this.mats.list);
     mesh.name = 'creature-mesh';
-    mesh.add(bones[0]);
+    mesh.add(bones[0], ...loose);
     mesh.bind(skeleton, new THREE.Matrix4());
     gateSkeleton(skeleton, this.freeze);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -151,7 +159,7 @@ export class HumanoidCreature implements CreatureModel {
 
   private buildGeo(tier: DetailTier): THREE.BufferGeometry {
     const b = this.setup.build(tier);
-    const info: HumanoidInfo = { mouth: b.mouth, headCenter: b.headCenter, bowString: b.bowString, muzzle: b.muzzle, mainGrip: b.mainGrip };
+    const info: HumanoidInfo = { mouth: b.mouth, headCenter: b.headCenter, bowString: b.bowString, muzzle: b.muzzle, mainGrip: b.mainGrip, swing: this.setup.bs.swing };
     b.geo.userData.humanoid = info;
     return b.geo;
   }
@@ -182,6 +190,7 @@ export class HumanoidCreature implements CreatureModel {
     const a = this.anim;
     a.combat = input.combat;
     a.update(dt, { speed: input.speed, running: input.running, airborne: false, activity: 'idle', lookAt: input.lookAt ?? null }, this.root);
+    this.swing?.update(dt, this.root, input.speed, this.tier > 0, a.floorY);
     const p = a.props;
     const bones = this.bones;
     bones[B.PROP_R].scale.setScalar(p.main ? 1 : 1e-4);

@@ -1675,6 +1675,12 @@ export class Animator {
     this.pose.setQ(b, _q1);
   }
 
+  /** Bodenhöhe im Raum der Figur: Auf einer Bank steht die Wurzel auf Sitzhöhe, der Boden liegt darunter */
+  get floorY(): number {
+    if (this.w[S.AIR] > 0.2) return -1;
+    return this.seatHeight < 0.2 ? 0 : -this.seatHeight * Math.min(1, this.w[S.SIT] + this.w[S.DRINK] + this.w[S.READ]);
+  }
+
   private secondary(dt: number, input: AnimInput, root: THREE.Object3D, dom: number, eyes: number): void {
     const pose = this.pose;
     const bs = this.cfg.bs;
